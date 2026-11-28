@@ -31,8 +31,26 @@ export default function AuthPage({ mode }: { mode: 'login' | 'registro' }) {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-12">
-      <div className="w-full max-w-md">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 px-4 py-12">
+      {/* Fondos difuminados responsive: Móvil (celular) vs Computador/iPad (ordenador) */}
+      <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none select-none">
+        {/* Versión para dispositivos móviles */}
+        <img
+          src="/img/login-mobile.jpg"
+          alt="Fondo PCG Móvil"
+          className="block md:hidden h-full w-full object-cover scale-110 filter blur-md sm:blur-lg brightness-[0.35] contrast-105"
+        />
+        {/* Versión para ordenadores, laptops e iPads / tablets */}
+        <img
+          src="/img/login-desktop.jpg"
+          alt="Fondo PCG Ordenador"
+          className="hidden md:block h-full w-full object-cover scale-110 filter blur-md lg:blur-lg brightness-[0.35] contrast-105"
+        />
+        {/* Capa de degradado y tinte oscuro para contraste y legibilidad óptima */}
+        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/60 via-slate-950/70 to-slate-950/85" />
+      </div>
+
+      <div className="relative z-10 w-full max-w-md">
         <form
           onSubmit={async (e) => {
             e.preventDefault()
@@ -121,7 +139,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'registro' }) {
           {!isLogin && (
             <input
               className={field}
-              placeholder="RUT (ej. 76.123.456-7)"
+              placeholder="RUT (ej. 70.265.000-3)"
               value={rut}
               onChange={(e) => setRut(e.target.value)}
               required

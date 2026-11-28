@@ -3,6 +3,7 @@ import type { EspecialidadWorker, Rol, Usuario } from './types'
 
 export type ModuloKey =
   | 'DASHBOARD'
+  | 'ANALITICA'
   | 'PROYECTOS'
   | 'FINANZAS'
   | 'INVENTARIO'
@@ -36,6 +37,12 @@ export const MODULOS_CONFIG: Record<ModuloKey, ModuloInfo> = {
     icon: '▦',
     rolesPermitidos: ['ADMIN', 'DOC_PROCESS', 'WORKER', 'CLIENTE_EMPRESA', 'CLIENTE_PERSONA'],
   },
+  ANALITICA: {
+    key: 'ANALITICA',
+    label: 'Analítica, Métricas y Business Intelligence',
+    icon: '📈',
+    rolesPermitidos: ['ADMIN', 'DOC_PROCESS', 'WORKER'],
+  },
   PROYECTOS: {
     key: 'PROYECTOS',
     label: 'Proyectos y Portafolio Web / Software / Branding',
@@ -56,7 +63,7 @@ export const MODULOS_CONFIG: Record<ModuloKey, ModuloInfo> = {
     label: 'Inventario de Herramientas y Repuestos',
     icon: '📦',
     rolesPermitidos: ['ADMIN', 'DOC_PROCESS', 'WORKER'],
-    especialidadesWorkerPermitidas: ['TECNICO', 'SOPORTE_GENERAL'],
+    especialidadesWorkerPermitidas: ['HARDWARE_TALLER', 'TECNICO', 'SOPORTE_GENERAL'],
     motivoBloqueo: 'Módulo de herramientas de taller y componentes de hardware, reservado para el personal técnico y administración.',
   },
   OT: {
@@ -70,7 +77,7 @@ export const MODULOS_CONFIG: Record<ModuloKey, ModuloInfo> = {
     label: 'Equipos y Bitácora Técnica de Hardware',
     icon: '▣',
     rolesPermitidos: ['ADMIN', 'DOC_PROCESS', 'WORKER', 'CLIENTE_EMPRESA', 'CLIENTE_PERSONA'],
-    especialidadesWorkerPermitidas: ['TECNICO', 'SOPORTE_GENERAL'],
+    especialidadesWorkerPermitidas: ['HARDWARE_TALLER', 'TECNICO', 'SOPORTE_GENERAL'],
     motivoBloqueo: 'Gestión física de computadores, pastas térmicas y bitácora técnica de hardware, reservada para el equipo técnico y soporte.',
   },
   TICKETS: {
@@ -78,7 +85,7 @@ export const MODULOS_CONFIG: Record<ModuloKey, ModuloInfo> = {
     label: 'Mesa de Ayuda y Tickets',
     icon: '✉',
     rolesPermitidos: ['ADMIN', 'DOC_PROCESS', 'WORKER', 'CLIENTE_EMPRESA', 'CLIENTE_PERSONA'],
-    especialidadesWorkerPermitidas: ['TECNICO', 'SOPORTE_GENERAL'],
+    especialidadesWorkerPermitidas: ['HARDWARE_TALLER', 'TECNICO', 'SOPORTE_GENERAL'],
     motivoBloqueo: 'La mesa de tickets de soporte técnico de hardware está asignada al equipo técnico.',
   },
   COTIZACIONES: {
@@ -93,7 +100,7 @@ export const MODULOS_CONFIG: Record<ModuloKey, ModuloInfo> = {
     label: 'Alertas y Mantención Preventiva',
     icon: '◔',
     rolesPermitidos: ['ADMIN', 'DOC_PROCESS', 'WORKER', 'CLIENTE_EMPRESA'],
-    especialidadesWorkerPermitidas: ['TECNICO', 'SOPORTE_GENERAL'],
+    especialidadesWorkerPermitidas: ['HARDWARE_TALLER', 'TECNICO', 'SOPORTE_GENERAL'],
     motivoBloqueo: 'Calendario y alertas preventivas reservado para técnicos de mantenimiento y administración.',
   },
   INFORMES: {
@@ -101,7 +108,7 @@ export const MODULOS_CONFIG: Record<ModuloKey, ModuloInfo> = {
     label: 'Informes Técnicos',
     icon: '▥',
     rolesPermitidos: ['ADMIN', 'DOC_PROCESS', 'WORKER', 'CLIENTE_EMPRESA', 'CLIENTE_PERSONA'],
-    especialidadesWorkerPermitidas: ['TECNICO', 'SOPORTE_GENERAL'],
+    especialidadesWorkerPermitidas: ['HARDWARE_TALLER', 'TECNICO', 'SOPORTE_GENERAL'],
     motivoBloqueo: 'Emisión de informes técnicos periciales de hardware, reservada para técnicos y gerencia.',
   },
   EMPRESAS: {

@@ -29,8 +29,11 @@ export function EmpresasPage() {
   const [filtroTipoCartera, setFiltroTipoCartera] = useState<'TODOS' | 'EMPRESA' | 'PERSONA'>('TODOS')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
+  const [editandoEmpresa, setEditandoEmpresa] = useState<typeof db.empresas[number] | null>(null)
   const [addEquipoEmpresaId, setAddEquipoEmpresaId] = useState<number | null>(null)
   const [webModal, setWebModal] = useState<{ empresaId?: number } | null>(null)
+  const [confirmDeleteEmpresa, setConfirmDeleteEmpresa] = useState<typeof db.empresas[number] | null>(null)
+  const [confirmDeleteCliente, setConfirmDeleteCliente] = useState<typeof db.usuarios[number] | null>(null)
 
   // Formulario de nuevo cliente en cartera (Empresa o Particular)
   const [tipoCliente, setTipoCliente] = useState<'EMPRESA' | 'PERSONA'>('EMPRESA')
@@ -42,6 +45,21 @@ export function EmpresasPage() {
   const [contactoNombre, setContactoNombre] = useState('')
   const [contactoEmail, setContactoEmail] = useState('')
   const [telefono, setTelefono] = useState('+56 9 ')
+
+  const abrirEditarEmpresa = (em: typeof db.empresas[number]) => {
+    const c = db.usuarios.find((u) => u.id === em.contactoId) ?? db.usuarios.find((u) => u.empresaId === em.id)
+    setEditandoEmpresa(em)
+    setTipoCliente('EMPRESA')
+    setRazonSocial(em.razonSocial)
+    setRut(em.rut)
+    setGiro(em.giro)
+    setCiudad(em.ciudad)
+    setDireccion(em.direccion)
+    setContactoNombre(c?.nombre ?? '')
+    setContactoEmail(c?.email ?? '')
+    setTelefono(c?.telefono ?? '+56 9 ')
+    setOpen(true)
+  }
 
   const b2bEquipos = db.equipos.filter((e) => e.empresaId !== undefined)
   const clientesCartera = db.usuarios.filter(
@@ -401,7 +419,7 @@ export function EmpresasPage() {
 
                     {/* Action buttons */}
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                      <div className="flex gap-1.5">
+                      <div className="flex flex-wrap gap-1.5 items-center">
                         <Btn size="sm" variant="secondary" onClick={() => setAddEquipoEmpresaId(em.id)}>
                           + Equipo
                         </Btn>
@@ -413,6 +431,30 @@ export function EmpresasPage() {
                             + Cotizar
                           </Link>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => abrirEditarEmpresa(em)}
+                          className="inline-flex items-center justify-center rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 p-1.5 text-xs font-bold text-sky-700 transition shadow-2xs"
+                          title="Editar datos de la empresa"
+                        >
+                          ✏️
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteEmpresa(em)}
+                          className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 p-1.5 text-xs font-bold text-rose-700 transition shadow-2xs"
+                          title="Eliminar empresa de la cartera"
+                        >
+                          🗑️
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteEmpresa(em)}
+                          className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 p-1.5 text-xs font-bold text-rose-700 transition shadow-2xs"
+                          title="Eliminar empresa de la cartera"
+                        >
+                          🗑️
+                        </button>
                       </div>
                       <Link
                         to={`/app/equipos?empresa=${em.id}`}
@@ -479,8 +521,8 @@ export function EmpresasPage() {
                         const webs = emp
                           ? proyectosDeEmpresa(db.proyectosWeb, emp.id, emp.razonSocial)
                           : (db.proyectosWeb ?? []).filter(
-                              (p) => p.usuarioId === u.id || p.clienteNombre.trim().toLowerCase() === u.nombre.trim().toLowerCase(),
-                            )
+                            (p) => p.usuarioId === u.id || p.clienteNombre.trim().toLowerCase() === u.nombre.trim().toLowerCase(),
+                          )
                         if (webs.length === 0) {
                           return <span className="text-xs text-slate-400">— No tiene</span>
                         }
@@ -497,7 +539,7 @@ export function EmpresasPage() {
                       })()}
                     </td>
                     <td className={`${td} text-right`}>
-                      <div className="flex flex-wrap justify-end gap-1.5">
+                      <div className="flex flex-wrap justify-end gap-1.5 items-center">
                         <Link
                           to={`/app/cotizaciones?nuevo=1&clienteId=${u.id}`}
                           className="inline-flex items-center rounded-xl bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-500"
@@ -512,6 +554,20 @@ export function EmpresasPage() {
                             Parque ({eqs.length})
                           </Link>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (emp) {
+                              setConfirmDeleteEmpresa(emp)
+                            } else {
+                              setConfirmDeleteCliente(u)
+                            }
+                          }}
+                          className="inline-flex items-center rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 p-1.5 text-xs font-bold text-rose-700 transition shadow-2xs"
+                          title="Eliminar de la cartera"
+                        >
+                          🗑️
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -574,7 +630,7 @@ export function EmpresasPage() {
                       <Badge tone={prog ? 'green' : 'slate'}>{prog ? `Activas (-${prog.diasAviso}d)` : 'Inactivas'}</Badge>
                     </td>
                     <td className={`${td} text-right`}>
-                      <div className="flex flex-wrap justify-end gap-1.5">
+                      <div className="flex flex-wrap justify-end gap-1.5 items-center">
                         <Btn size="sm" variant="secondary" onClick={() => setAddEquipoEmpresaId(em.id)}>
                           + Equipo
                         </Btn>
@@ -590,6 +646,30 @@ export function EmpresasPage() {
                         >
                           Alertas
                         </Link>
+                        <button
+                          type="button"
+                          onClick={() => abrirEditarEmpresa(em)}
+                          className="inline-flex items-center rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 p-1.5 text-xs font-bold text-sky-700 transition shadow-2xs"
+                          title="Editar empresa"
+                        >
+                          ✏️
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteEmpresa(em)}
+                          className="inline-flex items-center rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 p-1.5 text-xs font-bold text-rose-700 transition shadow-2xs"
+                          title="Eliminar empresa"
+                        >
+                          🗑️
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteEmpresa(em)}
+                          className="inline-flex items-center rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 p-1.5 text-xs font-bold text-rose-700 transition shadow-2xs"
+                          title="Eliminar empresa"
+                        >
+                          🗑️
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -615,27 +695,57 @@ export function EmpresasPage() {
       )}
 
       {open && (
-        <Modal open onClose={() => setOpen(false)} title="Registrar Cliente en Cartera (con sugerencias y autorelleno en vivo)" wide>
+        <Modal
+          open
+          onClose={() => {
+            setOpen(false)
+            setEditandoEmpresa(null)
+          }}
+          title={
+            editandoEmpresa
+              ? `✏️ Modificar Empresa B2B — ${editandoEmpresa.razonSocial}`
+              : 'Registrar Cliente en Cartera (con sugerencias y autorelleno en vivo)'
+          }
+          wide
+        >
           <form
             className="grid gap-3 sm:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault()
               mutate((d) => {
-                resolverORegistrarCliente(d, {
-                  modo: 'VALIDAR_O_NUEVO',
-                  tipoCliente,
-                  razonSocial: tipoCliente === 'EMPRESA' ? razonSocial : contactoNombre,
-                  rut,
-                  giro,
-                  ciudad,
-                  direccion,
-                  nombreContacto: contactoNombre,
-                  email: contactoEmail,
-                  telefono,
-                  inscribirAlertas: true,
-                })
+                if (editandoEmpresa) {
+                  const target = d.empresas.find((x) => x.id === editandoEmpresa.id)
+                  if (target) {
+                    target.razonSocial = razonSocial.trim()
+                    target.rut = rut.trim()
+                    target.giro = giro.trim()
+                    target.ciudad = ciudad.trim()
+                    target.direccion = direccion.trim()
+                  }
+                  let c = d.usuarios.find((u) => u.id === target?.contactoId) ?? d.usuarios.find((u) => u.empresaId === target?.id)
+                  if (c) {
+                    if (contactoNombre.trim()) c.nombre = contactoNombre.trim()
+                    if (contactoEmail.trim()) c.email = contactoEmail.trim()
+                    if (telefono.trim()) c.telefono = telefono.trim()
+                  }
+                } else {
+                  resolverORegistrarCliente(d, {
+                    modo: 'VALIDAR_O_NUEVO',
+                    tipoCliente,
+                    razonSocial: tipoCliente === 'EMPRESA' ? razonSocial : contactoNombre,
+                    rut,
+                    giro,
+                    ciudad,
+                    direccion,
+                    nombreContacto: contactoNombre,
+                    email: contactoEmail,
+                    telefono,
+                    inscribirAlertas: true,
+                  })
+                }
               })
               setOpen(false)
+              setEditandoEmpresa(null)
             }}
           >
             <div className="flex gap-2 sm:col-span-2">
@@ -747,10 +857,104 @@ export function EmpresasPage() {
               <input className={inputCls} value={telefono} onChange={(e) => setTelefono(e.target.value)} />
             </Field>
             <div className="flex justify-end gap-2 sm:col-span-2">
-              <Btn type="button" variant="secondary" onClick={() => setOpen(false)}>Cancelar</Btn>
-              <Btn type="submit">Validar y Guardar en Cartera</Btn>
+              <Btn
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setOpen(false)
+                  setEditandoEmpresa(null)
+                }}
+              >
+                Cancelar
+              </Btn>
+              <Btn type="submit">
+                {editandoEmpresa ? '💾 Guardar Cambios de Empresa' : 'Validar y Guardar en Cartera'}
+              </Btn>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {confirmDeleteEmpresa && (
+        <Modal
+          open
+          title={`🗑️ Eliminar Empresa — ${confirmDeleteEmpresa.razonSocial}`}
+          onClose={() => setConfirmDeleteEmpresa(null)}
+        >
+          <div className="space-y-4 text-xs">
+            <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 text-rose-950">
+              <div className="font-black text-sm text-rose-900 mb-1 flex items-center gap-1.5">
+                <span>⚠️</span> ¿Confirmas la eliminación de esta empresa de la cartera?
+              </div>
+              <p className="text-rose-800 leading-relaxed">
+                Se eliminará permanentemente <strong>{confirmDeleteEmpresa.razonSocial}</strong> (RUT: {confirmDeleteEmpresa.rut}) de la cartera de clientes de PCG SPA.
+              </p>
+              <div className="mt-3 text-[11px] text-rose-700 space-y-1">
+                <div>• Equipos vinculados: {db.equipos.filter((e) => e.empresaId === confirmDeleteEmpresa.id).length}</div>
+                <div>• Órdenes de trabajo: {db.ots.filter((o) => o.empresaId === confirmDeleteEmpresa.id).length}</div>
+                <div>• Facturas asociadas: {db.facturas.filter((f) => f.empresaId === confirmDeleteEmpresa.id).length}</div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Btn variant="secondary" onClick={() => setConfirmDeleteEmpresa(null)}>
+                Cancelar
+              </Btn>
+              <Btn
+                variant="danger"
+                onClick={() => {
+                  mutate((d) => {
+                    d.empresas = d.empresas.filter((e) => e.id !== confirmDeleteEmpresa.id)
+                    d.programas = d.programas.filter((p) => p.empresaId !== confirmDeleteEmpresa.id)
+                    d.equipos.forEach((eq) => {
+                      if (eq.empresaId === confirmDeleteEmpresa.id) {
+                        delete eq.empresaId
+                      }
+                    })
+                  })
+                  setConfirmDeleteEmpresa(null)
+                }}
+              >
+                Sí, Eliminar Empresa
+              </Btn>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {confirmDeleteCliente && (
+        <Modal
+          open
+          title={`🗑️ Eliminar Cliente — ${confirmDeleteCliente.nombre}`}
+          onClose={() => setConfirmDeleteCliente(null)}
+        >
+          <div className="space-y-4 text-xs">
+            <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 text-rose-950">
+              <div className="font-black text-sm text-rose-900 mb-1 flex items-center gap-1.5">
+                <span>⚠️</span> ¿Confirmas la eliminación de este cliente de la cartera?
+              </div>
+              <p className="text-rose-800 leading-relaxed">
+                Se eliminará a <strong>{confirmDeleteCliente.nombre}</strong> ({confirmDeleteCliente.email}) de la cartera de clientes.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Btn variant="secondary" onClick={() => setConfirmDeleteCliente(null)}>
+                Cancelar
+              </Btn>
+              <Btn
+                variant="danger"
+                onClick={() => {
+                  mutate((d) => {
+                    d.usuarios = d.usuarios.filter((u) => u.id !== confirmDeleteCliente.id)
+                  })
+                  setConfirmDeleteCliente(null)
+                }}
+              >
+                Sí, Eliminar Cliente
+              </Btn>
+            </div>
+          </div>
         </Modal>
       )}
     </>

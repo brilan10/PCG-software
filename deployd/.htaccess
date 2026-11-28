@@ -5,7 +5,7 @@
 
   # Permitir acceso directo a backend y endpoints API
   RewriteRule ^backend/ - [L]
-  RewriteRule ^api/(.*)$ backend/api/ [L]
+  RewriteRule ^api/(.*)$ backend/api/$1 [L]
   RewriteRule ^assets/ - [L]
   RewriteRule ^img/ - [L]
 
@@ -16,6 +16,14 @@
 
   # Todo lo demÃ¡s se redirige a la Single Page App (index.html de React)
   RewriteRule ^ index.html [L]
+</IfModule>
+
+# Enrutamiento de contingencia para rutas SPA virtuales (/app, /ots, /login, etc.)
+ErrorDocument 404 /index.html
+
+<IfModule mod_dir.c>
+  DirectoryIndex index.html
+  FallbackResource /index.html
 </IfModule>
 
 # Seguridad, tipos MIME y prevenciÃ³n de cachÃ© antigua en navegadores / mÃ³viles

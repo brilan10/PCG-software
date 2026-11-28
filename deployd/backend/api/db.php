@@ -22,6 +22,16 @@ try {
         // Ignorar si ya existe o no aplica
     }
 
+    // Asegurar columna pagos_json en cotizaciones si es BD previa
+    try {
+        $colPagos = $pdo->query("SHOW COLUMNS FROM cotizaciones LIKE 'pagos_json'")->fetch();
+        if (!$colPagos) {
+            $pdo->exec("ALTER TABLE cotizaciones ADD COLUMN pagos_json JSON NULL AFTER emitida_por");
+        }
+    } catch (\Throwable $e) {
+        // Ignorar si ya existe o no aplica
+    }
+
     $method = $_SERVER['REQUEST_METHOD'];
 
     if ($method === 'GET') {
@@ -171,6 +181,8 @@ try {
         // Cotizaciones
         $stmt = $pdo->query("SELECT * FROM cotizaciones ORDER BY id ASC");
         $cotizaciones = array_map(function ($r) {
+            $pagosMeta = !empty($r['pagos_json']) ? json_decode($r['pagos_json'], true) : [];
+            if (!is_array($pagosMeta)) $pagosMeta = [];
             return [
                 'id' => (int)$r['id'],
                 'numero' => $r['numero'],
@@ -196,6 +208,12 @@ try {
                 'validaHasta' => $r['valida_hasta'],
                 'otId' => $r['ot_id'] !== null ? (int)$r['ot_id'] : null,
                 'emitidaPor' => (int)($r['emitida_por'] ?? 1),
+                'otIds' => $pagosMeta['otIds'] ?? ($r['ot_id'] !== null ? [(int)$r['ot_id']] : []),
+                'aceptadaDentroDePlazo' => array_key_exists('aceptadaDentroDePlazo', $pagosMeta) ? $pagosMeta['aceptadaDentroDePlazo'] : null,
+                'porcentajePagado' => isset($pagosMeta['porcentajePagado']) ? (float)$pagosMeta['porcentajePagado'] : 0,
+                'montoPagado' => isset($pagosMeta['montoPagado']) ? (int)$pagosMeta['montoPagado'] : 0,
+                'cobroRestanteRegistrado' => !empty($pagosMeta['cobroRestanteRegistrado']),
+                'pagosCot' => $pagosMeta['pagosCot'] ?? [],
             ];
         }, $stmt->fetchAll());
 
@@ -217,6 +235,7 @@ try {
                 'prioridad' => $r['prioridad'],
                 'estado' => $r['estado'],
                 'tecnicoId' => $r['tecnico_id'] !== null ? (int)$r['tecnico_id'] : null,
+                'colaboradorId' => isset($r['colaborador_id']) && $r['colaborador_id'] !== null ? (int)$r['colaborador_id'] : null,
                 'inicio' => $r['inicio'],
                 'fin' => $r['fin'],
                 'horaCita' => $r['hora_cita'] ?? null,
@@ -266,6 +285,8 @@ try {
                 'diasAviso' => (int)$r['dias_aviso'],
                 'emails' => $r['emails'] ?? '',
                 'ccInterno' => (bool)$r['cc_interno'],
+                'diaCobro' => isset($r['dia_cobro']) ? (int)$r['dia_cobro'] : 15,
+                'montoCobroMensual' => isset($r['monto_cobro_mensual']) ? (int)$r['monto_cobro_mensual'] : 35000,
             ];
         }, $stmt->fetchAll());
 
@@ -337,6 +358,7 @@ try {
                 'metodoPago' => $r['metodo_pago'] ?? null,
                 'fechaUltimoPago' => $r['fecha_ultimo_pago'],
                 'notas' => $r['notas'] ?? null,
+                'montoCombustible' => isset($r['monto_combustible']) ? (int)$r['monto_combustible'] : 0,
             ];
         }, $stmt->fetchAll());
 
@@ -359,6 +381,8 @@ try {
                 'conciliadoBanco' => (bool)$r['conciliado_banco'],
                 'facturaId' => $r['factura_id'] !== null ? (int)$r['factura_id'] : null,
                 'otId' => $r['ot_id'] !== null ? (int)$r['ot_id'] : null,
+                'tecnicoId' => isset($r['tecnico_id']) && $r['tecnico_id'] !== null ? (int)$r['tecnico_id'] : null,
+                'colaboradorId' => isset($r['colaborador_id']) && $r['colaborador_id'] !== null ? (int)$r['colaborador_id'] : null,
             ];
         }, $stmt->fetchAll());
 
@@ -413,6 +437,8 @@ try {
                 'incluyeMantencionWeb' => (bool)$r['incluye_mantencion_web'],
                 'planMantencion' => $r['plan_mantencion'],
                 'valorMantencion' => (int)$r['valor_mantencion'],
+                'diaCobroMensual' => isset($r['dia_cobro_mensual']) ? (int)$r['dia_cobro_mensual'] : 15,
+                'debeMensualidad' => !empty($r['debe_mensualidad']),
                 'fechaInicio' => $r['fecha_inicio'],
                 'fechaEntrega' => $r['fecha_entrega'],
                 'proximaMantencionWeb' => $r['proxima_mantencion_web'],
@@ -425,6 +451,12 @@ try {
                 'modalidadEjecucion' => $r['modalidad_ejecucion'] ?? 'SOLO_PCG',
                 'empresaExterna' => !empty($r['empresa_externa']) ? json_decode($r['empresa_externa'], true) : null,
                 'notas' => $r['notas'] ?? '',
+                'comisionModo' => $r['comision_modo'] ?? 'PORCENTAJE',
+                'comisionPorcentaje' => isset($r['comision_porcentaje']) ? (int)$r['comision_porcentaje'] : 30,
+                'comisionMontoFijo' => isset($r['comision_monto_fijo']) ? (int)$r['comision_monto_fijo'] : 0,
+                'comisionTecnicoId' => isset($r['comision_tecnico_id']) && $r['comision_tecnico_id'] !== null ? (int)$r['comision_tecnico_id'] : null,
+                'comisionPagadaAlTecnico' => !empty($r['comision_pagada_al_tecnico']),
+                'comisionFechaPagoTecnico' => $r['comision_fecha_pago_tecnico'] ?? null,
             ];
         }, $stmt->fetchAll());
 
@@ -523,6 +555,38 @@ try {
 
         // Si viene envuelto en { db: { ... } }
         $data = $payload['db'] ?? $payload;
+
+        $dedup = function(array $items, string $key = 'id'): array {
+            $seen = [];
+            $out = [];
+            foreach ($items as $it) {
+                if (!is_array($it)) continue;
+                $val = $it[$key] ?? null;
+                if ($val !== null && $val !== '') {
+                    if (isset($seen[$val])) continue;
+                    $seen[$val] = true;
+                }
+                $out[] = $it;
+            }
+            return $out;
+        };
+
+        if (isset($data['usuarios']) && is_array($data['usuarios'])) $data['usuarios'] = $dedup($data['usuarios']);
+        if (isset($data['empresas']) && is_array($data['empresas'])) $data['empresas'] = $dedup($data['empresas']);
+        if (isset($data['equipos']) && is_array($data['equipos'])) $data['equipos'] = $dedup($data['equipos']);
+        if (isset($data['intervenciones']) && is_array($data['intervenciones'])) $data['intervenciones'] = $dedup($data['intervenciones']);
+        if (isset($data['tickets']) && is_array($data['tickets'])) $data['tickets'] = $dedup($data['tickets']);
+        if (isset($data['servicios']) && is_array($data['servicios'])) $data['servicios'] = $dedup($data['servicios']);
+        if (isset($data['paquetes']) && is_array($data['paquetes'])) $data['paquetes'] = $dedup($data['paquetes']);
+        if (isset($data['cotizaciones']) && is_array($data['cotizaciones'])) $data['cotizaciones'] = $dedup($data['cotizaciones']);
+        if (isset($data['ots']) && is_array($data['ots'])) $data['ots'] = $dedup($data['ots']);
+        if (isset($data['tareas']) && is_array($data['tareas'])) $data['tareas'] = $dedup($data['tareas']);
+        if (isset($data['correos']) && is_array($data['correos'])) $data['correos'] = $dedup($data['correos']);
+        if (isset($data['informes']) && is_array($data['informes'])) $data['informes'] = $dedup($data['informes']);
+        if (isset($data['facturas']) && is_array($data['facturas'])) $data['facturas'] = $dedup($data['facturas']);
+        if (isset($data['movimientos']) && is_array($data['movimientos'])) $data['movimientos'] = $dedup($data['movimientos']);
+        if (isset($data['inventario']) && is_array($data['inventario'])) $data['inventario'] = $dedup($data['inventario']);
+        if (isset($data['proyectosWeb']) && is_array($data['proyectosWeb'])) $data['proyectosWeb'] = $dedup($data['proyectosWeb']);
 
         $pdo->beginTransaction();
         $pdo->exec("SET FOREIGN_KEY_CHECKS = 0;");
@@ -696,8 +760,16 @@ try {
         // 8. Cotizaciones
         if (isset($data['cotizaciones']) && is_array($data['cotizaciones'])) {
             $pdo->exec("DELETE FROM cotizaciones WHERE 1=1");
-            $st = $pdo->prepare("INSERT INTO cotizaciones (id, numero, ticket_id, usuario_id, empresa_id, email_destino, paquete_id, modo, descuento_criterio_pct, descuento_criterio_monto, motivo_descuento, plan_inicio, plan_fin, plan_tecnico_id, items, cant_equipos, subtotal_normal, descuento_monto, total, estado, fecha, valida_hasta, ot_id, emitida_por) VALUES (:id, :numero, :ticket_id, :usuario_id, :empresa_id, :email_destino, :paquete_id, :modo, :descuento_criterio_pct, :descuento_criterio_monto, :motivo_descuento, :plan_inicio, :plan_fin, :plan_tecnico_id, :items, :cant_equipos, :subtotal_normal, :descuento_monto, :total, :estado, :fecha, :valida_hasta, :ot_id, :emitida_por)");
+            $st = $pdo->prepare("INSERT INTO cotizaciones (id, numero, ticket_id, usuario_id, empresa_id, email_destino, paquete_id, modo, descuento_criterio_pct, descuento_criterio_monto, motivo_descuento, plan_inicio, plan_fin, plan_tecnico_id, items, cant_equipos, subtotal_normal, descuento_monto, total, estado, fecha, valida_hasta, ot_id, emitida_por, pagos_json) VALUES (:id, :numero, :ticket_id, :usuario_id, :empresa_id, :email_destino, :paquete_id, :modo, :descuento_criterio_pct, :descuento_criterio_monto, :motivo_descuento, :plan_inicio, :plan_fin, :plan_tecnico_id, :items, :cant_equipos, :subtotal_normal, :descuento_monto, :total, :estado, :fecha, :valida_hasta, :ot_id, :emitida_por, :pagos_json)");
             foreach ($data['cotizaciones'] as $c) {
+                $pagosMeta = [
+                    'otIds' => $c['otIds'] ?? (isset($c['otId']) && $c['otId'] !== null ? [(int)$c['otId']] : []),
+                    'aceptadaDentroDePlazo' => array_key_exists('aceptadaDentroDePlazo', $c) ? $c['aceptadaDentroDePlazo'] : null,
+                    'porcentajePagado' => $c['porcentajePagado'] ?? 0,
+                    'montoPagado' => $c['montoPagado'] ?? 0,
+                    'cobroRestanteRegistrado' => !empty($c['cobroRestanteRegistrado']),
+                    'pagosCot' => $c['pagosCot'] ?? [],
+                ];
                 $st->execute([
                     ':id' => $c['id'],
                     ':numero' => $c['numero'],
@@ -720,9 +792,10 @@ try {
                     ':total' => $c['total'] ?? 0,
                     ':estado' => $c['estado'] ?? 'BORRADOR',
                     ':fecha' => !empty($c['fecha']) ? substr($c['fecha'], 0, 10) : date('Y-m-d'),
-                    ':valida_hasta' => !empty($c['validaHasta']) ? substr($c['validaHasta'], 0, 10) : date('Y-m-d', strtotime('+21 days')),
+                    ':valida_hasta' => !empty($c['validaHasta']) ? substr($c['validaHasta'], 0, 10) : date('Y-m-d', strtotime('+15 days')),
                     ':ot_id' => $c['otId'] ?? null,
                     ':emitida_por' => $c['emitidaPor'] ?? 1,
+                    ':pagos_json' => json_encode($pagosMeta, JSON_UNESCAPED_UNICODE),
                 ]);
             }
         }
@@ -730,7 +803,7 @@ try {
         // 9. OTs
         if (isset($data['ots']) && is_array($data['ots'])) {
             $pdo->exec("DELETE FROM ots WHERE 1=1");
-            $st = $pdo->prepare("INSERT INTO ots (id, codigo, ticket_id, cotizacion_id, proyecto_id, origen, usuario_id, empresa_id, titulo, descripcion, tipo, prioridad, estado, tecnico_id, inicio, fin, hora_cita, modalidad_atencion, equipo_ids, total, estado_pago, comprobante_nombre, requiere_factura, numero_factura, factura_nombre, datos_facturacion, historial, comentarios, creado, servicios_realizados, costo_total) VALUES (:id, :codigo, :ticket_id, :cotizacion_id, :proyecto_id, :origen, :usuario_id, :empresa_id, :titulo, :descripcion, :tipo, :prioridad, :estado, :tecnico_id, :inicio, :fin, :hora_cita, :modalidad_atencion, :equipo_ids, :total, :estado_pago, :comprobante_nombre, :requiere_factura, :numero_factura, :factura_nombre, :datos_facturacion, :historial, :comentarios, :creado, :servicios_realizados, :costo_total)");
+            $st = $pdo->prepare("INSERT INTO ots (id, codigo, ticket_id, cotizacion_id, proyecto_id, origen, usuario_id, empresa_id, titulo, descripcion, tipo, prioridad, estado, tecnico_id, colaborador_id, inicio, fin, hora_cita, modalidad_atencion, equipo_ids, total, estado_pago, comprobante_nombre, requiere_factura, numero_factura, factura_nombre, datos_facturacion, historial, comentarios, creado, servicios_realizados, costo_total) VALUES (:id, :codigo, :ticket_id, :cotizacion_id, :proyecto_id, :origen, :usuario_id, :empresa_id, :titulo, :descripcion, :tipo, :prioridad, :estado, :tecnico_id, :colaborador_id, :inicio, :fin, :hora_cita, :modalidad_atencion, :equipo_ids, :total, :estado_pago, :comprobante_nombre, :requiere_factura, :numero_factura, :factura_nombre, :datos_facturacion, :historial, :comentarios, :creado, :servicios_realizados, :costo_total)");
             foreach ($data['ots'] as $o) {
                 $st->execute([
                     ':id' => $o['id'],
@@ -747,6 +820,7 @@ try {
                     ':prioridad' => $o['prioridad'] ?? 'MEDIA',
                     ':estado' => $o['estado'] ?? 'RECIBIDO',
                     ':tecnico_id' => $o['tecnicoId'] ?? null,
+                    ':colaborador_id' => $o['colaboradorId'] ?? null,
                     ':inicio' => !empty($o['inicio']) ? substr($o['inicio'], 0, 10) : date('Y-m-d'),
                     ':fin' => !empty($o['fin']) ? substr($o['fin'], 0, 10) : date('Y-m-d'),
                     ':hora_cita' => $o['horaCita'] ?? null,
@@ -793,7 +867,7 @@ try {
         // 11. Programas
         if (isset($data['programas']) && is_array($data['programas'])) {
             $pdo->exec("DELETE FROM programas WHERE 1=1");
-            $st = $pdo->prepare("INSERT INTO programas (empresa_id, activo, periodicidad_meses, dias_aviso, emails, cc_interno) VALUES (:empresa_id, :activo, :periodicidad_meses, :dias_aviso, :emails, :cc_interno)");
+            $st = $pdo->prepare("INSERT INTO programas (empresa_id, activo, periodicidad_meses, dias_aviso, emails, cc_interno, dia_cobro, monto_cobro_mensual) VALUES (:empresa_id, :activo, :periodicidad_meses, :dias_aviso, :emails, :cc_interno, :dia_cobro, :monto_cobro_mensual) ON DUPLICATE KEY UPDATE activo = VALUES(activo), periodicidad_meses = VALUES(periodicidad_meses), dias_aviso = VALUES(dias_aviso), emails = VALUES(emails), cc_interno = VALUES(cc_interno), dia_cobro = VALUES(dia_cobro), monto_cobro_mensual = VALUES(monto_cobro_mensual)");
             foreach ($data['programas'] as $pr) {
                 $st->execute([
                     ':empresa_id' => $pr['empresaId'],
@@ -802,6 +876,8 @@ try {
                     ':dias_aviso' => $pr['diasAviso'] ?? 7,
                     ':emails' => $pr['emails'] ?? '',
                     ':cc_interno' => ($pr['ccInterno'] ?? true) ? 1 : 0,
+                    ':dia_cobro' => $pr['diaCobro'] ?? 15,
+                    ':monto_cobro_mensual' => $pr['montoCobroMensual'] ?? 35000,
                 ]);
             }
         }
@@ -836,11 +912,22 @@ try {
         // 14. Informes
         if (isset($data['informes']) && is_array($data['informes'])) {
             $pdo->exec("DELETE FROM informes WHERE 1=1");
-            $st = $pdo->prepare("INSERT INTO informes (id, codigo, tipo, equipo_id, ot_id, empresa_id, desde, hasta, titulo, resumen, fecha, visible_cliente, generado_por) VALUES (:id, :codigo, :tipo, :equipo_id, :ot_id, :empresa_id, :desde, :hasta, :titulo, :resumen, :fecha, :visible_cliente, :generado_por)");
+            $st = $pdo->prepare("INSERT INTO informes (id, codigo, tipo, equipo_id, ot_id, empresa_id, desde, hasta, titulo, resumen, fecha, visible_cliente, generado_por) VALUES (:id, :codigo, :tipo, :equipo_id, :ot_id, :empresa_id, :desde, :hasta, :titulo, :resumen, :fecha, :visible_cliente, :generado_por) ON DUPLICATE KEY UPDATE titulo = VALUES(titulo), resumen = VALUES(resumen), fecha = VALUES(fecha), visible_cliente = VALUES(visible_cliente)");
+            $usedCodigos = [];
+            $infYear = date('Y');
+            $infCounter = 1;
             foreach ($data['informes'] as $inf) {
+                $c = trim($inf['codigo'] ?? '');
+                if (empty($c) || isset($usedCodigos[$c])) {
+                    do {
+                        $c = sprintf("INF-%s-%04d", $infYear, $infCounter++);
+                    } while (isset($usedCodigos[$c]));
+                }
+                $usedCodigos[$c] = true;
+
                 $st->execute([
                     ':id' => $inf['id'],
-                    ':codigo' => $inf['codigo'],
+                    ':codigo' => $c,
                     ':tipo' => $inf['tipo'],
                     ':equipo_id' => $inf['equipoId'] ?? null,
                     ':ot_id' => $inf['otId'] ?? null,
@@ -859,7 +946,7 @@ try {
         // 15. Facturas
         if (isset($data['facturas']) && is_array($data['facturas'])) {
             $pdo->exec("DELETE FROM facturas WHERE 1=1");
-            $st = $pdo->prepare("INSERT INTO facturas (id, folio, direccion, tipo_doc, empresa_id, usuario_id, ot_id, cotizacion_id, contraparte_nombre, contraparte_rut, concepto, categoria, fecha_emision, fecha_vencimiento, monto_neto, monto_iva, monto_total, monto_pagado, estado, metodo_pago, fecha_ultimo_pago, notas) VALUES (:id, :folio, :direccion, :tipo_doc, :empresa_id, :usuario_id, :ot_id, :cotizacion_id, :contraparte_nombre, :contraparte_rut, :concepto, :categoria, :fecha_emision, :fecha_vencimiento, :monto_neto, :monto_iva, :monto_total, :monto_pagado, :estado, :metodo_pago, :fecha_ultimo_pago, :notas)");
+            $st = $pdo->prepare("INSERT INTO facturas (id, folio, direccion, tipo_doc, empresa_id, usuario_id, ot_id, cotizacion_id, contraparte_nombre, contraparte_rut, concepto, categoria, fecha_emision, fecha_vencimiento, monto_neto, monto_iva, monto_total, monto_pagado, estado, metodo_pago, fecha_ultimo_pago, notas, monto_combustible) VALUES (:id, :folio, :direccion, :tipo_doc, :empresa_id, :usuario_id, :ot_id, :cotizacion_id, :contraparte_nombre, :contraparte_rut, :concepto, :categoria, :fecha_emision, :fecha_vencimiento, :monto_neto, :monto_iva, :monto_total, :monto_pagado, :estado, :metodo_pago, :fecha_ultimo_pago, :notas, :monto_combustible)");
             foreach ($data['facturas'] as $f) {
                 $st->execute([
                     ':id' => $f['id'],
@@ -884,6 +971,7 @@ try {
                     ':metodo_pago' => $f['metodoPago'] ?? null,
                     ':fecha_ultimo_pago' => !empty($f['fechaUltimoPago']) ? substr($f['fechaUltimoPago'], 0, 10) : null,
                     ':notas' => $f['notas'] ?? null,
+                    ':monto_combustible' => $f['montoCombustible'] ?? 0,
                 ]);
             }
         }
@@ -891,7 +979,7 @@ try {
         // 16. Movimientos
         if (isset($data['movimientos']) && is_array($data['movimientos'])) {
             $pdo->exec("DELETE FROM movimientos WHERE 1=1");
-            $st = $pdo->prepare("INSERT INTO movimientos (id, fecha, tipo, rubro, categoria, concepto, item_comprado, cantidad, contraparte, monto, metodo, nro_documento, conciliado_banco, factura_id, ot_id) VALUES (:id, :fecha, :tipo, :rubro, :categoria, :concepto, :item_comprado, :cantidad, :contraparte, :monto, :metodo, :nro_documento, :conciliado_banco, :factura_id, :ot_id)");
+            $st = $pdo->prepare("INSERT INTO movimientos (id, fecha, tipo, rubro, categoria, concepto, item_comprado, cantidad, contraparte, monto, metodo, nro_documento, conciliado_banco, factura_id, ot_id, tecnico_id, colaborador_id) VALUES (:id, :fecha, :tipo, :rubro, :categoria, :concepto, :item_comprado, :cantidad, :contraparte, :monto, :metodo, :nro_documento, :conciliado_banco, :factura_id, :ot_id, :tecnico_id, :colaborador_id)");
             foreach ($data['movimientos'] as $m) {
                 $st->execute([
                     ':id' => $m['id'],
@@ -909,6 +997,8 @@ try {
                     ':conciliado_banco' => ($m['conciliadoBanco'] ?? true) ? 1 : 0,
                     ':factura_id' => $m['facturaId'] ?? null,
                     ':ot_id' => $m['otId'] ?? null,
+                    ':tecnico_id' => $m['tecnicoId'] ?? null,
+                    ':colaborador_id' => $m['colaboradorId'] ?? null,
                 ]);
             }
         }
@@ -949,7 +1039,7 @@ try {
         // 18. Proyectos Web
         if (isset($data['proyectosWeb']) && is_array($data['proyectosWeb'])) {
             $pdo->exec("DELETE FROM proyectos_web WHERE 1=1");
-            $st = $pdo->prepare("INSERT INTO proyectos_web (id, codigo, empresa_id, usuario_id, cliente_nombre, tipo, nombre_proyecto, descripcion, url_dominio, stack_tecnologico, hosting_proveedor, valor_proyecto, monto_cobrado, estado_cobro, incluye_mantencion_web, plan_mantencion, valor_mantencion, fecha_inicio, fecha_entrega, proxima_mantencion_web, vencimiento_dominio_hosting, estado, responsable_id, participantes_ids, participantes_detalle, personas_externas, modalidad_ejecucion, empresa_externa, notas) VALUES (:id, :codigo, :empresa_id, :usuario_id, :cliente_nombre, :tipo, :nombre_proyecto, :descripcion, :url_dominio, :stack_tecnologico, :hosting_proveedor, :valor_proyecto, :monto_cobrado, :estado_cobro, :incluye_mantencion_web, :plan_mantencion, :valor_mantencion, :fecha_inicio, :fecha_entrega, :proxima_mantencion_web, :vencimiento_dominio_hosting, :estado, :responsable_id, :participantes_ids, :participantes_detalle, :personas_externas, :modalidad_ejecucion, :empresa_externa, :notas)");
+            $st = $pdo->prepare("INSERT INTO proyectos_web (id, codigo, empresa_id, usuario_id, cliente_nombre, tipo, nombre_proyecto, descripcion, url_dominio, stack_tecnologico, hosting_proveedor, valor_proyecto, monto_cobrado, estado_cobro, incluye_mantencion_web, plan_mantencion, valor_mantencion, dia_cobro_mensual, debe_mensualidad, fecha_inicio, fecha_entrega, proxima_mantencion_web, vencimiento_dominio_hosting, estado, responsable_id, participantes_ids, participantes_detalle, personas_externas, modalidad_ejecucion, empresa_externa, notas, comision_modo, comision_porcentaje, comision_monto_fijo, comision_tecnico_id, comision_pagada_al_tecnico, comision_fecha_pago_tecnico) VALUES (:id, :codigo, :empresa_id, :usuario_id, :cliente_nombre, :tipo, :nombre_proyecto, :descripcion, :url_dominio, :stack_tecnologico, :hosting_proveedor, :valor_proyecto, :monto_cobrado, :estado_cobro, :incluye_mantencion_web, :plan_mantencion, :valor_mantencion, :dia_cobro_mensual, :debe_mensualidad, :fecha_inicio, :fecha_entrega, :proxima_mantencion_web, :vencimiento_dominio_hosting, :estado, :responsable_id, :participantes_ids, :participantes_detalle, :personas_externas, :modalidad_ejecucion, :empresa_externa, :notas, :comision_modo, :comision_porcentaje, :comision_monto_fijo, :comision_tecnico_id, :comision_pagada_al_tecnico, :comision_fecha_pago_tecnico) ON DUPLICATE KEY UPDATE nombre_proyecto = VALUES(nombre_proyecto), estado = VALUES(estado)");
             foreach ($data['proyectosWeb'] as $pw) {
                 $st->execute([
                     ':id' => $pw['id'],
@@ -969,6 +1059,8 @@ try {
                     ':incluye_mantencion_web' => ($pw['incluyeMantencionWeb'] ?? true) ? 1 : 0,
                     ':plan_mantencion' => $pw['planMantencion'] ?? 'MENSUAL',
                     ':valor_mantencion' => $pw['valorMantencion'] ?? 0,
+                    ':dia_cobro_mensual' => $pw['diaCobroMensual'] ?? 15,
+                    ':debe_mensualidad' => ($pw['debeMensualidad'] ?? false) ? 1 : 0,
                     ':fecha_inicio' => !empty($pw['fechaInicio']) ? substr($pw['fechaInicio'], 0, 10) : date('Y-m-d'),
                     ':fecha_entrega' => !empty($pw['fechaEntrega']) ? substr($pw['fechaEntrega'], 0, 10) : null,
                     ':proxima_mantencion_web' => !empty($pw['proximaMantencionWeb']) ? substr($pw['proximaMantencionWeb'], 0, 10) : null,
@@ -981,6 +1073,12 @@ try {
                     ':modalidad_ejecucion' => $pw['modalidadEjecucion'] ?? 'SOLO_PCG',
                     ':empresa_externa' => isset($pw['empresaExterna']) ? json_encode($pw['empresaExterna'], JSON_UNESCAPED_UNICODE) : null,
                     ':notas' => $pw['notas'] ?? null,
+                    ':comision_modo' => $pw['comisionModo'] ?? 'PORCENTAJE',
+                    ':comision_porcentaje' => $pw['comisionPorcentaje'] ?? 30,
+                    ':comision_monto_fijo' => $pw['comisionMontoFijo'] ?? 0,
+                    ':comision_tecnico_id' => $pw['comisionTecnicoId'] ?? null,
+                    ':comision_pagada_al_tecnico' => ($pw['comisionPagadaAlTecnico'] ?? false) ? 1 : 0,
+                    ':comision_fecha_pago_tecnico' => !empty($pw['comisionFechaPagoTecnico']) ? substr($pw['comisionFechaPagoTecnico'], 0, 10) : null,
                 ]);
             }
         }
@@ -1056,6 +1154,7 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
+    error_log("DB.PHP EXCEPTION: " . $e->getMessage() . " in " . $e->getFile() . ":" . $e->getLine());
     jsonError('Error en base de datos MySQL: ' . $e->getMessage(), 500, [
         'trace' => $e->getTraceAsString(),
     ]);

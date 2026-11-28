@@ -1,0 +1,11 @@
+{
+  "host": "smtp.gmail.com",
+  "port": 465,
+  "user": "serviciotecnicopcg@gmail.com",
+  "pass": "npwzsunivddchobh",
+  "appPassword": "npwzsunivddchobh",
+  "fromEmail": "serviciotecnicopcg@gmail.com",
+  "fromName": "PCG SPA Servicios TI",
+  "method": "smtp",
+  "updatedAt": "2026-11-18T23:31:00-03:00"
+}

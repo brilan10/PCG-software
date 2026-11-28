@@ -1,23 +1,46 @@
 import type {
-  DB, Cotizacion, EstadoOT, Intervencion, ItemCot, OT, Tarea, Ticket, Informe, Usuario, Prioridad,
+  DB, Cotizacion, Equipo, EstadoCot, EstadoOT, FacturaCuenta, Intervencion, ItemCot, ItemOT, OT, PagoCotizacion, Tarea, Ticket, Informe, Usuario, Prioridad, TipoHw,
 } from './types'
 import {
-  addDays, addMonths, calcAlertas, calcCot, nextCode, nextId, today,
+  addDays, addMonths, calcAlertas, calcCot, fmtCLP, getItemPrice, getItemSubtotal, nextCode, nextId, today,
   TAREAS_MANTENCION, TAREAS_PROYECTO_WEB, TAREAS_SOFTWARE_MEDIDA, TAREAS_DISENO_BRANDING, fmtFecha,
 } from './util'
+import { API_URL } from './store'
 
 const ahora = () => new Date().toISOString()
 
 export function enviarCorreo(
   db: DB,
-  c: { tipo: DB['correos'][number]['tipo']; de?: string; para: string; cc?: string; asunto: string; cuerpo: string },
+  c: { tipo: DB['correos'][number]['tipo']; de?: string; para: string; cc?: string; asunto: string; cuerpo: string; skipSmtp?: boolean },
 ) {
-  db.correos.unshift({
+  const { skipSmtp, ...mailFields } = c
+  const entry = {
     id: nextId(db.correos),
     fecha: ahora(),
-    de: c.de ?? `${db.config.razonSocial} <${db.config.email}>`,
-    ...c,
-  })
+    de: mailFields.de ?? `${db.config.razonSocial} <${db.config.email}>`,
+    ...mailFields,
+  }
+  db.correos.unshift(entry)
+
+  if (!skipSmtp && typeof window !== 'undefined' && typeof fetch === 'function') {
+    fetch(`${API_URL}/send_email.php`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        tipo: entry.tipo,
+        remitente: db.config.email,
+        remitenteNombre: db.config.razonSocial,
+        para: entry.para,
+        cc: entry.cc ?? db.config.email,
+        asunto: entry.asunto,
+        cuerpo: entry.cuerpo,
+      }),
+    }).catch(() => {
+      /* Fallback silencioso en modo local/caché */
+    })
+  }
+
+  return entry
 }
 
 export interface DatosClienteForm {
@@ -186,20 +209,329 @@ export function resolverORegistrarCliente(
 export function crearTicket(
   db: DB,
   u: Usuario,
-  d: { tipo: Ticket['tipo']; asunto: string; descripcion: string; equipoIds: number[]; cantEquipos: number },
+  d: {
+    tipo: Ticket['tipo']
+    asunto: string
+    descripcion: string
+    equipoIds: number[]
+    cantEquipos: number
+    usuarioId?: number
+    empresaId?: number
+    clienteTipo?: 'EMPRESA' | 'PERSONA'
+  },
 ) {
+  const targetUsuarioId = d.usuarioId ?? u.id
+  const targetEmpresaId = d.empresaId !== undefined ? d.empresaId : u.empresaId
+  const targetClienteTipo =
+    d.clienteTipo ??
+    (targetEmpresaId ? 'EMPRESA' : (db.usuarios.find((x) => x.id === targetUsuarioId)?.rol === 'CLIENTE_PERSONA' ? 'PERSONA' : 'EMPRESA'))
+
   const t: Ticket = {
     id: nextId(db.tickets),
     codigo: nextCode(db, 'TCK'),
-    usuarioId: u.id,
-    empresaId: u.empresaId,
-    ...d,
+    usuarioId: targetUsuarioId,
+    empresaId: targetEmpresaId,
+    clienteTipo: targetClienteTipo,
+    tipo: d.tipo,
+    asunto: d.asunto,
+    descripcion: d.descripcion,
+    equipoIds: d.equipoIds,
+    cantEquipos: d.cantEquipos,
     estado: 'ABIERTO',
     mensajes: [],
     creado: ahora(),
   }
   db.tickets.push(t)
   return t
+}
+
+/**
+ * Registra uno o más equipos declarados por el cliente (desde el portal público)
+ * y devuelve los IDs creados para asociarlos al ticket.
+ */
+export function registrarEquiposCliente(
+  db: DB,
+  usuarioId: number,
+  empresaId: number | undefined,
+  equipos: { tipo: TipoHw; marca: string; modelo: string }[],
+): number[] {
+  const emp = empresaId ? db.empresas.find((e) => e.id === empresaId) : undefined
+  const pref = emp
+    ? emp.razonSocial
+        .split(' ')
+        .map((w) => w[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 3)
+    : 'PRT'
+  const ids: number[] = []
+  equipos
+    .filter((e) => e.marca.trim() || e.modelo.trim())
+    .forEach((e) => {
+      const nuevoId = nextId(db.equipos)
+      db.equipos.push({
+        id: nuevoId,
+        empresaId,
+        usuarioId,
+        codigo: `${pref}-${String(nuevoId).padStart(3, '0')}`,
+        area: emp ? 'General' : 'Personal / Particular',
+        tipo: e.tipo,
+        marca: e.marca.trim() || 'Por confirmar',
+        modelo: e.modelo.trim() || 'Estándar',
+        serie: `SN-${nuevoId}00`,
+        cpu: 'Por diagnosticar en taller',
+        ramGb: 8,
+        disipacion: 'STOCK',
+        gpu: 'Integrada / Estándar',
+        ubicacion: 'EN_PODER_CLIENTE',
+      })
+      ids.push(nuevoId)
+    })
+  return ids
+}
+
+export function esCotizacionCaducada(cot: Cotizacion): boolean {
+  if (cot.estado === 'CADUCADA') return true
+  if (cot.estado === 'ACEPTADA' || cot.estado === 'EN_PROCESO' || cot.estado === 'RECHAZADA') return false
+  if (cot.aceptadaDentroDePlazo === true) return false
+  if ((cot.porcentajePagado ?? 0) >= 50) return false
+  return today() > cot.validaHasta
+}
+
+export function obtenerEstadoEfectivoCot(cot: Cotizacion): EstadoCot {
+  return esCotizacionCaducada(cot) ? 'CADUCADA' : cot.estado
+}
+
+export function aplicaConvenio15DiasCot(cot: Cotizacion): boolean {
+  // Regla general PCG SPA: sin descuentos por defecto.
+  // El Convenio Exclusivo solo se activa cuando Admin/Finanzas marca que el cliente
+  // aceptó dentro del plazo y abonó el 50%.
+  return cot.aceptadaDentroDePlazo === true
+}
+
+export function calcularMontosMonetariosCot(cot: Cotizacion) {
+  const ivaNormal = Math.round(cot.subtotalNormal * 0.19)
+  const totalNormalIva = cot.subtotalNormal + ivaNormal
+  const ivaConvenio = Math.round(cot.total * 0.19)
+  const totalConvenioIva = cot.total + ivaConvenio
+  const ahorroIva = Math.max(0, totalNormalIva - totalConvenioIva)
+  const aplicaConvenio = aplicaConvenio15DiasCot(cot)
+  const netoExigible = aplicaConvenio ? cot.total : cot.subtotalNormal
+  const ivaExigible = aplicaConvenio ? ivaConvenio : ivaNormal
+  const totalExigibleIva = aplicaConvenio ? totalConvenioIva : totalNormalIva
+  const pctPagado = Math.min(100, Math.max(0, Number((cot.porcentajePagado ?? 0).toFixed(1))))
+  const montoPagadoRaw =
+    cot.montoPagado !== undefined && cot.montoPagado > 0
+      ? cot.montoPagado
+      : Math.round(totalExigibleIva * (pctPagado / 100))
+  const montoPagado = pctPagado >= 100 ? totalExigibleIva : Math.min(totalExigibleIva, montoPagadoRaw)
+  const pctRestante = Math.max(0, Number((100 - pctPagado).toFixed(1)))
+  const saldoRestanteIva = Math.max(0, totalExigibleIva - montoPagado)
+  const abono50ConvenioIva = Math.round(totalConvenioIva * 0.5)
+  const abono50ConvenioNeto = Math.round(cot.total * 0.5)
+  const abono50NormalIva = Math.round(totalNormalIva * 0.5)
+  const abono50Iva = aplicaConvenio ? abono50ConvenioIva : abono50NormalIva
+  const abono50Neto = Math.round(netoExigible * 0.5)
+
+  return {
+    ivaNormal,
+    totalNormalIva,
+    ivaConvenio,
+    totalConvenioIva,
+    ahorroIva,
+    aplicaConvenio,
+    netoExigible,
+    ivaExigible,
+    totalExigibleIva,
+    pctPagado,
+    montoPagado,
+    pctRestante,
+    saldoRestanteIva,
+    abono50ConvenioIva,
+    abono50ConvenioNeto,
+    abono50NormalIva,
+    abono50Iva,
+    abono50Neto,
+  }
+}
+
+export function registrarPagoCotizacion(
+  db: DB,
+  cotId: number,
+  d: {
+    porcentaje: number
+    medio: PagoCotizacion['medio']
+    glosa?: string
+    usuarioNombre: string
+    esCobroRestante?: boolean
+    respetarConvenio15Dias?: boolean
+  },
+) {
+  const c = db.cotizaciones.find((x) => x.id === cotId)
+  if (!c) return
+  if (d.respetarConvenio15Dias !== undefined) {
+    c.aceptadaDentroDePlazo = d.respetarConvenio15Dias
+  }
+  const monAntes = calcularMontosMonetariosCot(c)
+  const prevPct = monAntes.pctPagado
+  const pctRestante = Math.max(0, Number((100 - prevPct).toFixed(1)))
+  const deltaPct = d.esCobroRestante
+    ? pctRestante
+    : Math.min(pctRestante, Math.max(0.5, Number(d.porcentaje || 0)))
+  if (deltaPct <= 0) return
+
+  const nextPct = Math.min(100, Number((prevPct + deltaPct).toFixed(1)))
+  const montoDelta =
+    nextPct >= 100
+      ? Math.max(0, monAntes.totalExigibleIva - monAntes.montoPagado)
+      : Math.round(monAntes.totalExigibleIva * (deltaPct / 100))
+
+  c.pagosCot = c.pagosCot ?? []
+  c.pagosCot.push({
+    id: nextId(c.pagosCot),
+    fecha: today(),
+    porcentaje: deltaPct,
+    monto: montoDelta,
+    medio: d.medio,
+    glosa:
+      d.glosa?.trim() ||
+      (d.esCobroRestante || nextPct >= 100
+        ? `Cobro restante (${deltaPct}% · 100% Pagado)`
+        : prevPct === 0 && deltaPct >= 50 && c.aceptadaDentroDePlazo
+          ? 'Abono inicial 50% (Cliente aceptó y activó Convenio Exclusivo)'
+          : `Abono ${deltaPct}% a cotización`),
+    registradoPor: d.usuarioNombre,
+  })
+  c.porcentajePagado = nextPct
+  c.montoPagado = nextPct >= 100 ? monAntes.totalExigibleIva : Math.min(monAntes.totalExigibleIva, monAntes.montoPagado + montoDelta)
+
+  const cli = db.usuarios.find((u) => u.id === c.usuarioId)
+  const emp = db.empresas.find((e) => e.id === c.empresaId)
+  const destino = c.emailDestino || cli?.email || db.config.email
+
+  if (nextPct >= 50 && nextPct < 100) {
+    if (c.estado === 'BORRADOR' || c.estado === 'ENVIADA' || c.estado === 'CADUCADA') {
+      c.estado = 'EN_PROCESO'
+    }
+    if (prevPct < 50 && c.aceptadaDentroDePlazo === true) {
+      const saldoRest = Math.max(0, monAntes.totalExigibleIva - c.montoPagado)
+      enviarCorreo(db, {
+        tipo: 'COTIZACION',
+        de: `${db.config.razonSocial} <${db.config.email}>`,
+        para: destino,
+        cc: db.config.email,
+        asunto: `✅ Abono 50% Recibido y Convenio Exclusivo Activado — ${c.numero} | ${db.config.razonSocial}`,
+        cuerpo: `Estimado(a) ${cli?.nombre ?? 'Cliente'}${emp ? ` (${emp.razonSocial})` : ''},\n\nConfirmamos desde ${db.config.email} que se ha registrado su ACEPTACIÓN y ABONO INICIAL DEL 50% correspondiente a la Cotización ${c.numero}.\n\n• Tarifa Activada: COTIZACIÓN #2 — CONVENIO EXCLUSIVO + IVA\n• Total Convenio Exclusivo c/ IVA: ${fmtCLP(monAntes.totalConvenioIva)}\n• Abono 50% Recibido (${d.medio}): ${fmtCLP(montoDelta)}\n• Saldo restante (50% contra entrega tras finalizar OT): ${fmtCLP(saldoRest)}\n• Estado actual: EN PROCESO\n\nRegistrado por: ${d.usuarioNombre}\n\nAtentamente,\n${db.config.razonSocial}\n${db.config.email} · Tel / WhatsApp: ${db.config.telefono}`,
+      })
+    }
+  } else if (nextPct >= 100 || d.esCobroRestante) {
+    c.cobroRestanteRegistrado = true
+    c.estado = 'ACEPTADA'
+    if (prevPct < 100) {
+      enviarCorreo(db, {
+        tipo: 'COTIZACION',
+        de: `${db.config.razonSocial} <${db.config.email}>`,
+        para: destino,
+        cc: db.config.email,
+        asunto: `💰 Pago 100% Completado (Cobro Restante) — ${c.numero} | ${db.config.razonSocial}`,
+        cuerpo: `Estimado(a) ${cli?.nombre ?? 'Cliente'}${emp ? ` (${emp.razonSocial})` : ''},\n\nConfirmamos la recepción del pago restante (${deltaPct}% · ${fmtCLP(montoDelta)}) de la Cotización ${c.numero}.\n\n• Total Pagado (100%): ${fmtCLP(monAntes.totalExigibleIva)} IVA incl.\n• Medio: ${d.medio}\n• Estado: PAGADO AL 100% / ACEPTADA\n\nGracias por preferir a ${db.config.razonSocial}.\nContacto: ${db.config.email} · ${db.config.telefono}`,
+      })
+    }
+    const otLinks = new Set<number>([...(c.otId ? [c.otId] : []), ...(c.otIds ?? [])])
+    for (const oid of otLinks) {
+      const ot = db.ots.find((o) => o.id === oid)
+      if (ot && ot.estadoPago !== 'PAGADO') {
+        ot.estadoPago = 'PAGADO'
+        ot.historial.push({
+          estado: ot.estado,
+          fecha: ahora(),
+          nota: `Pago 100% completado desde ${c.numero} (${d.glosa?.trim() || 'Cobro restante registrado'})`,
+        })
+      }
+    }
+  }
+}
+
+export function buildDobleCotizacionEmailBody(db: DB, c: Cotizacion): string {
+  const cli = db.usuarios.find((u) => u.id === c.usuarioId)
+  const emp = db.empresas.find((e) => e.id === c.empresaId)
+  const esEmpresa = Boolean(c.empresaId || emp || cli?.rol === 'CLIENTE_EMPRESA')
+  const mon = calcularMontosMonetariosCot(c)
+
+  const lineasNormal = c.items
+    .map((it, idx) => {
+      const titulo = it.descripcion.split('\n')[0]
+      const sub = it.normal * it.cantidad
+      return `   ${idx + 1}. ${titulo} (${it.cantidad} unid.) · Valor c/u: ${fmtCLP(it.normal)} → ${fmtCLP(sub)} neto`
+    })
+    .join('\n')
+
+  if (!esEmpresa) {
+    const fechaPlanTexto = c.planInicio
+      ? c.planInicio === c.planFin
+        ? `📅 Fecha programada de atención: ${fmtFecha(c.planInicio)}.`
+        : `📅 Fecha tentativa de ejecución: ${fmtFecha(c.planInicio)} al ${fmtFecha(c.planFin)}.`
+      : ''
+
+    return `Estimado(a) ${cli?.nombre ?? 'Cliente'},
+
+Desde la cuenta oficial de ${db.config.razonSocial} (${db.config.email}), adjuntamos el presupuesto de servicio correspondiente a su solicitud ${c.numero}:
+
+================================================================
+📄 PRESUPUESTO DE SERVICIO — TARIFA PARTICULAR
+================================================================
+${lineasNormal}
+
+• Subtotal Neto: ${fmtCLP(c.subtotalNormal)}
+• IVA (19%): ${fmtCLP(mon.ivaNormal)}
+• TOTAL A PAGAR (IVA incluido): ${fmtCLP(mon.totalNormalIva)}
+
+${fechaPlanTexto ? `${fechaPlanTexto}\n\n` : ''}Atentamente,
+${db.config.razonSocial}
+${db.config.giro}
+Correo Oficial: ${db.config.email} · Tel / WhatsApp: ${db.config.telefono}`
+  }
+
+  const lineasConvenio = c.items
+    .map((it, idx) => {
+      const titulo = it.descripcion.split('\n')[0]
+      const unitConv = c.modo === 'CONVENIO' ? it.convenio : Math.round((it.normal * c.total) / Math.max(1, c.subtotalNormal))
+      const sub = unitConv * it.cantidad
+      return `   ${idx + 1}. ${titulo} (${it.cantidad} unid.) · Convenio c/u: ${unitConv === 0 ? '100% BONIFICADO' : fmtCLP(unitConv)} → ${fmtCLP(sub)} neto`
+    })
+    .join('\n')
+
+  return `Estimado(a) ${cli?.nombre ?? 'Cliente'}${emp ? ` (${emp.razonSocial})` : ''},
+
+Desde la cuenta oficial de ${db.config.razonSocial} (${db.config.email}), adjuntamos las DOS COTIZACIONES correspondientes a su solicitud ${c.numero} (${c.cantEquipos} equipo(s)):
+
+================================================================
+📄 COTIZACIÓN #1 — TARIFA NORMAL + IVA (SIN DESCUENTO · VIGENTE POR DEFECTO)
+================================================================
+${lineasNormal}
+
+• Subtotal Neto Normal: ${fmtCLP(c.subtotalNormal)}
+• IVA (19%): ${fmtCLP(mon.ivaNormal)}
+• TOTAL COTIZACIÓN #1 (Normal + IVA): ${fmtCLP(mon.totalNormalIva)}
+
+================================================================
+📄 COTIZACIÓN #2 — CONVENIO EXCLUSIVO + IVA (SUJETA A ACEPTACIÓN Y ABONO 50%)
+================================================================
+${lineasConvenio}
+
+• Subtotal Neto Convenio: ${fmtCLP(c.total)}
+• IVA (19%): ${fmtCLP(mon.ivaConvenio)}
+• TOTAL COTIZACIÓN #2 (Convenio + IVA): ${fmtCLP(mon.totalConvenioIva)}
+• Ahorro Total c/ IVA respecto a Tarifa Normal: ${fmtCLP(mon.ahorroIva)}
+• Abono inicial del 50% requerido para activar Convenio: ${fmtCLP(mon.abono50ConvenioIva)} c/ IVA (y 50% restante al terminar las tareas en OT).
+
+📌 REGLA DE ACTIVACIÓN DE CONVENIO (15 DÍAS HÁBILES):
+Por regla general no existen descuentos automáticos; por defecto rige la COTIZACIÓN #1 (Tarifa Normal + IVA). Para que aplique la COTIZACIÓN #2 (Convenio Exclusivo + IVA), debe confirmar la ejecución dentro de los próximos 15 días hábiles (hasta el ${fmtFecha(c.validaHasta)}) y realizar el abono del 50% (${fmtCLP(mon.abono50ConvenioIva)} c/ IVA). Una vez verificado el abono, Administración/Finanzas activará el Convenio Exclusivo en su Orden de Trabajo.
+
+${c.planInicio ? `📅 Fecha tentativa de ejecución en calendario: ${fmtFecha(c.planInicio)} al ${fmtFecha(c.planFin)}.\n\n` : ''}Atentamente,
+${db.config.razonSocial}
+${db.config.giro}
+Correo Oficial: ${db.config.email} · Tel / WhatsApp: ${db.config.telefono}`
 }
 
 export function emitirCotizacion(
@@ -242,6 +574,12 @@ export function emitirCotizacion(
     estado: 'BORRADOR',
     fecha: today(),
     validaHasta: addDays(today(), db.config.condValidezDias),
+    aceptadaDentroDePlazo: false,
+    porcentajePagado: 0,
+    montoPagado: 0,
+    cobroRestanteRegistrado: false,
+    pagosCot: [],
+    otIds: [],
   }
   db.cotizaciones.push(c)
   const t = db.tickets.find((x) => x.id === d.ticketId)
@@ -252,31 +590,99 @@ export function emitirCotizacion(
   if (crearOtInmediata) {
     aceptarCotizacion(db, c.id, d.emitidaPor, {
       inicio: d.planInicio ?? today(),
-      fin: d.planFin ?? addDays(today(), 4),
+      fin: d.planFin ?? (d.planInicio ?? today()),
       tecnicoId: d.planTecnicoId,
     })
   }
   return c
 }
 
-export function enviarCotizacion(db: DB, cotId: number, emailOverride?: string) {
+export function enviarCotizacion(db: DB, cotId: number, emailOverride?: string, skipSmtp?: boolean) {
   const c = db.cotizaciones.find((x) => x.id === cotId)
   if (!c) return
   const cli = db.usuarios.find((u) => u.id === c.usuarioId)
   const emp = db.empresas.find((e) => e.id === c.empresaId)
+  const esEmpresa = Boolean(c.empresaId || emp || cli?.rol === 'CLIENTE_EMPRESA')
   if (emailOverride?.trim()) c.emailDestino = emailOverride.trim()
   const destino = c.emailDestino || cli?.email || ''
   if (c.estado === 'BORRADOR') c.estado = 'ENVIADA'
   const t = db.tickets.find((x) => x.id === c.ticketId)
   if (t && t.estado !== 'ACEPTADO') t.estado = 'COTIZADO'
-  enviarCorreo(db, {
+  return enviarCorreo(db, {
     tipo: 'COTIZACION',
     de: `${db.config.razonSocial} <${db.config.email}>`,
     para: destino,
     cc: db.config.email,
-    asunto: `Cotización Oficial ${c.numero} — ${emp?.razonSocial ?? cli?.nombre ?? 'Cliente'} | ${db.config.razonSocial}`,
-    cuerpo: `Estimado(a) ${cli?.nombre ?? 'Cliente'}${emp ? ` (${emp.razonSocial})` : ''},\n\nDesde el correo oficial de ${db.config.razonSocial} (${db.config.email}), adjuntamos la cotización formal ${c.numero} para ${c.cantEquipos} equipo(s) por un total final de $${c.total.toLocaleString('es-CL')} (ahorro aplicado de $${c.descuentoMonto.toLocaleString('es-CL')}, válida por 15 días hasta el ${fmtFecha(c.validaHasta)}).\n\n📌 CONDICIÓN DE PRECIO: El precio ofertado se respeta durante los próximos 15 días; después de esa fecha pasa a ser precio normal.\n\n${c.planInicio ? `📅 Fecha sugerida de ejecución en calendario: ${fmtFecha(c.planInicio)} al ${fmtFecha(c.planFin)}.\n\n` : ''}Puedes revisar el detalle completo, descargar la planilla Excel (.xlsx) o aprobarla en línea desde tu portal PCG.\n\nAtentamente,\n${db.config.razonSocial}\n${db.config.giro}\nContacto: ${db.config.email} · Tel / WhatsApp: ${db.config.telefono}`,
+    asunto: esEmpresa
+      ? `Cotizaciones Oficiales (Normal + Convenio 50% Abono) ${c.numero} — ${emp?.razonSocial ?? cli?.nombre ?? 'Cliente'} | ${db.config.razonSocial}`
+      : `Presupuesto Oficial ${c.numero} — ${cli?.nombre ?? 'Cliente'} | ${db.config.razonSocial}`,
+    cuerpo: buildDobleCotizacionEmailBody(db, c),
+    skipSmtp,
   })
+}
+
+export function obtenerTareasParaMantencion(
+  equipo?: Equipo,
+  servicios?: { descripcion?: string; servicioCodigo?: string; codigo?: string }[],
+  isEmpresa?: boolean,
+): { titulo: string; horas: number }[] {
+  const descAll = (servicios ?? []).map((s) => s.descripcion || '').join(' ').toLowerCase()
+  const esGamer =
+    /gamer/i.test(equipo?.modelo || '') ||
+    /gamer/i.test(equipo?.marca || '') ||
+    /gamer/i.test(descAll) ||
+    Boolean(equipo?.gpu && !/integrada|estándar|intel uhd/i.test(equipo.gpu))
+  const esEmpresarial = Boolean(isEmpresa || (equipo?.area && equipo.area !== 'Personal / Particular'))
+  const tieneWindows = /windows|sistema operativo|formateo|office/i.test(descAll)
+  const tieneAntivirus = /avast|antivirus/i.test(descAll)
+
+  const tareas: { titulo: string; horas: number }[] = [
+    { titulo: 'Inspección inicial, análisis y diagnóstico del equipo informático (falla y componentes)', horas: 0.5 },
+    { titulo: 'Preparar el equipo para mantención de hardware y desconexión segura', horas: 0.5 },
+    { titulo: 'Limpieza superficial con brocha y soplado antiestático', horas: 0.5 },
+    { titulo: 'Desensamble de piezas y desmontaje de sistema de refrigeración / disipador', horas: 1.0 },
+    { titulo: 'Limpieza profunda de ventiladores y componentes internos', horas: 1.0 },
+  ]
+
+  if (esGamer || esEmpresarial) {
+    tareas.push({
+      titulo: 'Cambio de pasta térmica de alto rendimiento a procesador (CPU) y gráfica (GPU dedicada) + revisión de thermal pads',
+      horas: 1.0,
+    })
+  } else {
+    tareas.push({
+      titulo: 'Cambio de pasta térmica de alto rendimiento a procesador (CPU)',
+      horas: 0.5,
+    })
+  }
+
+  tareas.push({ titulo: 'Armado, ensamble y conexionado seguro de componentes', horas: 0.75 })
+  tareas.push({ titulo: 'Limpieza a fondo de exterior de carcasa, teclado y pantalla', horas: 0.5 })
+
+  if (tieneWindows) {
+    tareas.push({
+      titulo: 'Instalación / optimización de Sistema Operativo, actualización de drivers y suite ofimática',
+      horas: 1.5,
+    })
+  }
+
+  if (tieneAntivirus) {
+    tareas.push({
+      titulo: 'Instalación y configuración de Antivirus corporativo Avast Ultimate con análisis completo',
+      horas: 0.5,
+    })
+  }
+
+  tareas.push({
+    titulo: 'Pruebas de encendido, test de temperaturas bajo estrés y control de calidad final (QA)',
+    horas: 0.5,
+  })
+  tareas.push({
+    titulo: 'Registro de hoja de vida técnica, fotos de respaldo y entrega al cliente',
+    horas: 0.25,
+  })
+
+  return tareas
 }
 
 export function crearTareasPlantilla(
@@ -294,6 +700,11 @@ export function crearTareasPlantilla(
     templateList = TAREAS_SOFTWARE_MEDIDA
   } else if (tipo === 'DISENO_BRANDING') {
     templateList = TAREAS_DISENO_BRANDING
+  } else if (tipo === 'MANTENIMIENTO') {
+    const ot = db.ots.find((o) => o.id === otId)
+    const eq = db.equipos.find((e) => e.id === (equipoId ?? ot?.equipoIds[0]))
+    const isEmp = Boolean(ot?.empresaId || (eq?.area && eq.area !== 'Personal / Particular'))
+    templateList = obtenerTareasParaMantencion(eq, ot?.serviciosRealizados, isEmp)
   }
 
   let prev: number | undefined
@@ -405,6 +816,7 @@ export function agendarHoraMantencion(
     modalidadAtencion: 'LABORATORIO' | 'DOMICILIO'
     direccionRetiro?: string
     servicioId?: number
+    servicioCodigo?: string
     tituloServicio: string
     montoEstimado: number
     equipoExistenteId?: number
@@ -518,6 +930,30 @@ export function agendarHoraMantencion(
   ot.direccionRetiro = d.direccionRetiro
   ticket.otId = ot.id
 
+  // Vincular inmediatamente el servicio agendado a serviciosRealizados de la OT
+  const srvCat = db.servicios.find(
+    (s) =>
+      (d.servicioCodigo && s.codigo === d.servicioCodigo) ||
+      s.id === d.servicioId ||
+      s.nombre.toLowerCase() === d.tituloServicio.toLowerCase() ||
+      d.tituloServicio.toLowerCase().includes(s.nombre.toLowerCase()),
+  )
+
+  const srvItem: ItemOT = {
+    id: `SRV-AGEND-${ot.id}`,
+    codigo: srvCat?.codigo || d.servicioCodigo,
+    servicioCodigo: srvCat?.codigo || d.servicioCodigo,
+    descripcion: d.tituloServicio,
+    cantidad: 1,
+    precioUnitario: d.montoEstimado,
+    tipoItem: 'SERVICIO',
+    subtotal: d.montoEstimado,
+    total: d.montoEstimado,
+  }
+  ot.serviciosRealizados = [srvItem]
+  ot.total = d.montoEstimado
+  ot.costoTotal = d.montoEstimado
+
   if (cli?.email) {
     enviarCorreo(db, {
       tipo: 'ESTADO_OT',
@@ -536,64 +972,329 @@ export function aceptarCotizacion(
   db: DB,
   cotId: number,
   porUsuarioId: number,
-  plan?: { inicio?: string; fin?: string; tecnicoId?: number; prioridad?: OT['prioridad'] },
+  plan?: {
+    inicio?: string
+    fin?: string
+    tecnicoId?: number
+    prioridad?: OT['prioridad']
+    horaCita?: string
+    modalidadAtencion?: 'LABORATORIO' | 'DOMICILIO'
+    direccionRetiro?: string
+  },
 ) {
   const c = db.cotizaciones.find((x) => x.id === cotId)
   if (!c) return
   c.estado = 'ACEPTADA'
+  if (c.aceptadaDentroDePlazo === undefined || c.aceptadaDentroDePlazo === null) {
+    c.aceptadaDentroDePlazo = (c.porcentajePagado ?? 0) >= 50
+  }
   const t = db.tickets.find((x) => x.id === c.ticketId)
-  if (t) t.estado = 'ACEPTADO'
+  if (t) {
+    t.estado = 'ACEPTADO'
+    if (plan?.inicio) t.fechaCita = plan.inicio
+    if (plan?.horaCita) t.horaCita = plan.horaCita
+    if (plan?.modalidadAtencion) t.modalidadAtencion = plan.modalidadAtencion
+    if (plan?.direccionRetiro) t.direccionRetiro = plan.direccionRetiro
+  }
   const inicio = plan?.inicio ?? c.planInicio ?? addDays(today(), 1)
-  const fin = plan?.fin ?? c.planFin ?? addDays(inicio, 4)
-  const tecnicoId = plan?.tecnicoId !== undefined ? plan.tecnicoId : c.planTecnicoId
+  const fin = plan?.fin ?? c.planFin ?? addDays(inicio, 3)
+  const javierTec = db.usuarios.find((u) => u.nombre.toLowerCase().includes('javier'))
+  const defaultWorkerId = javierTec?.id ?? db.usuarios.find((u) => (u.rol === 'WORKER' || u.rol === 'ADMIN') && u.activo)?.id ?? 1
+  const tieneDiseno = (c.items ?? []).some((it) =>
+    /DIS-|AV-|logo|tarjeta|branding|foto|video/i.test(
+      (it.servicioCodigo ?? '') + ' ' + (it.descripcion ?? '') + ' ' + (it.servicioId ? db.servicios.find((s) => s.id === it.servicioId)?.codigo ?? '' : ''),
+    ),
+  )
+  const tecnicoId = plan?.tecnicoId !== undefined ? plan.tecnicoId : (c.planTecnicoId ?? (tieneDiseno && javierTec ? javierTec.id : defaultWorkerId))
+
+  let targetOt: OT | undefined = undefined
 
   if (c.otId) {
     const existing = db.ots.find((o) => o.id === c.otId)
     if (existing) {
+      targetOt = existing
+      c.otIds = Array.from(new Set([...(c.otIds ?? []), existing.id]))
       existing.inicio = inicio
       existing.fin = fin
       existing.tecnicoId = tecnicoId
+      if (plan?.horaCita) existing.horaCita = plan.horaCita
+      if (plan?.modalidadAtencion) existing.modalidadAtencion = plan.modalidadAtencion
+      if (plan?.direccionRetiro) existing.direccionRetiro = plan.direccionRetiro
       if (plan?.prioridad) existing.prioridad = plan.prioridad
+      if (t) t.otId = existing.id
       for (const tarea of db.tareas.filter((x) => x.otId === existing.id)) {
         tarea.asignadoId = tecnicoId
       }
-      return existing
     }
   }
 
-  const eqEmpresa = c.empresaId ? db.equipos.filter((e) => e.empresaId === c.empresaId).map((e) => e.id) : []
-  const ot = crearOT(db, {
-    titulo: t ? t.asunto : `Servicio según ${c.numero}`,
-    descripcion: `Generada desde la cotización ${c.numero}${c.motivoDescuento ? ` · Descuento aplicado: ${c.motivoDescuento}` : ''}`,
-    tipo: 'MANTENIMIENTO',
-    prioridad: plan?.prioridad ?? 'MEDIA',
-    usuarioId: c.usuarioId,
-    empresaId: c.empresaId,
-    equipoIds: t?.equipoIds.length ? t.equipoIds : eqEmpresa.slice(0, c.cantEquipos),
-    tecnicoId,
-    inicio,
-    fin,
-    origen: 'TICKET',
-    ticketId: c.ticketId,
-    cotizacionId: c.id,
-    total: c.total,
-    plantilla: true,
-    creadoPor: porUsuarioId,
-  })
-  c.otId = ot.id
+  if (!targetOt) {
+    const eqEmpresa = c.empresaId ? db.equipos.filter((e) => e.empresaId === c.empresaId).map((e) => e.id) : []
+    targetOt = crearOT(db, {
+      titulo: t ? t.asunto : `Servicio según ${c.numero}`,
+      descripcion: `Generada desde la cotización ${c.numero}${c.motivoDescuento ? ` · Descuento aplicado: ${c.motivoDescuento}` : ''}`,
+      tipo: 'MANTENIMIENTO',
+      prioridad: plan?.prioridad ?? 'MEDIA',
+      usuarioId: c.usuarioId,
+      empresaId: c.empresaId,
+      equipoIds: t?.equipoIds.length ? t.equipoIds : eqEmpresa.slice(0, c.cantEquipos),
+      tecnicoId,
+      inicio,
+      fin,
+      horaCita: plan?.horaCita,
+      modalidadAtencion: plan?.modalidadAtencion,
+      origen: 'TICKET',
+      ticketId: c.ticketId,
+      cotizacionId: c.id,
+      total: aplicaConvenio15DiasCot(c) ? c.total : c.subtotalNormal,
+      plantilla: true,
+      creadoPor: porUsuarioId,
+    })
+    if (plan?.direccionRetiro) targetOt.direccionRetiro = plan.direccionRetiro
+  }
+
+  // Si la OT no tiene servicios asociados o están sin precioUnitario, cargar y normalizar ítems de la cotización
+  const list = targetOt.serviciosRealizados ?? []
+  const needsFix = list.length === 0 || list.some((it: any) => it.precioUnitario === undefined || isNaN(Number(it.precioUnitario)))
+  if (needsFix) {
+    const modoConvenio = c.modo === 'CONVENIO'
+    const sourceItems = (c.items && c.items.length > 0) ? c.items : (list.length > 0 ? list : [])
+    targetOt.serviciosRealizados = sourceItems.map((it: any, idx) => {
+      const srv = it.servicioId ? db.servicios.find((s) => s.id === it.servicioId) : undefined
+      const pu = getItemPrice(it) || (modoConvenio ? (it.convenio ?? it.normal ?? srv?.tarifaCliente ?? 0) : (it.normal ?? it.convenio ?? srv?.tarifaCliente ?? 0))
+      const cant = Math.max(1, Number(it.cantidad) || 1)
+      return {
+        id: String(it.id || idx + 1),
+        codigo: it.codigo || srv?.codigo,
+        servicioCodigo: it.servicioCodigo || srv?.codigo,
+        descripcion: it.descripcion,
+        cantidad: cant,
+        precioUnitario: pu,
+        tipoItem: (it.tipoItem as 'SERVICIO' | 'REPUESTO') || 'SERVICIO',
+        subtotal: pu * cant,
+        total: pu * cant,
+      }
+    })
+    const tot = targetOt.serviciosRealizados.reduce((a, b) => a + (b.subtotal ?? b.precioUnitario * b.cantidad), 0)
+    targetOt.total = tot
+    targetOt.costoTotal = tot
+  }
+
+  // Tareas automáticas si la OT aún no tiene
+  const tareasOt = db.tareas.filter((t) => t.otId === targetOt.id)
+  if (tareasOt.length === 0) {
+    crearTareasPlantilla(db, targetOt.id, tecnicoId, inicio, targetOt.tipo, targetOt.equipoIds[0])
+  }
+
+  c.otId = targetOt.id
+  c.otIds = Array.from(new Set([...(c.otIds ?? []), targetOt.id]))
   c.planInicio = inicio
   c.planFin = fin
   c.planTecnicoId = tecnicoId
-  enviarCorreo(db, {
-    tipo: 'ESTADO_OT',
-    para: db.config.email,
-    asunto: `Cotización ${c.numero} aceptada → OT ${ot.codigo}`,
-    cuerpo: `Se programó la OT ${ot.codigo} del ${fmtFecha(inicio)} al ${fmtFecha(fin)}.`,
+
+  const tecUser = db.usuarios.find((u) => u.id === tecnicoId)
+  const horaStr = plan?.horaCita ? ` a las ${plan.horaCita} hrs` : (targetOt.horaCita ? ` a las ${targetOt.horaCita} hrs` : '')
+  const modStr = (plan?.modalidadAtencion ?? targetOt.modalidadAtencion) === 'DOMICILIO' ? 'Retiro a Domicilio' : 'Laboratorio PCG SPA'
+
+  if (t) {
+    t.otId = targetOt.id
+    t.estado = 'ACEPTADO'
+    t.fechaCita = inicio
+    if (plan?.horaCita) t.horaCita = plan.horaCita
+    t.mensajes.push({
+      usuarioId: porUsuarioId,
+      texto: `🗓️ ¡Trabajo agendado con éxito! Cotización ${c.numero} aceptada y vinculada a la Orden de Trabajo ${targetOt.codigo}. Programada para el ${fmtFecha(inicio)}${horaStr} (${modStr}). Técnico asignado: ${tecUser?.nombre ?? 'Equipo Técnico PCG SPA'}.`,
+      interno: false,
+      fecha: ahora(),
+    })
+  }
+
+  targetOt.historial.push({
+    estado: targetOt.estado,
+    fecha: ahora(),
+    nota: `Trabajo agendado para el ${fmtFecha(inicio)}${horaStr} con técnico ${tecUser?.nombre ?? 'Técnico PCG'}`,
   })
-  return ot
+
+  const cli = db.usuarios.find((u) => u.id === c.usuarioId)
+  if (cli?.email) {
+    enviarCorreo(db, {
+      tipo: 'ESTADO_OT',
+      de: `${db.config.razonSocial} <${db.config.email}>`,
+      para: cli.email,
+      cc: db.config.email,
+      asunto: `Cotización ${c.numero} Aceptada → Orden de Trabajo ${targetOt.codigo} | ${db.config.razonSocial}`,
+      cuerpo: `Hola ${cli.nombre},\n\nTu cotización ${c.numero} ha sido aprobada y convertida a la Orden de Trabajo ${targetOt.codigo}.\n\n• Fecha programada: ${fmtFecha(inicio)}${horaStr}\n• Modalidad: ${modStr}\n• Monto total: $${(aplicaConvenio15DiasCot(c) ? c.total : c.subtotalNormal).toLocaleString('es-CL')}\n\nPuedes consultar el estado de tu equipo desde tu portal de cliente.\n\nAtentamente,\n${db.config.razonSocial}`,
+    })
+  }
+
+  return targetOt
 }
 
-export function cambiarEstadoOT(db: DB, otId: number, estado: EstadoOT, nota = '') {
+export function calcularTotalServiciosOT(ot: OT): number {
+  const list = ot.serviciosRealizados ?? []
+  if (list.length > 0) {
+    return list.reduce((acc, it) => acc + getItemSubtotal(it), 0)
+  }
+  return ot.total || ot.costoTotal || 0
+}
+
+export function emitirBoletaYEnviarCorreoOT(
+  db: DB,
+  otId: number,
+  emailDestinoOverride?: string,
+  enviadoPorNombre?: string,
+): { folio: string; para: string; total: number; yaExistia: boolean } | null {
+  const ot = db.ots.find((x) => x.id === otId)
+  if (!ot) return null
+
+  const cli = db.usuarios.find((u) => u.id === ot.usuarioId)
+  const emp = ot.empresaId ? db.empresas.find((e) => e.id === ot.empresaId) : undefined
+  const tec = db.usuarios.find((u) => u.id === ot.tecnicoId)
+  const equiposDesc = ot.equipoIds
+    .map((id) => {
+      const e = db.equipos.find((x) => x.id === id)
+      return e ? `${e.codigo} (${e.marca} ${e.modelo})` : null
+    })
+    .filter(Boolean)
+    .join(', ')
+
+  const items: ItemOT[] =
+    ot.serviciosRealizados && ot.serviciosRealizados.length > 0
+      ? ot.serviciosRealizados
+      : [
+          {
+            id: `ITEM-BASE-${ot.id}`,
+            descripcion: ot.titulo,
+            cantidad: 1,
+            precioUnitario: ot.total || ot.costoTotal || 0,
+            subtotal: ot.total || ot.costoTotal || 0,
+          },
+        ]
+
+  const totalBoleta = items.reduce(
+    (acc, it) => acc + (it.subtotal ?? it.total ?? it.precioUnitario * it.cantidad),
+    0,
+  )
+  ot.total = totalBoleta
+  ot.costoTotal = totalBoleta
+
+  const esEmpresa = Boolean(emp)
+  const folio = ot.numeroFactura?.trim() || (esEmpresa ? `FAC-${1050 + ot.id}` : `BOL-${1000 + ot.id}`)
+  ot.numeroFactura = folio
+
+  if (!db.facturas) db.facturas = []
+  const existingFac = db.facturas.find((f) => f.otId === ot.id || f.folio === folio)
+  const neto = Math.round(totalBoleta / 1.19)
+  const iva = Math.max(0, totalBoleta - neto)
+  const hoy = today()
+  const resumenTrabajos = items.map((it) => `${it.cantidad}x ${it.descripcion}`).join(', ')
+
+  if (existingFac) {
+    existingFac.montoNeto = neto
+    existingFac.montoIva = iva
+    existingFac.montoTotal = totalBoleta
+    existingFac.concepto = `${ot.titulo} (${ot.codigo}) — ${resumenTrabajos}`
+    if (ot.estadoPago === 'PAGADO') {
+      existingFac.montoPagado = totalBoleta
+      existingFac.estado = 'PAGADA'
+      existingFac.fechaUltimoPago = existingFac.fechaUltimoPago ?? hoy
+    }
+  } else {
+    const nuevoDoc: FacturaCuenta = {
+      id: nextId(db.facturas),
+      folio,
+      direccion: 'POR_COBRAR',
+      tipoDoc: esEmpresa ? 'FACTURA_AFECTA' : 'BOLETA',
+      empresaId: ot.empresaId,
+      usuarioId: ot.usuarioId,
+      otId: ot.id,
+      contraparteNombre: emp?.razonSocial ?? cli?.nombre ?? 'Cliente Particular',
+      contraparteRut: emp?.rut ?? cli?.rut ?? '—',
+      concepto: `${ot.titulo} (${ot.codigo}) — ${resumenTrabajos}`,
+      categoria: esEmpresa ? 'Servicio Técnico Empresas B2B' : 'Servicio Técnico Persona Natural',
+      fechaEmision: hoy,
+      fechaVencimiento: addDays(hoy, esEmpresa ? 15 : 5),
+      montoNeto: neto,
+      montoIva: iva,
+      montoTotal: totalBoleta,
+      montoPagado: ot.estadoPago === 'PAGADO' ? totalBoleta : 0,
+      estado: ot.estadoPago === 'PAGADO' ? 'PAGADA' : 'PENDIENTE',
+      metodoPago: ot.estadoPago === 'PAGADO' ? 'TRANSFERENCIA' : undefined,
+      fechaUltimoPago: ot.estadoPago === 'PAGADO' ? hoy : undefined,
+      notas: `Documento emitido al finalizar OT ${ot.codigo} por ${enviadoPorNombre ?? tec?.nombre ?? 'Equipo Técnico PCG SPA'}.`,
+    }
+    db.facturas.push(nuevoDoc)
+  }
+
+  const destinatario = (emailDestinoOverride?.trim() || cli?.email || '').trim()
+  if (destinatario) {
+    const lineasDetalle = items
+      .map((it, idx) => {
+        const sub = it.subtotal ?? it.total ?? it.precioUnitario * it.cantidad
+        return `  ${idx + 1}. ${it.descripcion} (${it.cantidad} × ${fmtCLP(it.precioUnitario)}) ...... ${fmtCLP(sub)}`
+      })
+      .join('\n')
+
+    const estadoTexto =
+      ot.estadoPago === 'PAGADO' ? '✓ PAGADA / CANCELADA CONFORME' : '⏳ PENDIENTE DE PAGO / CONTRA ENTREGA'
+    const cuerpo = [
+      `Estimado/a ${cli?.nombre ?? 'Cliente'},`,
+      '',
+      `¡Tu equipo ha finalizado su atención técnica en ${db.config.razonSocial}!`,
+      `Adjuntamos el detalle oficial de tu ${esEmpresa ? 'Factura / Orden de Cobro' : 'Boleta Electrónica de Servicios'} correspondiente a la Orden de Trabajo ${ot.codigo}:`,
+      '',
+      `══════════════════════════════════════════════════`,
+      `  ${esEmpresa ? 'DOCUMENTO TRIBUTARIO' : 'BOLETA ELECTRÓNICA DE SERVICIOS'} Nº ${folio}`,
+      `  Fecha Emisión: ${fmtFecha(hoy)}`,
+      `  Cliente: ${emp?.razonSocial ?? cli?.nombre ?? 'Cliente Natural'} (RUT: ${emp?.rut ?? cli?.rut ?? '—'})`,
+      equiposDesc ? `  Equipo(s): ${equiposDesc}` : null,
+      `  Técnico a cargo: ${enviadoPorNombre ?? tec?.nombre ?? 'Equipo Técnico PCG SPA'}`,
+      `══════════════════════════════════════════════════`,
+      '',
+      `DETALLE DE TRABAJOS Y SERVICIOS REALIZADOS:`,
+      lineasDetalle,
+      '',
+      `--------------------------------------------------`,
+      `  Subtotal Neto: ${fmtCLP(neto)} | IVA (19%): ${fmtCLP(iva)}`,
+      `  TOTAL A PAGAR / BOLETA: ${fmtCLP(totalBoleta)} CLP`,
+      `  Estado de Pago: ${estadoTexto}`,
+      `--------------------------------------------------`,
+      '',
+      `Este trabajo cuenta con garantía técnica PCG SPA de ${db.config.condGarantiaDias} días sobre los servicios realizados.`,
+      `Ante cualquier consulta o envío de comprobante, responde a ${db.config.email} o escríbenos al WhatsApp ${db.config.telefono}.`,
+      '',
+      `Muchas gracias por confiar en ${db.config.razonSocial}!`,
+      `RUT: ${db.config.rut} · ${db.config.email}`,
+    ]
+      .filter((x) => x !== null)
+      .join('\n')
+
+    enviarCorreo(db, {
+      tipo: 'ESTADO_OT',
+      de: `${db.config.razonSocial} <${db.config.email}>`,
+      para: destinatario,
+      cc: db.config.email,
+      asunto: `Boleta ${folio} y Detalle de Trabajos Realizados — OT ${ot.codigo} (${fmtCLP(totalBoleta)}) | ${db.config.razonSocial}`,
+      cuerpo,
+    })
+  }
+
+  ot.historial.push({
+    estado: ot.estado,
+    fecha: ahora(),
+    nota: `🧾 Boleta ${folio} (${fmtCLP(totalBoleta)}) emitida y enviada por correo a ${destinatario || 'sin correo'}${enviadoPorNombre ? ` por ${enviadoPorNombre}` : ''}`,
+  })
+
+  return { folio, para: destinatario, total: totalBoleta, yaExistia: Boolean(existingFac) }
+}
+
+export function cambiarEstadoOT(
+  db: DB,
+  otId: number,
+  estado: EstadoOT,
+  nota = '',
+  enviarBoleta = true,
+) {
   const ot = db.ots.find((x) => x.id === otId)
   if (!ot || ot.estado === estado) return
   ot.estado = estado
@@ -610,6 +1311,9 @@ export function cambiarEstadoOT(db: DB, otId: number, estado: EstadoOT, nota = '
         t.estado = 'HECHA'
         t.hReal = t.hReal ?? t.hEst
       }
+    }
+    if (enviarBoleta) {
+      emitirBoletaYEnviarCorreoOT(db, ot.id)
     }
   }
 }
@@ -635,7 +1339,7 @@ export function crearInforme(
   return inf
 }
 
-/** Simula el cron diario de cPanel: un correo por empresa con los equipos por vencer. */
+/** Ejecución del cron diario de cPanel: un correo por empresa con los equipos por vencer. */
 export function procesarCron(db: DB) {
   const pend = calcAlertas(db).filter((a) => a.estado === 'PENDIENTE' && a.debeAvisar)
   const porEmpresa = new Map<number, typeof pend>()

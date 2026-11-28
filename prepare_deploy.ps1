@@ -48,7 +48,7 @@ if (Test-Path "$DeploydDir\backend\database\hash_passwords.php") {
 # 6. Generar archivo .htaccess para enrutamiento limpio SPA + API en Apache (WebHost Chile)
 Write-Host "`n[5/5] Generando .htaccess, reglas Apache y configuración de producción..." -ForegroundColor Yellow
 
-$htaccessContent = @"
+$htaccessContent = @'
 # .htaccess - PCG SPA Software de Gestión Integral TI
 <IfModule mod_rewrite.c>
   RewriteEngine On
@@ -69,6 +69,14 @@ $htaccessContent = @"
   RewriteRule ^ index.html [L]
 </IfModule>
 
+# Enrutamiento de contingencia para rutas SPA virtuales (/app, /ots, /login, etc.)
+ErrorDocument 404 /index.html
+
+<IfModule mod_dir.c>
+  DirectoryIndex index.html
+  FallbackResource /index.html
+</IfModule>
+
 # Seguridad, tipos MIME y prevención de caché antigua en navegadores / móviles
 AddDefaultCharset UTF-8
 <IfModule mod_headers.c>
@@ -83,7 +91,7 @@ AddDefaultCharset UTF-8
     Header set Expires "0"
   </FilesMatch>
 </IfModule>
-"@
+'@
 
 Set-Content -Path "$DeploydDir\.htaccess" -Value $htaccessContent -Encoding UTF8
 
@@ -139,6 +147,13 @@ class DB {
         $configs[] = [
             'host' => 'localhost',
             'port' => 3306,
+            'db'   => 'pcginfor_basededatos',
+            'user' => 'pcginfor_admin',
+            'pass' => 'abc.1233.abc.123',
+        ];
+        $configs[] = [
+            'host' => 'localhost',
+            'port' => 3306,
             'db'   => 'pcginfor_software',
             'user' => 'pcginfor_admin',
             'pass' => 'abc.1233.abc.123',
@@ -147,6 +162,13 @@ class DB {
             'host' => 'localhost',
             'port' => 3306,
             'db'   => 'pcginfor_pcg',
+            'user' => 'pcginfor_admin',
+            'pass' => 'abc.1233.abc.123',
+        ];
+        $configs[] = [
+            'host' => '127.0.0.1',
+            'port' => 3306,
+            'db'   => 'pcginfor_basededatos',
             'user' => 'pcginfor_admin',
             'pass' => 'abc.1233.abc.123',
         ];

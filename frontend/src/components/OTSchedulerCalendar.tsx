@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { calcAlertas, diffDays, fmtFecha, isoDate, today } from '@/lib/util'
 import { Avatar, Badge, Btn, Field, cx, inputCls } from './kit'
@@ -14,13 +14,25 @@ export default function OTSchedulerCalendar({
   onChange,
   horasNuevas = 5.75,
   excludeOtId,
+  singleDayOnly = false,
+  vistaCliente,
 }: {
   value: OTScheduleValue
   onChange: (next: OTScheduleValue) => void
   horasNuevas?: number
   excludeOtId?: number
+  singleDayOnly?: boolean
+  vistaCliente?: boolean
 }) {
-  const { db } = useStore()
+  const { db, user } = useStore()
+  const isClient = vistaCliente ?? (user?.rol === 'CLIENTE_PERSONA' || user?.rol === 'CLIENTE_EMPRESA')
+
+  // Si está en modo de 1 solo día (particular con 1 equipo), forzar que fin sea igual a inicio
+  useEffect(() => {
+    if (singleDayOnly && value.inicio && value.fin !== value.inicio) {
+      onChange({ ...value, fin: value.inicio })
+    }
+  }, [singleDayOnly, value.inicio, value.fin, onChange])
   const [cursor, setCursor] = useState(() => {
     const [y, m] = (value.inicio || today()).split('-').map(Number)
     return new Date(y, m - 1, 1)
@@ -41,6 +53,10 @@ export default function OTSchedulerCalendar({
   const duracionDias = Math.max(1, diffDays(value.fin, value.inicio) + 1)
 
   const onDayClick = (d: string) => {
+    if (singleDayOnly) {
+      onChange({ ...value, inicio: d, fin: d })
+      return
+    }
     if (clickStep === 'inicio' || d < value.inicio) {
       onChange({ ...value, inicio: d, fin: d > value.fin ? d : value.fin })
       setClickStep('fin')
@@ -55,45 +71,68 @@ export default function OTSchedulerCalendar({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-bold text-slate-900">
-            📅 Calendario de administración de tiempos y asignación de trabajador
+            📅 {isClient ? 'Agenda tu fecha y técnico de atención' : 'Calendario de administración de tiempos y asignación de trabajador'}
           </h3>
           <p className="text-xs text-slate-500">
-            Haz clic en los días del calendario para marcar el rango ({clickStep === 'inicio' ? '1° clic: Inicio' : '2° clic: Término'}) y elige el técnico viendo su disponibilidad real.
+            {singleDayOnly
+              ? 'Haz clic en el día deseado para la recepción / atención técnica de tu equipo y elige al técnico.'
+              : `Haz clic en los días del calendario para marcar el rango (${clickStep === 'inicio' ? '1° clic: Inicio' : '2° clic: Término'}) y elige el técnico viendo su disponibilidad real.`}
           </p>
         </div>
         <Badge tone="green">
-          Duración: {duracionDias} día{duracionDias > 1 ? 's' : ''} ({fmtFecha(value.inicio)} → {fmtFecha(value.fin)})
+          {singleDayOnly
+            ? `Atención: 1 día (${fmtFecha(value.inicio)})`
+            : `Duración: ${duracionDias} día${duracionDias > 1 ? 's' : ''} (${fmtFecha(value.inicio)} → ${fmtFecha(value.fin)})`}
         </Badge>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Columna izquierda: Calendario interactivo */}
         <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-2xs lg:col-span-7">
-          <div className="mb-2 grid grid-cols-2 gap-2">
-            <Field label="Fecha de inicio OT">
-              <input
-                type="date"
-                className={`${inputCls} !py-1.5 !text-xs`}
-                value={value.inicio}
-                onChange={(e) =>
-                  onChange({
-                    ...value,
-                    inicio: e.target.value,
-                    fin: e.target.value > value.fin ? e.target.value : value.fin,
-                  })
-                }
-              />
-            </Field>
-            <Field label="Fecha de término / entrega">
-              <input
-                type="date"
-                className={`${inputCls} !py-1.5 !text-xs`}
-                min={value.inicio}
-                value={value.fin}
-                onChange={(e) => onChange({ ...value, fin: e.target.value })}
-              />
-            </Field>
-          </div>
+          {singleDayOnly ? (
+            <div className="mb-2">
+              <Field label="Fecha de atención en laboratorio (1 día · 1 equipo)">
+                <input
+                  type="date"
+                  className={`${inputCls} !py-1.5 !text-xs`}
+                  value={value.inicio}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      inicio: e.target.value,
+                      fin: e.target.value,
+                    })
+                  }
+                />
+              </Field>
+            </div>
+          ) : (
+            <div className="mb-2 grid grid-cols-2 gap-2">
+              <Field label="Fecha de inicio OT">
+                <input
+                  type="date"
+                  className={`${inputCls} !py-1.5 !text-xs`}
+                  value={value.inicio}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      inicio: e.target.value,
+                      fin: e.target.value > value.fin ? e.target.value : value.fin,
+                    })
+                  }
+                />
+              </Field>
+              <Field label="Fecha de término / entrega">
+                <input
+                  type="date"
+                  className={`${inputCls} !py-1.5 !text-xs`}
+                  min={value.inicio}
+                  value={value.fin}
+                  onChange={(e) => onChange({ ...value, fin: e.target.value })}
+                />
+              </Field>
+            </div>
+          )}
 
           <div className="flex items-center justify-between border-y border-slate-100 py-1.5">
             <span className="text-xs font-bold capitalize text-slate-800">
@@ -173,24 +212,35 @@ export default function OTSchedulerCalendar({
                     )}
                   </div>
                   <div className="mt-0.5 w-full space-y-0.5 overflow-hidden">
-                    {otsDia.slice(0, 2).map((o) => {
-                      const tec = db.usuarios.find((u) => u.id === o.tecnicoId)
-                      return (
-                        <div
-                          key={o.id}
-                          className="flex items-center gap-1 truncate rounded bg-slate-900/80 px-1 py-0.2 text-[9px] font-medium text-white"
-                          title={`${o.codigo} · ${o.titulo} (${tec?.nombre ?? 'Sin técnico'})`}
-                        >
-                          <span
-                            className="h-1.5 w-1.5 shrink-0 rounded-full"
-                            style={{ background: tec?.color ?? '#94a3b8' }}
-                          />
-                          <span className="truncate">{o.codigo.slice(-4)}</span>
+                    {isClient ? (
+                      otsDia.length > 0 && (
+                        <div className="flex items-center gap-1 rounded bg-slate-100 px-1 py-0.5 text-[9px] font-medium text-slate-600">
+                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                          <span className="truncate">Ocupado ({otsDia.length})</span>
                         </div>
                       )
-                    })}
-                    {otsDia.length > 2 && (
-                      <div className="text-[9px] font-semibold opacity-75">+{otsDia.length - 2} OT</div>
+                    ) : (
+                      <>
+                        {otsDia.slice(0, 2).map((o) => {
+                          const tec = db.usuarios.find((u) => u.id === o.tecnicoId)
+                          return (
+                            <div
+                              key={o.id}
+                              className="flex items-center gap-1 truncate rounded bg-slate-900/80 px-1 py-0.2 text-[9px] font-medium text-white"
+                              title={`${o.codigo} · ${o.titulo} (${tec?.nombre ?? 'Sin técnico'})`}
+                            >
+                              <span
+                                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                style={{ background: tec?.color ?? '#94a3b8' }}
+                              />
+                              <span className="truncate">{o.codigo.slice(-4)}</span>
+                            </div>
+                          )
+                        })}
+                        {otsDia.length > 2 && (
+                          <div className="text-[9px] font-semibold opacity-75">+{otsDia.length - 2} OT</div>
+                        )}
+                      </>
                     )}
                   </div>
                 </button>
@@ -204,9 +254,11 @@ export default function OTSchedulerCalendar({
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                Asignar trabajador / técnico
+                {isClient ? 'Técnico asignado' : 'Asignar trabajador / técnico'}
               </span>
-              <span className="text-[11px] text-slate-400">+{horasNuevas} h estimadas</span>
+              {!isClient && (
+                <span className="text-[11px] text-slate-400">+{horasNuevas} h estimadas</span>
+              )}
             </div>
 
             <div className="mt-2.5 space-y-2">
@@ -249,22 +301,44 @@ export default function OTSchedulerCalendar({
                     </div>
 
                     <div className="mt-2.5">
-                      <div className="flex justify-between text-[11px] text-slate-600">
-                        <span>
-                          Carga: <b>{horasActuales.toFixed(1)} h</b>
-                          {selected && <b className="text-emerald-700"> + {horasNuevas} h</b>} / {cap} h sem.
-                        </span>
-                        <span>{Math.round(((horasActuales + (selected ? horasNuevas : 0)) / cap) * 100)}%</span>
-                      </div>
-                      <div className="mt-1 flex h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                        <div className="h-full bg-sky-500 transition-all" style={{ width: `${pctActual}%` }} />
-                        {selected && (
-                          <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pctNueva}%` }} />
-                        )}
-                      </div>
+                      {isClient ? (
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[11px] text-slate-600">
+                            <span>Carga:</span>
+                            <span className={traslapes.length === 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-amber-700'}>
+                              {traslapes.length === 0 ? 'Baja / Disponible' : 'Carga moderada'}
+                            </span>
+                          </div>
+                          <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className={cx(
+                                'h-full transition-all',
+                                traslapes.length === 0 ? 'bg-emerald-500' : 'bg-amber-500',
+                              )}
+                              style={{ width: `${Math.max(15, Math.min(100, pctActual))}%` }}
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div>
+                          <div className="flex justify-between text-[11px] text-slate-600">
+                            <span>
+                              Carga: <b>{horasActuales.toFixed(1)} h</b>
+                              {selected && <b className="text-emerald-700"> + {horasNuevas} h</b>} / {cap} h sem.
+                            </span>
+                            <span>{Math.round(((horasActuales + (selected ? horasNuevas : 0)) / cap) * 100)}%</span>
+                          </div>
+                          <div className="mt-1 flex h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div className="h-full bg-sky-500 transition-all" style={{ width: `${pctActual}%` }} />
+                            {selected && (
+                              <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pctNueva}%` }} />
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
-                    {traslapes.length > 0 && (
+                    {!isClient && traslapes.length > 0 && (
                       <div className="mt-1.5 text-[11px] text-amber-800">
                         Coincide con: {traslapes.map((o) => `${o.codigo} (${fmtFecha(o.inicio)}–${fmtFecha(o.fin)})`).join(', ')}
                       </div>
@@ -289,7 +363,11 @@ export default function OTSchedulerCalendar({
           </div>
 
           <div className="mt-3 rounded-lg bg-slate-50 p-2.5 text-[11px] text-slate-600">
-            💡 <b>Tip:</b> Los bloques oscuros dentro del calendario muestran las OT ya agendadas y el punto de color indica qué técnico la tiene asignada.
+            {isClient ? (
+              <>💡 <b>Tip:</b> Elige el profesional de nuestro equipo que prefieras para la revisión y mantención de tu equipo.</>
+            ) : (
+              <>💡 <b>Tip:</b> Los bloques oscuros dentro del calendario muestran las OT ya agendadas y el punto de color indica qué técnico la tiene asignada.</>
+            )}
           </div>
         </div>
       </div>

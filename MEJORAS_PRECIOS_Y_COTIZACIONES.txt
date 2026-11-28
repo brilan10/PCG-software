@@ -1,0 +1,141 @@
+================================================================================
+PCG SPA — DOCUMENTO DE MEJORAS POR PRECIO, CONVENIO EXCLUSIVO Y COSTOS INTERNOS
+================================================================================
+Fecha de actualización: Noviembre 2026
+Responsable: Gerencia / Dirección Comercial y Finanzas PCG SPA
+
+--------------------------------------------------------------------------------
+1. ANÁLISIS Y OPINIÓN COMERCIAL: CONVENIO EXCLUSIVO CON 50% DE ABONO (15 DÍAS HÁBILES)
+--------------------------------------------------------------------------------
+Propuesta evaluada:
+"Si al momento de solicitar que se realice lo de la cotización dentro de los 15
+días hábiles, se abona el 50% del total de la cotización, se aplica el Convenio
+Exclusivo."
+
+¿Por qué es una excelente estrategia comercial y financiera para PCG SPA?
+1) Liquidez inmediata y cobertura de costos: Al cobrar el 50% por adelantado al
+   confirmar la Orden de Trabajo (OT), PCG SPA financia de inmediato la compra de
+   repuestos externos (SSDs, RAMs, pantallas, placas, licencias, insumos) y el
+   tiempo técnico inicial sin descapitalizarse.
+2) Cierre rápido y sentido de urgencia real: Dar un beneficio tangible (la
+   Tarifa Convenio Exclusivo en lugar de la Tarifa Normal) condicionado a un
+   plazo de 15 días hábiles + abono del 50% evita cotizaciones estancadas y
+   convierte el descuento en un intercambio de valor ("yo te congelo un precio
+   preferencial si confirmas con abono en 15 días hábiles").
+3) Protección frente a inflación y variaciones de stock: Congelar el precio de
+   hardware o repuestos por más de 15 días hábiles sin abono es riesgoso. Si el
+   cliente acepta después de los 15 días hábiles o sin abono del 50%, rige
+   automáticamente la Tarifa Normal + IVA.
+
+Cláusula oficial incluida en cotizaciones y correos:
+> "CONDICIÓN DE CONVENIO EXCLUSIVO: Si confirma la ejecución de los servicios
+>  detallados dentro de los próximos 15 días hábiles y realiza un abono inicial
+>  del 50% del total de la cotización al iniciar la Orden de Trabajo (50%
+>  restante contra entrega), se aplica y congela la Tarifa Convenio Exclusivo.
+>  Fuera de ese plazo o sin abono inicial del 50%, rige la Tarifa Normal."
+
+--------------------------------------------------------------------------------
+2. ÍTEMS FUERA DE BODEGA / COMPRA EXTERNA (PRIVACIDAD DE COSTOS INTERNOS)
+--------------------------------------------------------------------------------
+Necesidad operativa:
+Cuando una cotización requiere incluir repuestos, componentes o servicios de
+terceros que PCG SPA no tiene en bodega actualmente (y deben comprarse a un
+proveedor externo):
+
+Regla de visibilidad y seguridad por roles:
+1) Solo ADMIN (Gerencia/CEO) y DOC_PROCESS (Finanzas) pueden:
+   - Agregar ítems marcados como "Fuera de bodega / Compra externa".
+   - Registrar y editar el "Costo Interno de Compra ($ CLP)" por unidad y la
+     "Nota / Proveedor interno".
+   - Visualizar el costo interno total (bodega + compras externas) y la utilidad
+     neta real proyectada en el generador y en el detalle de la cotización.
+2) El cliente (Persona Particular o Empresa B2B) NUNCA ve:
+   - Que el producto o repuesto no está en stock / bodega.
+   - Cuánto cuesta internamente comprarlo ni la utilidad de PCG SPA.
+   - En el correo enviado por PCG SPA, en el PDF/impresión formal y en el Excel
+     (.xlsx) descargable solo aparece la descripción comercial del ítem y el
+     precio de venta final cobrado al cliente o empresa.
+
+--------------------------------------------------------------------------------
+3. COMPARATIVA TRANSPARENTE EN COTIZACIONES: NORMAL + IVA VS. CONVENIO + IVA
+--------------------------------------------------------------------------------
+Cuando existe Tarifa Convenio de por medio, la cotización (en pantalla, en
+impresión/PDF, en correo electrónico y en Excel .xlsx) desglosa ambos escenarios
+de forma explícita con IVA (19% en Chile):
+
+A) Escenario 1 — Cobrando Todo Tarifa Normal + IVA (19%):
+   - Subtotal Neto Tarifa Normal
+   - IVA (19%) sobre Tarifa Normal
+   - TOTAL COBRANDO NORMAL + IVA
+
+B) Escenario 2 — Cobrando con Convenio Exclusivo + IVA (19%):
+   - Subtotal Neto Convenio Exclusivo (incluye ahorro aplicado)
+   - IVA (19%) sobre Tarifa Convenio
+   - TOTAL CON CONVENIO EXCLUSIVO + IVA
+   - Ahorro Total Consolidado con IVA incluido ($ CLP y %)
+   - MONTO ABONO 50% PARA ACTIVAR CONVENIO (dentro de 15 días hábiles):
+     * 50% del Total Convenio + IVA (y referencia neta)
+     * 50% saldo restante contra entrega conforme del servicio.
+
+--------------------------------------------------------------------------------
+4. IDEAS ADICIONALES RECOMENDADAS PARA SEGUIR MEJORANDO EL MODELO DE PRECIOS
+--------------------------------------------------------------------------------
+1) Anclaje visual del ahorro con IVA: Mostrar juntos el "Total Normal + IVA"
+   tachado y el "Total Convenio + IVA" destacado en verde hace visible el ahorro
+   real que pierde el cliente si deja vencer los 15 días hábiles o no abona el
+   50%.
+2) Alerta de margen en compras externas: Para ítems fuera de bodega, comparar
+   siempre "Tarifa Convenio cobrada - Costo Interno de compra" dentro del panel
+   exclusivo de Admin y Finanzas antes de enviar la cotización, asegurando un
+   margen mínimo saludable tras comisión/logística.
+3) Opciones de pago flexibles sobre el 50% de abono: Permitir transferencia
+   directa (sin comisión transbank/mercadopago) para mantener el 100% del margen
+   del Convenio Exclusivo, o sumar recargo si paga con tarjeta de crédito en
+   cuotas.
+4) Vigencia diferenciada en hardware importado/volátil: Si un componente fuera de
+   bodega es sensible al dólar (ej. GPU, SSD NVMe, RAM DDR5), dejar constancia
+   en la nota comercial de que la reserva del repuesto se realiza únicamente una
+   vez acreditado el abono del 50%.
+
+--------------------------------------------------------------------------------
+5. ESTADOS DE COTIZACIÓN, CONTROL DE ABONOS (%) Y TAREAS LISTAS DE OT EN PLANTILLA
+--------------------------------------------------------------------------------
+1) Estados y caducidad automática a los 15 días:
+   - Borrador / Enviada / En proceso / Aceptada / Caducada (>15 días) / Rechazada.
+   - Si transcurren más de 15 días desde la emisión sin aceptación ni abono del
+     50%, la cotización pasa automáticamente a estado "Caducada (>15 días)" y el
+     total exigible cambia automáticamente a Tarifa Normal + IVA.
+   - Permisos estrictos: Solo Admin (Gerencia) y Finanzas pueden modificar
+     estados, reactivar/marcar vigencia de 15 días y registrar pagos/abonos.
+2) Control de abonos y pago del % restante en la misma cotización:
+   - Registro con 1 clic del Abono Inicial 50% (activa convenio 15 días y deja la
+     cotización En proceso).
+   - Opción "+ Agregar pago en %" para registrar cualquier porcentaje parcial,
+     medio de pago y glosa.
+   - Botón "Se cobró lo restante (otro 50% / saldo pendiente)" para reflejar el
+     100% pagado al completar el servicio en la OT.
+3) Seguimiento de OT del cliente y tareas listas para cobro en plantilla:
+   - Desde el detalle/plantilla de la cotización se pueden seleccionar las OTs
+     del cliente para monitorear su avance en tiempo real.
+   - En la plantilla formal se muestran filtradas las tareas listas ("HECHA /
+     Listas para cobro") ejecutadas en la OT, listas para cerrar el cobro del
+     50% restante.
+
+--------------------------------------------------------------------------------
+6. REGLA GENERAL SIN DESCUENTOS, DOBLE COTIZACIÓN Y ACTIVACIÓN MANUAL DEL CONVENIO
+--------------------------------------------------------------------------------
+1) Regla general comercial:
+   - Por regla general NO hay descuentos automáticos ni preactivados al emitir.
+   - Toda cotización inicia rigiendo por la Cotización #1: Tarifa Normal + IVA.
+2) Envío de las 2 Cotizaciones por correo (serviciotecnicopcg@gmail.com):
+   - Al emitir y despachar por correo (SMTP Gmail configurado), el cliente recibe
+     simultáneamente ambas propuestas claras y sin costos internos:
+     * Cotización #1: Tarifa Normal + IVA (19%) (vigente por defecto).
+     * Cotización #2: Convenio Exclusivo + IVA (19%) (requiere aceptación y
+       abono inicial del 50% dentro de los 15 días hábiles).
+3) Activación exclusiva por Admin / Finanzas:
+   - El precio de Convenio Exclusivo SOLO se activa cuando Admin o Finanzas
+     marca manualmente en la plataforma que el cliente aceptó el convenio y
+     abonó el 50%, disparando un correo de confirmación automático desde
+     serviciotecnicopcg@gmail.com.
+================================================================================

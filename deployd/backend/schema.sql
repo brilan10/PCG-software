@@ -503,8 +503,8 @@ CREATE TABLE equipo_miembros (
 
 INSERT INTO equipo_miembros (nombre, titulos_json, orden) VALUES
     ('Yovylin Bugueño',  JSON_ARRAY('Ingeniera Civil Industrial', 'Licenciada (título de licenciatura)'), 1),
-    ('Brilan Bugueño',   JSON_ARRAY('Licenciado en Ciencias de la Ingeniería Informática', 'Ingeniero Informático'), 2),
-    ('Johan Carrasco',   JSON_ARRAY('Ingeniero en Seguridad Privada', 'Prevencionista de Riesgos (menciones penales)'), 3);
+    ('Brilan Bugueño',   JSON_ARRAY('CEO / Fundador', 'Especialista en Hardware de Taller & Laboratorio', 'Licenciado en Ciencias de la Ingeniería Informática', 'Ingeniero Informático'), 2),
+    ('Javier Vergara',   JSON_ARRAY('Diseñador Gráfico Corporativo', 'Especialista en Identidad Visual, Branding, Audiovisual y Redes Sociales'), 3);
 
 -- Datos de la empresa y condiciones comerciales editables desde el panel.
 -- Los datos bancarios y el RUT se cargan desde el panel, no desde este archivo.
@@ -535,7 +535,17 @@ INSERT INTO catalogo_servicios (codigo, nombre, descripcion, precio_normal, prec
     ('AVAST-ULT',  'Licencia Avast Ultimate (1 año) + Instalación',
         'Licencia oficial con clave digital por equipo, protección en tiempo real, firewall y escudo anti-ransomware.', 50000, 30000, 12000),
     ('DASH-INV',   'Dashboard de Inventario Técnico Digitalizado de Activos TI',
-        'Mapeo de hardware, componentes, estado de salud y ficha digital de cada equipo.', 60000, 0, NULL);
+        'Mapeo de hardware, componentes, estado de salud y ficha digital de cada equipo.', 60000, 0, NULL),
+    ('ASES-LEGAL-EMP', 'Asesoría Legal e Información Empresarial',
+        'Asesoría legal básica, orientación en constitución de empresas, contratos, cumplimiento normativo y trámites digitales.', 10990, 8990, 0),
+    ('AV-EDIT-FOTO', 'Edición Profesional de Fotos (Retoque, Color y Formato)',
+        'Edición y retoque profesional de fotografías para productos, marcas, perfiles y redes sociales.', 24990, 19990, 2000),
+    ('AV-EDIT-VIDEO', 'Edición de Videos para Redes Sociales (Reels, TikTok, Shorts)',
+        'Edición dinámica de video vertical u horizontal con subtítulos animados, efectos de sonido y música sin copyright.', 34990, 29990, 3000),
+    ('AV-SPOT-PROMO', 'Grabación y Producción de Video Promocional / Spot Comercial',
+        'Producción audiovisual completa en terreno o taller: grabación 4K, iluminación, micrófonos y postproducción.', 89990, 79990, 10000),
+    ('AV-PACK-MES', 'Pack Mensual Redes Sociales: 3 Videos + 3 Fotos Semanales (12 Videos + 12 Fotos al Mes)',
+        'Plan mensual integral para redes: 3 videos editados y 3 fotos retocadas semanales (12 videos + 12 fotos al mes) con planificación y entregas.', 219900, 199900, 15000);
 
 -- Plantillas de tareas que se aplican al crear una OT segun el tipo de servicio
 CREATE TABLE plantillas_ot (
@@ -588,8 +598,8 @@ CREATE TABLE equipo_miembros (
 
 INSERT INTO equipo_miembros (nombre, titulos_json, orden) VALUES
     ('Yovylin Bugueño',  JSON_ARRAY('Ingeniera Civil Industrial', 'Licenciada (título de licenciatura)'), 1),
-    ('Brilan Bugueño',   JSON_ARRAY('Licenciado en Ciencias de la Ingeniería Informática', 'Ingeniero Informático'), 2),
-    ('Johan Carrasco',   JSON_ARRAY('Ingeniero en Seguridad Privada', 'Prevencionista de Riesgos (menciones penales)'), 3);
+    ('Brilan Bugueño',   JSON_ARRAY('CEO / Fundador', 'Especialista en Hardware de Taller & Laboratorio', 'Licenciado en Ciencias de la Ingeniería Informática', 'Ingeniero Informático'), 2),
+    ('Javier Vergara',   JSON_ARRAY('Diseñador Gráfico Corporativo', 'Especialista en Identidad Visual, Branding, Audiovisual y Redes Sociales'), 3);
 
 -- Datos de la empresa y condiciones comerciales editables desde el panel.
 -- Los datos bancarios y el RUT se cargan desde el panel, no desde este archivo.
@@ -620,4 +630,14 @@ INSERT INTO catalogo_servicios (codigo, nombre, descripcion, precio_normal, prec
     ('AVAST-ULT',  'Licencia Avast Ultimate (1 año) + Instalación',
         'Licencia oficial con clave digital por equipo, protección en tiempo real, firewall y escudo anti-ransomware.', 50000, 30000, 12000),
     ('DASH-INV',   'Dashboard de Inventario Técnico Digitalizado de Activos TI',
-        'Mapeo de hardware, componentes, estado de salud y ficha digital de cada equipo.', 60000, 0, NULL);
+        'Mapeo de hardware, componentes, estado de salud y ficha digital de cada equipo.', 60000, 0, NULL),
+    ('ASES-LEGAL-EMP', 'Asesoría Legal e Información Empresarial',
+        'Asesoría legal básica, orientación en constitución de empresas, contratos, cumplimiento normativo y trámites digitales.', 10990, 8990, 0),
+    ('AV-EDIT-FOTO', 'Edición Profesional de Fotos (Retoque, Color y Formato)',
+        'Edición y retoque profesional de fotografías para productos, marcas, perfiles y redes sociales.', 24990, 19990, 2000),
+    ('AV-EDIT-VIDEO', 'Edición de Videos para Redes Sociales (Reels, TikTok, Shorts)',
+        'Edición dinámica de video vertical u horizontal con subtítulos animados, efectos de sonido y música sin copyright.', 34990, 29990, 3000),
+    ('AV-SPOT-PROMO', 'Grabación y Producción de Video Promocional / Spot Comercial',
+        'Producción audiovisual completa en terreno o taller: grabación 4K, iluminación, micrófonos y postproducción.', 89990, 79990, 10000),
+    ('AV-PACK-MES', 'Pack Mensual Redes Sociales: 3 Videos + 3 Fotos Semanales (12 Videos + 12 Fotos al Mes)',
+        'Plan mensual integral para redes: 3 videos editados y 3 fotos retocadas semanales (12 videos + 12 fotos al mes) con planificación y entregas.', 219900, 199900, 15000);

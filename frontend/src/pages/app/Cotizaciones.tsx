@@ -1,10 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useStore } from '@/lib/store'
 import { useScope } from '@/lib/scope'
-import { aceptarCotizacion, emitirCotizacion, enviarCotizacion, resolverORegistrarCliente } from '@/lib/actions'
+import {
+  aceptarCotizacion,
+  buildDobleCotizacionEmailBody,
+  emitirCotizacion,
+  enviarCotizacion,
+  resolverORegistrarCliente,
+} from '@/lib/actions'
 import type { DatosClienteForm } from '@/lib/actions'
 import { downloadCotizacionXlsx } from '@/lib/xlsx'
+import { exportElementToPdf } from '@/lib/pdf'
 import type { Cotizacion, ItemCot, Prioridad, Servicio } from '@/lib/types'
 import { addDays, calcCot, fmtCLP, fmtFecha, reglaDescuento, today } from '@/lib/util'
 import { cotTone } from '@/lib/tones'
@@ -207,14 +214,40 @@ function NuevaCotModal({
   const [dctoMonto, setDctoMonto] = useState<number>(0)
   const [motivo, setMotivo] = useState<string>('')
 
+  // Regla de duración de OT: Particular con 1 equipo = 1 solo día obligatorio; Empresa o >= 2 equipos = rango de varios días
+  const esEmpresaModal = clienteForm.tipoCliente === 'EMPRESA'
+  const esMasDeUnEquipoModal = cant >= 2
+  const permiteRangoDias = esEmpresaModal || esMasDeUnEquipoModal
+
+
+  // Inicializar limpio con 0 ítems para que el usuario los agregue uno a uno
+  const [items, setItems] = useState<ItemCot[]>([])
+
   // Planificación de OT en calendario
+  const javierTec = db.usuarios.find((u) => u.nombre.toLowerCase().includes('javier'))
+  const defaultTecnico = javierTec?.id ?? db.usuarios.find((u) => (u.rol === 'WORKER' || u.rol === 'ADMIN') && u.activo)?.id ?? 1
   const [mostrarCalendario, setMostrarCalendario] = useState(true)
   const [crearOtInmediata, setCrearOtInmediata] = useState(false)
-  const [plan, setPlan] = useState<OTScheduleValue>({
-    inicio: addDays(today(), 1),
-    fin: addDays(today(), 4),
-    tecnicoId: 3,
-  })
+  const defaultInicio = addDays(today(), 1)
+  const [plan, setPlan] = useState<OTScheduleValue>(() => ({
+    inicio: defaultInicio,
+    fin: permiteRangoDias ? addDays(today(), 4) : defaultInicio,
+    tecnicoId: defaultTecnico,
+  }))
+
+  // Si los servicios incluyen diseño, branding o audiovisual (logos, tarjetas, fotos, videos), asignar preferentemente a Javier Vergara
+  useEffect(() => {
+    const tieneDiseno = items.some((it) => /DIS-|AV-|logo|tarjeta|branding|foto|video/i.test((it.servicioCodigo ?? '') + ' ' + (it.descripcion ?? '')))
+    if (tieneDiseno && javierTec && plan.tecnicoId !== javierTec.id) {
+      setPlan((prev) => ({ ...prev, tecnicoId: javierTec.id }))
+    }
+  }, [items, javierTec])
+
+  useEffect(() => {
+    if (!permiteRangoDias && plan.fin !== plan.inicio) {
+      setPlan((prev) => ({ ...prev, fin: prev.inicio }))
+    }
+  }, [permiteRangoDias, plan.inicio, plan.fin])
 
   const buildFromPack = (pid: number, n: number): ItemCot[] => {
     const p = db.paquetes.find((x) => x.id === pid)
@@ -233,8 +266,6 @@ function NuevaCotModal({
     })
   }
 
-  // Inicializar limpio con 0 ítems para que el usuario los agregue uno a uno
-  const [items, setItems] = useState<ItemCot[]>([])
 
   const applyPack = (pid: number, n: number) => {
     setPaqueteId(pid)
@@ -307,7 +338,13 @@ function NuevaCotModal({
       } else if (categoriaServicio === 'IMPRESORAS') {
         if (cat !== 'Impresoras' && !s.codigo.startsWith('IMP-')) return false
       } else if (categoriaServicio === 'B2B_REDES') {
-        if (cat !== 'Servicios Corporativos (B2B) y Redes' && !s.codigo.startsWith('B2B-') && s.codigo !== 'DASH-INV')
+        if (
+          cat !== 'Servicios Corporativos (B2B) y Redes' &&
+          cat !== 'Asesorías y Gestión Legal/Empresarial' &&
+          !s.codigo.startsWith('B2B-') &&
+          !s.codigo.startsWith('ASES-') &&
+          s.codigo !== 'DASH-INV'
+        )
           return false
       } else if (categoriaServicio === 'DIAG_TRASLADO') {
         if (cat !== 'Diagnósticos y Traslados' && !s.codigo.startsWith('DIAG-') && !s.codigo.startsWith('TRAS-'))
@@ -315,7 +352,9 @@ function NuevaCotModal({
       } else if (categoriaServicio === 'WEB_DISENO') {
         if (
           cat !== 'Diseño, Web y Software' &&
+          cat !== 'Diseño, Audiovisual y Redes Sociales' &&
           !s.codigo.startsWith('DIS-') &&
+          !s.codigo.startsWith('AV-') &&
           !s.codigo.startsWith('WEB-') &&
           !s.codigo.startsWith('SOFT-')
         )
@@ -587,9 +626,9 @@ function NuevaCotModal({
                     ['REPARACION', '🔬 Reparaciones'],
                     ['CONSOLAS', '🎮 Consolas / Perif.'],
                     ['IMPRESORAS', '🖨️ Impresoras'],
-                    ['B2B_REDES', '🏢 B2B y Redes'],
+                    ['B2B_REDES', '🏢 B2B y Legal'],
                     ['DIAG_TRASLADO', '🩺 Diagnóstico / Traslado'],
-                    ['WEB_DISENO', '🌐 Web / Diseño'],
+                    ['WEB_DISENO', '🎨 Diseño, Redes & Video'],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -845,7 +884,11 @@ function NuevaCotModal({
           </div>
 
           {mostrarCalendario && (
-            <OTSchedulerCalendar value={plan} onChange={setPlan} />
+            <OTSchedulerCalendar
+              value={plan}
+              onChange={setPlan}
+              singleDayOnly={!permiteRangoDias}
+            />
           )}
         </div>
 
@@ -865,32 +908,116 @@ export function CotizacionDetailPage() {
   const nav = useNavigate()
 
   const cot = sc.cotizaciones.find((c) => c.id === Number(id))
-  const [planOpen, setPlanOpen] = useState(false)
   const [dctoOpen, setDctoOpen] = useState(false)
+  const [planOpen, setPlanOpen] = useState(false)
   const [emailModalOpen, setEmailModalOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
+  const [downloadingPdf, setDownloadingPdf] = useState(false)
 
   if (!cot) return <Empty>Cotización no encontrada.</Empty>
 
   const emp = db.empresas.find((e) => e.id === cot.empresaId)
   const cli = db.usuarios.find((u) => u.id === cot.usuarioId)
+  const esEmpresa = Boolean(cot.empresaId || emp || cli?.rol === 'CLIENTE_EMPRESA')
   const tecPlan = db.usuarios.find((u) => u.id === cot.planTecnicoId)
   const pct = cot.subtotalNormal > 0 ? ((cot.descuentoMonto / cot.subtotalNormal) * 100).toFixed(1) : '0'
   const canManage = user!.rol === 'ADMIN' || user!.rol === 'DOC_PROCESS'
   const correoDestino = cot.emailDestino || cli?.email || ''
 
+  // Cantidad real de equipos en el parque y desglose financiero con IVA para empresas
+  const cantParque = Math.max(
+    cot.cantEquipos || 1,
+    ...cot.items.map((it) => it.cantidad || 1),
+  )
+  const subtotalNeto = cot.total
+  const ivaMonto = Math.round(subtotalNeto * 0.19)
+  const totalConIva = subtotalNeto + ivaMonto
+
+  const handlePrint = () => {
+    const oldTitle = document.title
+    const clienteStr = emp?.razonSocial || cli?.nombre || 'PCG SPA'
+    document.title = `${cot.numero} - ${clienteStr}`
+    window.print()
+    setTimeout(() => {
+      document.title = oldTitle
+    }, 1000)
+  }
+
+  const handleDownloadPdf = async () => {
+    const el = document.getElementById('cotizacion-print-area')
+    if (!el) return
+    try {
+      setDownloadingPdf(true)
+      const clienteStr = (emp?.razonSocial || cli?.nombre || 'PCG-SPA').replace(/[/\\?%*:|"<>]/g, '_')
+      await exportElementToPdf(el, `${cot.numero} - ${clienteStr}`, {
+        title: `Cotización ${cot.numero} - ${emp?.razonSocial || cli?.nombre || 'PCG SPA'}`,
+        marginMm: 8,
+      })
+      setToastMsg(`¡PDF de Cotización ${cot.numero} generado y descargado con éxito!`)
+    } catch (err) {
+      console.warn('Fallback a guardado nativo PDF:', err)
+      handlePrint()
+      setToastMsg(`Abriendo guardado oficial en PDF para ${cot.numero}...`)
+    } finally {
+      setDownloadingPdf(false)
+    }
+  }
+
   return (
     <>
+      <style>{`
+        @page {
+          size: letter portrait;
+          margin: 8mm 10mm;
+        }
+        @media print {
+          body {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          .print-avoid-break,
+          #cotizacion-resumen-box,
+          #cotizacion-condiciones-box,
+          #cotizacion-header-box,
+          #cotizacion-cliente-box,
+          tr,
+          tfoot,
+          thead {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+          #cotizacion-resumen-box {
+            display: flex !important;
+            flex-direction: row !important;
+            justify-content: space-between !important;
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+            page-break-before: auto !important;
+          }
+          #cotizacion-condiciones-box {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+        }
+      `}</style>
+
       <PageHeader
         title={`Cotización ${cot.numero}`}
         subtitle={`Emitida el ${fmtFecha(cot.fecha)} · Válida hasta ${fmtFecha(cot.validaHasta)}`}
         actions={
           <>
+            <Btn
+              variant="secondary"
+              onClick={handleDownloadPdf}
+              disabled={downloadingPdf}
+            >
+              {downloadingPdf ? '⏳ Generando PDF...' : '📥 Descargar PDF (.pdf)'}
+            </Btn>
             <Btn variant="secondary" onClick={() => downloadCotizacionXlsx(db, cot)}>
               Descargar Excel (.xlsx)
             </Btn>
-            <Btn variant="secondary" onClick={() => window.print()}>
-              Imprimir / Guardar PDF
+            <Btn variant="secondary" onClick={handlePrint}>
+              🖨️ Imprimir / Guardar PDF
             </Btn>
             {canManage && (
               <Btn variant="secondary" onClick={() => setDctoOpen(true)}>
@@ -902,9 +1029,22 @@ export function CotizacionDetailPage() {
                 ✉ {cot.estado === 'BORRADOR' ? 'Enviar por correo PCG SPA' : 'Reenviar / Cambiar correo'}
               </Btn>
             )}
-            <Btn onClick={() => setPlanOpen(true)}>
-              📅 {cot.otId ? 'Reprogramar fecha / técnico de OT' : 'Aceptar cotización y agendar OT en calendario'}
-            </Btn>
+            {!cot.otId ? (
+              <button
+                type="button"
+                onClick={() => setPlanOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-md transition hover:bg-emerald-500 cursor-pointer"
+              >
+                <span>✓ Aceptar y Crear OT de Reparación</span>
+                <span>→</span>
+              </button>
+            ) : (
+              canManage && (
+                <Btn onClick={() => setPlanOpen(true)}>
+                  📅 Reprogramar fecha / técnico de OT
+                </Btn>
+              )
+            )}
             {cot.otId && (
               <Btn variant="secondary" onClick={() => nav(`/app/ot?ot=${cot.otId}`)}>
                 Ver OT generada →
@@ -926,12 +1066,14 @@ export function CotizacionDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Link
-              to="/app/correos"
-              className="rounded-xl bg-white/20 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/30"
-            >
-              Ver correo enviado →
-            </Link>
+            {canManage && (
+              <Link
+                to="/app/correos"
+                className="rounded-xl bg-white/20 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/30"
+              >
+                Ver correo enviado →
+              </Link>
+            )}
             <button onClick={() => setToastMsg(null)} className="text-xs text-white/80 hover:text-white">
               ✕
             </button>
@@ -939,19 +1081,19 @@ export function CotizacionDetailPage() {
         </div>
       )}
 
-      {/* Barra informativa del correo destino y remitente PCG SPA */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-gradient-to-r from-sky-50/90 via-white to-indigo-50/60 px-5 py-3 text-xs print:hidden">
-        <div className="flex flex-wrap items-center gap-2 text-slate-700">
-          <span className="rounded-lg bg-sky-600 px-2 py-0.5 font-bold text-white">✉ CORREO COTIZACIÓN</span>
-          <span>
-            Sale desde: <strong className="font-mono text-slate-900">{db.config.email}</strong>
-          </span>
-          <span>→</span>
-          <span>
-            Destinatario: <strong className="font-mono text-emerald-700">{correoDestino || 'Sin correo asignado'}</strong>
-          </span>
-        </div>
-        {canManage && (
+      {/* Barra informativa del correo destino y remitente PCG SPA (Solo Staff / Admin) */}
+      {canManage && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-gradient-to-r from-sky-50/90 via-white to-indigo-50/60 px-5 py-3 text-xs print:hidden">
+          <div className="flex flex-wrap items-center gap-2 text-slate-700">
+            <span className="rounded-lg bg-sky-600 px-2 py-0.5 font-bold text-white">✉ CORREO COTIZACIÓN</span>
+            <span>
+              Sale desde: <strong className="font-mono text-slate-900">{db.config.email}</strong>
+            </span>
+            <span>→</span>
+            <span>
+              Destinatario: <strong className="font-mono text-emerald-700">{correoDestino || 'Sin correo asignado'}</strong>
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => setEmailModalOpen(true)}
@@ -959,8 +1101,8 @@ export function CotizacionDetailPage() {
           >
             Cambiar destinatario o reenviar →
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {cot.planInicio && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-gradient-to-r from-emerald-50 to-sky-50 px-5 py-3 text-sm print:hidden">
@@ -978,8 +1120,15 @@ export function CotizacionDetailPage() {
       )}
 
       {/* Hoja formal estilo Cotizacion_Formal_PCG_SPA.xlsx */}
-      <div className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm print:border-0 print:p-0 print:shadow-none">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-900 pb-5">
+      <div
+        id="cotizacion-print-area"
+        className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm print:border-0 print:p-0 print:shadow-none print:max-w-none print:w-full"
+      >
+        <div
+          id="cotizacion-header-box"
+          className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-900 pb-5 print:pb-3"
+          style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
+        >
           <div className="flex items-center gap-4">
             <img src="/img/logo-pcg.png" alt="PCG SPA" className="h-14" />
             <div>
@@ -995,12 +1144,20 @@ export function CotizacionDetailPage() {
             <div className="mt-1 text-lg font-bold text-slate-900">{cot.numero}</div>
             <div className="text-xs text-slate-500">Emisión: {fmtFecha(cot.fecha)}</div>
             <div className="text-xs text-slate-500">
-              Validez: <strong className="text-slate-800">{fmtFecha(cot.validaHasta)}</strong> (15 días corridos)
+              {esEmpresa ? (
+                <>Validez Convenio: <strong className="text-slate-800">{fmtFecha(cot.validaHasta)}</strong> (15 días corridos)</>
+              ) : (
+                <>Válida hasta: <strong className="text-slate-800">{fmtFecha(cot.validaHasta)}</strong></>
+              )}
             </div>
           </div>
         </div>
 
-        <div className="mt-5 grid gap-4 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
+        <div
+          id="cotizacion-cliente-box"
+          className="mt-5 print:mt-3 grid gap-4 rounded-xl bg-slate-50 p-4 print:p-3 text-sm sm:grid-cols-2"
+          style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
+        >
           <div>
             <div className="text-xs font-semibold uppercase text-slate-400">Datos del Cliente / Receptor</div>
             <div className="mt-1 font-semibold text-slate-900">{emp?.razonSocial ?? cli?.nombre}</div>
@@ -1009,28 +1166,34 @@ export function CotizacionDetailPage() {
           </div>
           <div>
             <div className="text-xs font-semibold uppercase text-slate-400">Alcance de la Propuesta</div>
-            <div className="mt-1 font-semibold text-slate-900">Parque Objetivo: {cot.cantEquipos} Equipo(s) Informático(s)</div>
+            <div className="mt-1 font-semibold text-slate-900">Parque Objetivo: {cantParque} Equipo(s) Informático(s)</div>
             <div className="text-xs text-slate-600">Dirección / Ciudad: {emp ? `${emp.direccion}, ${emp.ciudad}` : '—'}</div>
             <div className="text-xs text-slate-600">
-              Modalidad:{' '}
-              {cot.modo === 'CONVENIO'
-                ? 'Convenio Corporativo'
-                : cot.modo === 'VOLUMEN'
-                  ? 'Descuento por Volumen'
-                  : 'Descuento a Criterio'}
+              {esEmpresa ? (
+                <>
+                  Modalidad:{' '}
+                  {cot.modo === 'CONVENIO'
+                    ? 'Convenio Corporativo'
+                    : cot.modo === 'VOLUMEN'
+                      ? 'Descuento por Volumen'
+                      : 'Tarifa Empresa'}
+                </>
+              ) : (
+                <>Modalidad: Tarifa Persona Natural / Particular (B2C)</>
+              )}
             </div>
           </div>
         </div>
 
-        <table className="mt-6 w-full text-left text-sm">
-          <thead className="bg-slate-900 text-xs uppercase text-white">
+        <table className="mt-6 print:mt-3 w-full text-left text-sm print:text-xs">
+          <thead className="bg-slate-900 text-xs uppercase text-white" style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
             <tr>
-              <th className="px-3 py-2.5">#</th>
-              <th className="px-3 py-2.5">Servicio / Especificaciones Técnicas</th>
-              <th className="px-3 py-2.5 text-center">Parque</th>
-              <th className="px-3 py-2.5 text-right">Tarifa Normal</th>
-              <th className="px-3 py-2.5 text-right">Tarifa Aplicada</th>
-              <th className="px-3 py-2.5 text-right">Total</th>
+              <th className="px-3 py-2.5 print:py-1.5 print:px-2">#</th>
+              <th className="px-3 py-2.5 print:py-1.5 print:px-2">Servicio / Especificaciones Técnicas</th>
+              <th className="px-3 py-2.5 print:py-1.5 print:px-2 text-center">Parque</th>
+              <th className="px-3 py-2.5 print:py-1.5 print:px-2 text-right">Tarifa Normal</th>
+              <th className="px-3 py-2.5 print:py-1.5 print:px-2 text-right">Tarifa Aplicada</th>
+              <th className="px-3 py-2.5 print:py-1.5 print:px-2 text-right">Total</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
@@ -1038,25 +1201,48 @@ export function CotizacionDetailPage() {
               const unit = cot.modo === 'CONVENIO' ? it.convenio : Math.round((it.normal * cot.total) / Math.max(1, cot.subtotalNormal))
               const [head, ...rest] = it.descripcion.split('\n')
               return (
-                <tr key={i}>
-                  <td className="px-3 py-3 font-medium text-slate-500">{i + 1}</td>
-                  <td className="px-3 py-3">
+                <tr key={i} style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
+                  <td className="px-3 py-3 print:py-1.5 print:px-2 font-medium text-slate-500">{i + 1}</td>
+                  <td className="px-3 py-3 print:py-1.5 print:px-2">
                     <div className="font-semibold text-slate-900">{head}</div>
                     {rest.length > 0 && <div className="text-xs text-slate-500">{rest.join(' ')}</div>}
                   </td>
-                  <td className="px-3 py-3 text-center">{it.cantidad} Eq.</td>
-                  <td className="px-3 py-3 text-right text-slate-500 line-through">{fmtCLP(it.normal)}</td>
-                  <td className="px-3 py-3 text-right font-medium text-emerald-700">
+                  <td className="px-3 py-3 print:py-1.5 print:px-2 text-center">{it.cantidad} Eq.</td>
+                  <td className="px-3 py-3 print:py-1.5 print:px-2 text-right text-slate-500 line-through">{fmtCLP(it.normal)}</td>
+                  <td className="px-3 py-3 print:py-1.5 print:px-2 text-right font-medium text-emerald-700">
                     {unit === 0 ? '100% BONIFICADO' : fmtCLP(unit)}
                   </td>
-                  <td className="px-3 py-3 text-right font-semibold">{fmtCLP(unit * it.cantidad)}</td>
+                  <td className="px-3 py-3 print:py-1.5 print:px-2 text-right font-semibold">{fmtCLP(unit * it.cantidad)}</td>
                 </tr>
               )
             })}
           </tbody>
+          <tfoot className="border-t-2 border-slate-900 bg-slate-50/90 text-xs font-bold text-slate-800" style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}>
+            <tr>
+              <td colSpan={2} className="px-3 py-2.5 print:py-1.5 print:px-2 font-extrabold uppercase tracking-wider text-slate-700">
+                Total de todos los equipos ({cantParque} Eq.)
+              </td>
+              <td className="px-3 py-2.5 print:py-1.5 print:px-2 text-center font-extrabold text-slate-900">
+                {cantParque} Eq.
+              </td>
+              <td className="px-3 py-2.5 print:py-1.5 print:px-2 text-right font-medium text-slate-400 line-through">
+                {fmtCLP(cot.subtotalNormal)}
+              </td>
+              <td className="px-3 py-2.5 print:py-1.5 print:px-2 text-right font-bold text-slate-600">
+                {esEmpresa ? 'Subtotal Neto:' : 'Subtotal:'}
+              </td>
+              <td className="px-3 py-2.5 print:py-1.5 print:px-2 text-right font-black font-mono text-sm text-slate-900">
+                {fmtCLP(subtotalNeto)}
+              </td>
+            </tr>
+          </tfoot>
         </table>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-300 bg-emerald-50 p-4">
+        <div
+          id="cotizacion-resumen-box"
+          className="mt-6 print:mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-300 bg-emerald-50 p-4 print:p-3 print-avoid-break"
+          style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
+        >
           <div>
             <div className="text-xs font-bold uppercase tracking-wide text-emerald-800">
               Ahorro Total Consolidado (-{pct}%)
@@ -1073,16 +1259,64 @@ export function CotizacionDetailPage() {
               </div>
             )}
           </div>
-          <div className="text-right">
-            <div className="text-xs text-slate-500">TOTAL FINAL ({cot.cantEquipos} EQUIPOS)</div>
-            <div className="text-2xl font-bold text-slate-900">{fmtCLP(cot.total)}</div>
-            <div className="text-xs text-emerald-800">
-              Equivalente a {fmtCLP(Math.round(cot.total / Math.max(1, cot.cantEquipos)))} por equipo
-            </div>
+          <div className="text-right min-w-[260px] space-y-1.5">
+            {esEmpresa ? (
+              <>
+                <div className="flex items-center justify-between gap-4 text-xs">
+                  <span className="font-semibold text-slate-600">Subtotal Neto ({cantParque} equipos):</span>
+                  <span className="font-mono font-bold text-slate-900 text-sm">{fmtCLP(subtotalNeto)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-4 text-xs border-b border-emerald-200/90 pb-1">
+                  <span className="font-semibold text-slate-600">IVA (19%):</span>
+                  <span className="font-mono font-bold text-slate-700">{fmtCLP(ivaMonto)}</span>
+                </div>
+                <div className="pt-0.5">
+                  <div className="text-[11px] font-black uppercase tracking-wider text-emerald-950">
+                    TOTAL FINAL (+ IVA)
+                  </div>
+                  <div className="text-2xl font-black text-slate-900 font-mono tracking-tight">
+                    {fmtCLP(totalConIva)}
+                  </div>
+                </div>
+                {cantParque > 1 && (
+                  <div className="text-[11px] font-medium text-emerald-800">
+                    Equivalente a {fmtCLP(Math.round(totalConIva / cantParque))} c/ IVA por equipo
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-4 text-xs">
+                  <span className="font-medium text-slate-500">Subtotal Neto:</span>
+                  <span className="font-mono font-bold text-slate-700">{fmtCLP(Math.round(cot.total / 1.19))}</span>
+                </div>
+                <div className="flex items-center justify-between gap-4 text-xs border-b border-emerald-200/90 pb-1">
+                  <span className="font-medium text-slate-500">IVA (19%):</span>
+                  <span className="font-mono font-bold text-slate-700">{fmtCLP(cot.total - Math.round(cot.total / 1.19))}</span>
+                </div>
+                <div className="pt-0.5">
+                  <div className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                    TOTAL FINAL (IVA INCL.)
+                  </div>
+                  <div className="text-2xl font-black text-slate-900 font-mono">
+                    {fmtCLP(cot.total)}
+                  </div>
+                </div>
+                {cantParque > 1 && (
+                  <div className="text-[11px] font-medium text-emerald-800">
+                    Equivalente a {fmtCLP(Math.round(cot.total / cantParque))} por equipo
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </div>
 
-        <div className="mt-6 grid gap-4 border-t border-slate-200 pt-4 text-xs text-slate-600 sm:grid-cols-2">
+        <div
+          id="cotizacion-condiciones-box"
+          className="mt-6 print:mt-4 grid gap-4 border-t border-slate-200 pt-4 print:pt-3 text-xs text-slate-600 sm:grid-cols-2 print-avoid-break"
+          style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
+        >
           <div>
             <div className="font-semibold text-slate-800">Diferenciadores Técnicos PCG SPA</div>
             <ul className="mt-1 list-disc space-y-0.5 pl-4">
@@ -1094,15 +1328,97 @@ export function CotizacionDetailPage() {
           <div>
             <div className="font-semibold text-slate-800">Condiciones Comerciales</div>
             <ul className="mt-1 list-disc space-y-0.5 pl-4">
-              <li>
-                <strong>Validez y congelación de precio:</strong> El precio se respeta durante los próximos 15 días (hasta el {fmtFecha(cot.validaHasta)}), después pasa a ser precio normal.
-              </li>
-              <li>Forma de pago: {db.config.condPago}.</li>
-              <li>Plazo de ejecución: {db.config.condPlazo}.</li>
+              {esEmpresa ? (
+                <>
+                  <li>
+                    <strong>Validez y congelación de precio:</strong> El precio se respeta durante los próximos 15 días (hasta el {fmtFecha(cot.validaHasta)}), después pasa a ser precio normal.
+                  </li>
+                  <li>Forma de pago: {db.config.condPago}.</li>
+                  <li>Plazo de ejecución: {db.config.condPlazo}.</li>
+                </>
+              ) : (
+                <>
+                  <li>
+                    <strong>Validez de la Propuesta:</strong> Válida hasta el {fmtFecha(cot.validaHasta)}.
+                  </li>
+                  <li>Forma de pago: Pago al momento de retirar su equipo o contra entrega del servicio técnico en taller ({db.config.condPago}).</li>
+                  <li>Plazo estimado de entrega: 24 a 48 horas hábiles en laboratorio técnico.</li>
+                </>
+              )}
               <li>Garantía técnica: {db.config.condGarantiaDias} días continuos post-entrega.</li>
             </ul>
           </div>
         </div>
+      </div>
+
+      {/* Botón Destacado Verde al pie de la Cotización para Aceptar y Crear OT de Reparación */}
+      <div className="mx-auto mt-6 max-w-4xl print:hidden">
+        {!cot.otId ? (
+          <div className="rounded-2xl border-2 border-emerald-500 bg-gradient-to-r from-emerald-600 via-emerald-700 to-teal-700 p-6 text-white shadow-xl transition-all">
+            <div className="flex flex-col items-center justify-between gap-5 md:flex-row">
+              <div className="space-y-1.5 text-center md:text-left">
+                <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/40 px-3 py-1 text-xs font-bold uppercase tracking-wider text-emerald-100">
+                  <span className="h-2 w-2 rounded-full bg-emerald-200 animate-pulse" />
+                  Presupuesto Listo para Ejecución
+                </div>
+                <h3 className="text-xl font-black text-white">
+                  ¿Aceptas esta Cotización para iniciar el servicio?
+                </h3>
+                <p className="text-sm text-emerald-100 max-w-xl">
+                  {canManage
+                    ? 'Como Administrador, puedes autorizar esta cotización y programar la Orden de Trabajo (OT) asignando técnico y fecha.'
+                    : 'Al aceptar, se generará inmediatamente tu Orden de Trabajo (OT) técnica para la reparación y mantención de tu dispositivo en nuestro laboratorio.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPlanOpen(true)}
+                className="group relative inline-flex shrink-0 items-center justify-center gap-3 overflow-hidden rounded-xl bg-white px-7 py-4 text-base font-black text-emerald-800 shadow-xl transition-all duration-200 hover:scale-105 hover:bg-emerald-50 hover:shadow-2xl active:scale-95 cursor-pointer"
+              >
+                <span className="text-xl font-bold">✓</span>
+                <span>Aceptar y Crear OT para Reparación de Dispositivo</span>
+                <span className="transition-transform duration-200 group-hover:translate-x-1 font-bold">→</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-300 bg-emerald-50/90 p-5 shadow-xs">
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-2xl text-white shadow-xs">
+                🛠️
+              </div>
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wide text-emerald-800">
+                  Cotización Aceptada · Orden de Trabajo Creada
+                </div>
+                <div className="text-base font-extrabold text-slate-900">
+                  Orden de Trabajo: {db.ots.find((o) => o.id === cot.otId)?.codigo ?? 'PCG-OT'}
+                </div>
+                <div className="text-xs text-slate-600">
+                  El dispositivo ya cuenta con OT técnica activa para su reparación y seguimiento en vivo.
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to={`/app/ot?ot=${cot.otId}`}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-black text-white shadow-md transition hover:bg-emerald-500"
+              >
+                <span>Ver Orden de Trabajo (OT)</span>
+                <span>→</span>
+              </Link>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => setPlanOpen(true)}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                >
+                  Reprogramar Fechas / Técnico
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {planOpen && (
@@ -1116,7 +1432,10 @@ export function CotizacionDetailPage() {
               otId = ot?.id
             })
             setPlanOpen(false)
-            if (otId) nav(`/app/ot?ot=${otId}`)
+            setToastMsg(`¡Cotización ${cot.numero} aceptada con éxito! Tu Orden de Trabajo técnica fue generada.`)
+            if (canManage && otId) {
+              nav(`/app/ot?ot=${otId}`)
+            }
           }}
         />
       )}
@@ -1173,12 +1492,15 @@ function EnviarCorreoCotModal({
   const [email, setEmail] = useState(defaultEmail)
   const cli = db.usuarios.find((u) => u.id === cot.usuarioId)
   const emp = db.empresas.find((e) => e.id === cot.empresaId)
+  const esEmpresa = Boolean(cot.empresaId || emp || cli?.rol === 'CLIENTE_EMPRESA')
+
+  const asunto = esEmpresa
+    ? `Cotizaciones Oficiales (Normal + Convenio 50% Abono) ${cot.numero} — ${emp?.razonSocial ?? cli?.nombre ?? 'Cliente'} | ${db.config.razonSocial}`
+    : `Presupuesto Oficial ${cot.numero} — ${cli?.nombre ?? 'Cliente'} | ${db.config.razonSocial}`
 
   const mailtoHref = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(
-    `Cotización Oficial ${cot.numero} — ${db.config.razonSocial}`,
-  )}&body=${encodeURIComponent(
-    `Estimado(a) ${cli?.nombre ?? 'Cliente'}${emp ? ` (${emp.razonSocial})` : ''},\n\nAdjuntamos la cotización formal ${cot.numero} para ${cot.cantEquipos} equipo(s) por un total de ${fmtCLP(cot.total)}.\n\n📌 CONDICIÓN DE PRECIO: El precio ofertado se respeta durante los próximos 15 días (hasta el ${fmtFecha(cot.validaHasta)}); después pasa a ser precio normal.\n\nAtentamente,\n${db.config.razonSocial}\n${db.config.email} · Tel / WhatsApp: ${db.config.telefono}`,
-  )}`
+    asunto,
+  )}&body=${encodeURIComponent(buildDobleCotizacionEmailBody(db, cot))}`
 
   return (
     <Modal open onClose={onClose} title={`✉ Enviar Cotización ${cot.numero} por Correo`}>
@@ -1213,7 +1535,7 @@ function EnviarCorreoCotModal({
 
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
           <div className="font-semibold text-slate-800">
-            Asunto: Cotización Oficial {cot.numero} — {emp?.razonSocial ?? cli?.nombre} | {db.config.razonSocial}
+            Asunto: {asunto}
           </div>
           <div className="mt-1">
             Monto total: <strong>{fmtCLP(cot.total)}</strong> ({cot.cantEquipos} equipos) · Válida hasta {fmtFecha(cot.validaHasta)}
@@ -1246,41 +1568,78 @@ function PlanificarOTModal({
 }: {
   cot: Cotizacion
   onClose: () => void
-  onConfirm: (plan: OTScheduleValue, prioridad: Prioridad) => void
+  onConfirm: (plan: OTScheduleValue & { horaCita?: string }, prioridad: Prioridad) => void
 }) {
+  const { db, user } = useStore()
+  const emp = db.empresas.find((e) => e.id === cot.empresaId)
+  const cli = db.usuarios.find((u) => u.id === cot.usuarioId)
+  const esEmpresa = Boolean(cot.empresaId || emp || cli?.rol === 'CLIENTE_EMPRESA')
+  const esMasDeUnEquipo = (cot.cantEquipos ?? 1) > 1
+  const permiteRangoDias = esEmpresa || esMasDeUnEquipo
+  const isClient = user?.rol === 'CLIENTE_PERSONA' || user?.rol === 'CLIENTE_EMPRESA'
+
+  const otExistente = cot.otId ? db.ots.find((o) => o.id === cot.otId) : undefined
+  const defaultInicio = cot.planInicio ?? otExistente?.inicio ?? addDays(today(), 1)
+  const defaultFin = permiteRangoDias ? (cot.planFin ?? otExistente?.fin ?? addDays(today(), 4)) : defaultInicio
+
+  const javierTec = db.usuarios.find((u) => u.nombre.toLowerCase().includes('javier'))
+  const defaultTecnico = javierTec?.id ?? db.usuarios.find((u) => (u.rol === 'WORKER' || u.rol === 'ADMIN') && u.activo)?.id ?? 1
+  const tieneDiseno = cot.items.some((it) => /DIS-|AV-|logo|tarjeta|branding|foto|video/i.test((it.servicioCodigo ?? '') + ' ' + (it.descripcion ?? '')))
+
   const [plan, setPlan] = useState<OTScheduleValue>({
-    inicio: cot.planInicio ?? addDays(today(), 1),
-    fin: cot.planFin ?? addDays(today(), 4),
-    tecnicoId: cot.planTecnicoId ?? 3,
+    inicio: defaultInicio,
+    fin: defaultFin,
+    tecnicoId: cot.planTecnicoId ?? otExistente?.tecnicoId ?? (tieneDiseno && javierTec ? javierTec.id : defaultTecnico),
   })
-  const [prioridad, setPrioridad] = useState<Prioridad>('ALTA')
+  const [horaCita, setHoraCita] = useState<string>(otExistente?.horaCita ?? '10:30')
+  const [prioridad, setPrioridad] = useState<Prioridad>(otExistente?.prioridad ?? 'ALTA')
 
   return (
     <Modal open onClose={onClose} title={`Planificar OT en calendario · ${cot.numero}`} wide>
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-2.5 text-xs">
           <span>
-            Parque a intervenir: <b>{cot.cantEquipos} equipo(s)</b> · Total cotizado: <b>{fmtCLP(cot.total)}</b>
+            Parque a intervenir: <b>{cot.cantEquipos} equipo(s)</b> ({esEmpresa ? 'Empresa B2B' : 'Persona Natural'} · {permiteRangoDias ? 'Varios días' : '1 día'}) · Total: <b>{fmtCLP(cot.total)}</b>
           </span>
-          <label className="flex items-center gap-2 font-semibold">
-            Prioridad de la OT:
-            <select
-              className={`${inputCls} !w-32 !py-1 !text-xs`}
-              value={prioridad}
-              onChange={(e) => setPrioridad(e.target.value as Prioridad)}
-            >
-              {['BAJA', 'MEDIA', 'ALTA', 'URGENTE'].map((p) => (
-                <option key={p} value={p}>{p}</option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-1.5 font-semibold text-slate-700">
+              🕒 Hora agendada:
+              <select
+                className={`${inputCls} !w-28 !py-1 !text-xs bg-white font-bold text-slate-800`}
+                value={horaCita}
+                onChange={(e) => setHoraCita(e.target.value)}
+              >
+                {['09:00', '10:30', '12:00', '15:00', '16:30', '18:00'].map((h) => (
+                  <option key={h} value={h}>{h} hrs</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5 font-semibold text-slate-700">
+              Prioridad:
+              <select
+                className={`${inputCls} !w-28 !py-1 !text-xs bg-white font-bold text-slate-800`}
+                value={prioridad}
+                onChange={(e) => setPrioridad(e.target.value as Prioridad)}
+              >
+                {['BAJA', 'MEDIA', 'ALTA', 'URGENTE'].map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
 
-        <OTSchedulerCalendar value={plan} onChange={setPlan} excludeOtId={cot.otId} />
+        <OTSchedulerCalendar
+          value={plan}
+          onChange={setPlan}
+          excludeOtId={cot.otId}
+          singleDayOnly={!permiteRangoDias}
+          vistaCliente={isClient}
+        />
 
         <div className="flex justify-end gap-2">
           <Btn type="button" variant="secondary" onClick={onClose}>Cancelar</Btn>
-          <Btn onClick={() => onConfirm(plan, prioridad)}>
+          <Btn onClick={() => onConfirm({ ...plan, horaCita }, prioridad)}>
             ✓ Confirmar fechas, asignar técnico y {cot.otId ? 'actualizar OT' : 'generar OT'}
           </Btn>
         </div>

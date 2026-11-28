@@ -14,6 +14,7 @@ import { InformesPage, InformeDetailPage } from '@/pages/app/Informes'
 import FinanzasPage from '@/pages/app/Finanzas'
 import InventarioPage from '@/pages/app/Inventario'
 import ProyectosPage from '@/pages/app/Proyectos'
+import AnaliticaPage from '@/pages/app/Analitica'
 import TeamCards from '@/components/TeamCards'
 import SeguridadPage from '@/pages/app/SeguridadPage'
 import {
@@ -37,6 +38,16 @@ export default function App() {
       {/* Portal Privado con Control de Accesos por Rol (RBAC) */}
       <Route path="/app" element={<AppLayout />}>
         <Route index element={<Dashboard />} />
+
+        {/* Analítica y Business Intelligence */}
+        <Route
+          path="analitica"
+          element={
+            <AccessGuard modulo="ANALITICA">
+              <AnaliticaPage />
+            </AccessGuard>
+          }
+        />
 
         {/* Proyectos Web & Branding (Diseñadores, Desarrolladores y Admins) */}
         <Route

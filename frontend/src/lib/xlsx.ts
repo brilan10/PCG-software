@@ -21,43 +21,84 @@ export async function downloadCotizacionXlsx(db: DB, cot: Cotizacion) {
 
   const emp = db.empresas.find((e) => e.id === cot.empresaId)
   const cli = db.usuarios.find((u) => u.id === cot.usuarioId)
+  const esEmpresa = Boolean(cot.empresaId || emp || cli?.rol === 'CLIENTE_EMPRESA')
 
-  const title = ws.addRow(['', `${db.config.razonSocial} — COTIZACIÓN`, '', '', '', 'Nro.:', cot.numero])
+  const title = ws.addRow(['', `${db.config.razonSocial} — ${esEmpresa ? 'COTIZACIÓN CORPORATIVA' : 'PRESUPUESTO DE SERVICIO'}`, '', '', '', 'Nro.:', cot.numero])
   title.font = { bold: true, size: 13 }
   ws.addRow(['', db.config.giro, '', '', '', 'Emisión:', fmtFecha(cot.fecha)])
   ws.addRow(['', `RUT: ${db.config.rut} | ${db.config.email} | ${db.config.telefono}`, '', '', '', 'Validez:', fmtFecha(cot.validaHasta)])
   ws.addRow([])
-  ws.addRow(['', 'Cliente / Empresa:', emp?.razonSocial ?? cli?.nombre ?? '', '', 'RUT Cliente:', emp?.rut ?? cli?.rut ?? '—'])
-  ws.addRow(['', 'Contacto:', cli?.nombre ?? '', '', 'Ciudad:', emp?.ciudad ?? '—'])
-  ws.addRow(['', 'Parque objetivo:', `${cot.cantEquipos} equipo(s)`])
+  ws.addRow(['', esEmpresa ? 'Cliente / Empresa:' : 'Cliente:', emp?.razonSocial ?? cli?.nombre ?? '', '', 'RUT:', emp?.rut ?? cli?.rut ?? '—'])
+  ws.addRow(['', 'Contacto:', cli?.nombre ?? '', '', 'Tipo:', esEmpresa ? 'Empresa B2B' : 'Persona Natural / Particular'])
+  ws.addRow(['', 'Parque / Equipos:', `${cot.cantEquipos} equipo(s)`])
   ws.addRow([])
-
-  const head = ws.addRow(['#', 'SERVICIO / ESPECIFICACIONES TÉCNICAS', 'CANT.', 'TARIFA NORMAL', 'TARIFA CONVENIO', 'AHORRO UNIT.', 'TOTAL'])
-  head.font = { bold: true, color: { argb: 'FFFFFFFF' } }
-  head.eachCell((c) => {
-    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } }
-  })
 
   const fmt = '$#,##0'
-  cot.items.forEach((it, idx) => {
-    const unit = cot.modo === 'CONVENIO' ? it.convenio : Math.round((it.normal * cot.total) / Math.max(1, cot.subtotalNormal))
-    const r = ws.addRow([idx + 1, it.descripcion, it.cantidad, it.normal, unit, it.normal - unit, unit * it.cantidad])
-    r.getCell(2).alignment = { wrapText: true }
-    ;[4, 5, 6, 7].forEach((n) => (r.getCell(n).numFmt = fmt))
-  })
+  const ivaNormal = Math.round(cot.subtotalNormal * 0.19)
+  const totalNormalIva = cot.subtotalNormal + ivaNormal
 
-  ws.addRow([])
-  const addTot = (label: string, val: number, bold = false) => {
-    const r = ws.addRow(['', '', '', '', '', label, val])
-    r.getCell(7).numFmt = fmt
-    if (bold) r.font = { bold: true }
+  if (esEmpresa) {
+    const head = ws.addRow(['#', 'SERVICIO / ESPECIFICACIONES TÉCNICAS', 'CANT.', 'TARIFA NORMAL', 'TARIFA CONVENIO', 'AHORRO UNIT.', 'TOTAL'])
+    head.font = { bold: true, color: { argb: 'FFFFFFFF' } }
+    head.eachCell((c) => {
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } }
+    })
+
+    cot.items.forEach((it, idx) => {
+      const unit = cot.modo === 'CONVENIO' ? it.convenio : Math.round((it.normal * cot.total) / Math.max(1, cot.subtotalNormal))
+      const r = ws.addRow([idx + 1, it.descripcion, it.cantidad, it.normal, unit, it.normal - unit, unit * it.cantidad])
+      r.getCell(2).alignment = { wrapText: true }
+      ;[4, 5, 6, 7].forEach((n) => (r.getCell(n).numFmt = fmt))
+    })
+
+    ws.addRow([])
+    const addTot = (label: string, val: number, bold = false) => {
+      const r = ws.addRow(['', '', '', '', '', label, val])
+      r.getCell(7).numFmt = fmt
+      if (bold) r.font = { bold: true }
+    }
+    const ivaConvenio = Math.round(cot.total * 0.19)
+    const totalConvenioIva = cot.total + ivaConvenio
+    const abono50Iva = Math.round(totalConvenioIva * 0.5)
+
+    addTot('Subtotal Tarifa Normal (Neto):', cot.subtotalNormal)
+    addTot('IVA Tarifa Normal (19%):', ivaNormal)
+    addTot('TOTAL TARIFA NORMAL + IVA:', totalNormalIva, true)
+    addTot('Descuento / Ahorro Convenio (Neto):', -cot.descuentoMonto)
+    addTot('Subtotal Convenio Exclusivo (Neto):', cot.total)
+    addTot('IVA Convenio Exclusivo (19%):', ivaConvenio)
+    addTot('TOTAL CONVENIO EXCLUSIVO + IVA:', totalConvenioIva, true)
+    addTot('ABONO 50% REQUERIDO (15 DÍAS HÁBILES C/ IVA):', abono50Iva, true)
+
+    ws.addRow([])
+    ws.addRow(['', `Condiciones: ${db.config.condPago} · Plazo: ${db.config.condPlazo} · Garantía: ${db.config.condGarantiaDias} días. CONVENIO EXCLUSIVO: Si confirma dentro de los 15 días hábiles (hasta ${fmtFecha(cot.validaHasta)}) abonando el 50% ($${abono50Iva.toLocaleString('es-CL')} c/ IVA), aplica la Tarifa Convenio Exclusivo; fuera de plazo o sin abono del 50%, pasa a Tarifa Normal.`])
+  } else {
+    const head = ws.addRow(['#', 'SERVICIO / ESPECIFICACIONES TÉCNICAS', 'CANTIDAD', 'PRECIO UNITARIO', 'TOTAL NETO'])
+    head.font = { bold: true, color: { argb: 'FFFFFFFF' } }
+    head.eachCell((c) => {
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } }
+    })
+
+    cot.items.forEach((it, idx) => {
+      const r = ws.addRow([idx + 1, it.descripcion, it.cantidad, it.normal, it.normal * it.cantidad])
+      r.getCell(2).alignment = { wrapText: true }
+      ;[4, 5].forEach((n) => (r.getCell(n).numFmt = fmt))
+    })
+
+    ws.addRow([])
+    const addTot = (label: string, val: number, bold = false) => {
+      const r = ws.addRow(['', '', '', label, val])
+      r.getCell(5).numFmt = fmt
+      if (bold) r.font = { bold: true }
+    }
+
+    addTot('Subtotal Neto:', cot.subtotalNormal)
+    addTot('IVA (19%):', ivaNormal)
+    addTot('TOTAL A PAGAR (IVA INCLUIDO):', totalNormalIva, true)
+
+    ws.addRow([])
+    ws.addRow(['', `Condiciones: ${db.config.condPago} · Garantía: ${db.config.condGarantiaDias} días · Atención particular en laboratorio PCG SPA.`])
   }
-  addTot('Subtotal tarifa normal:', cot.subtotalNormal)
-  addTot('Descuento aplicado:', -cot.descuentoMonto)
-  addTot('TOTAL FINAL:', cot.total, true)
-
-  ws.addRow([])
-  ws.addRow(['', `Condiciones: ${db.config.condPago} · Plazo: ${db.config.condPlazo} · Garantía: ${db.config.condGarantiaDias} días. NOTA: El precio se respeta durante los próximos 15 días (hasta ${fmtFecha(cot.validaHasta)}), después pasa a ser precio normal.`])
 
   const buf = await wb.xlsx.writeBuffer()
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })

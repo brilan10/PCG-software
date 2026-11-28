@@ -42,6 +42,13 @@ class DB {
         $configs[] = [
             'host' => 'localhost',
             'port' => 3306,
+            'db'   => 'pcginfor_basededatos',
+            'user' => 'pcginfor_admin',
+            'pass' => 'abc.1233.abc.123',
+        ];
+        $configs[] = [
+            'host' => 'localhost',
+            'port' => 3306,
             'db'   => 'pcginfor_software',
             'user' => 'pcginfor_admin',
             'pass' => 'abc.1233.abc.123',
@@ -50,6 +57,13 @@ class DB {
             'host' => 'localhost',
             'port' => 3306,
             'db'   => 'pcginfor_pcg',
+            'user' => 'pcginfor_admin',
+            'pass' => 'abc.1233.abc.123',
+        ];
+        $configs[] = [
+            'host' => '127.0.0.1',
+            'port' => 3306,
+            'db'   => 'pcginfor_basededatos',
             'user' => 'pcginfor_admin',
             'pass' => 'abc.1233.abc.123',
         ];

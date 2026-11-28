@@ -8,12 +8,18 @@ export const ROL_LABEL: Record<Rol, string> = {
   CLIENTE_EMPRESA: 'Cliente empresa',
 }
 
-export type EspecialidadWorker = 'TECNICO' | 'DISENADOR' | 'DESARROLLADOR' | 'SOPORTE_GENERAL'
+export type EspecialidadWorker = 'HARDWARE_TALLER' | 'TECNICO' | 'DISENADOR' | 'DESARROLLADOR' | 'SOPORTE_GENERAL'
 
 export const ESPECIALIDAD_WORKER_META: Record<
   EspecialidadWorker,
   { label: string; icon: string; desc: string; tone: 'blue' | 'violet' | 'green' | 'amber' }
 > = {
+  HARDWARE_TALLER: {
+    label: 'Especialista Hardware & Taller',
+    icon: '🛡️',
+    desc: 'Diagnóstico profundo de hardware, laboratorio de microelectrónica, reballing, armado de taller y bancos de prueba',
+    tone: 'amber',
+  },
   TECNICO: {
     label: 'Técnico Hardware & Soporte',
     icon: '🛠️',
@@ -21,9 +27,9 @@ export const ESPECIALIDAD_WORKER_META: Record<
     tone: 'blue',
   },
   DISENADOR: {
-    label: 'Diseñador Gráfico & Branding',
+    label: 'Diseñador Gráfico, Branding & Redes Sociales',
     icon: '🎨',
-    desc: 'Diseño de logos, marcas, tarjetas de presentación, branding y proyectos web',
+    desc: 'Diseño de logos, tarjetas de presentación, edición de fotos y videos, spots promocionales y redes sociales',
     tone: 'violet',
   },
   DESARROLLADOR: {
@@ -44,7 +50,16 @@ export function getWorkerEspecialidad(u?: Usuario | null): EspecialidadWorker {
   if (!u) return 'SOPORTE_GENERAL'
   if (u.especialidad) return u.especialidad
   const text = `${u.cargo ?? ''} ${u.rolEtiqueta ?? ''} ${u.titulo ?? ''}`.toLowerCase()
-  if (text.includes('diseñ') || text.includes('disen') || text.includes('logo') || text.includes('tarjeta') || text.includes('branding')) {
+  if (
+    text.includes('especialista hardware') ||
+    text.includes('hardware & taller') ||
+    text.includes('hardware en taller') ||
+    text.includes('laboratorio') ||
+    (text.includes('hardware') && text.includes('taller'))
+  ) {
+    return 'HARDWARE_TALLER'
+  }
+  if (text.includes('diseñ') || text.includes('disen') || text.includes('logo') || text.includes('tarjeta') || text.includes('branding') || text.includes('video') || text.includes('foto') || text.includes('redes')) {
     return 'DISENADOR'
   }
   if (text.includes('desarroll') || text.includes('program') || text.includes('software')) {
@@ -56,12 +71,21 @@ export function getWorkerEspecialidad(u?: Usuario | null): EspecialidadWorker {
   return 'TECNICO'
 }
 
+export function isAptoHardwareTaller(u?: Usuario | null): boolean {
+  if (!u) return false
+  if (typeof u.aptoHardwareTaller === 'boolean') return u.aptoHardwareTaller
+  const esp = getWorkerEspecialidad(u)
+  if (esp === 'HARDWARE_TALLER') return true
+  const text = `${u.cargo ?? ''} ${u.rolEtiqueta ?? ''} ${u.titulo ?? ''} ${u.nombre}`.toLowerCase()
+  return (text.includes('hardware') && (text.includes('taller') || text.includes('especialista'))) || u.id === 1
+}
+
 export function isAptoTecnico(u?: Usuario | null): boolean {
   if (!u) return false
   if (u.rol === 'ADMIN') return true
   if (typeof u.aptoTecnico === 'boolean') return u.aptoTecnico
   const esp = getWorkerEspecialidad(u)
-  return esp === 'TECNICO' || esp === 'SOPORTE_GENERAL'
+  return esp === 'HARDWARE_TALLER' || esp === 'TECNICO' || esp === 'SOPORTE_GENERAL'
 }
 
 export function isAptoDesarrollador(u?: Usuario | null): boolean {
@@ -70,6 +94,30 @@ export function isAptoDesarrollador(u?: Usuario | null): boolean {
   if (typeof u.aptoDesarrollador === 'boolean') return u.aptoDesarrollador
   const esp = getWorkerEspecialidad(u)
   return esp === 'DISENADOR' || esp === 'DESARROLLADOR'
+}
+
+export function isAptoDisenoBranding(u?: Usuario | null): boolean {
+  if (!u) return false
+  if (u.rol === 'ADMIN') return true
+  if (typeof u.aptoDisenoBranding === 'boolean') return u.aptoDisenoBranding
+  const esp = getWorkerEspecialidad(u)
+  return esp === 'DISENADOR' || u.nombre.toLowerCase().includes('javier')
+}
+
+export function isAptoAsesoriaLegal(u?: Usuario | null): boolean {
+  if (!u) return false
+  if (u.rol === 'ADMIN' || u.rol === 'DOC_PROCESS') return true
+  if (typeof u.aptoAsesoriaLegal === 'boolean') return u.aptoAsesoriaLegal
+  const text = `${u.cargo ?? ''} ${u.rolEtiqueta ?? ''} ${u.titulo ?? ''}`.toLowerCase()
+  return text.includes('legal') || text.includes('empresarial') || text.includes('ley') || text.includes('derecho') || text.includes('finanzas')
+}
+
+export function isAptoPmo(u?: Usuario | null): boolean {
+  if (!u) return false
+  if (typeof u.aptoPmo === 'boolean') return u.aptoPmo
+  if (u.rol === 'ADMIN' || u.rol === 'DOC_PROCESS') return true
+  const text = `${u.cargo ?? ''} ${u.rolEtiqueta ?? ''} ${u.titulo ?? ''}`.toLowerCase()
+  return text.includes('pmo') || text.includes('proyecto') || text.includes('gestor') || text.includes('administrador') || text.includes('coordinador')
 }
 
 export interface Usuario {
@@ -88,10 +136,19 @@ export interface Usuario {
   horasSemanales?: number
   color?: string
   especialidad?: EspecialidadWorker
+  /** Casilla de habilitación: PMO / Administrador de Proyectos (Planificación, supervisión de hitos y plazos) */
+  aptoPmo?: boolean
+  /** Casilla de habilitación: Especialista Hardware & Taller (Diagnósticos de laboratorio, componentes y microelectrónica) */
+  aptoHardwareTaller?: boolean
   /** Casilla de habilitación: Apto para trabajar como técnico (Hardware, soporte, bitácora) */
   aptoTecnico?: boolean
   /** Casilla de habilitación: Apto para participar/trabajar como desarrollador o creativo web */
   aptoDesarrollador?: boolean
+  /** Casilla de habilitación: Apto para diseño gráfico, branding, redes sociales y audiovisual (Logos, tarjetas, fotos, videos) */
+  aptoDisenoBranding?: boolean
+  /** Casilla de habilitación: Apto para asesorías legales e información empresarial / corporativa */
+  aptoAsesoriaLegal?: boolean
+  photo?: string
   direccion?: string
   ciudad?: string
   esClavePorDefecto?: boolean
@@ -154,6 +211,7 @@ export interface Equipo {
   ultimaMantencion?: string
   proximaMantencion?: string
   ubicacion: 'EN_PODER_CLIENTE' | 'EN_TALLER_PCG'
+  notas?: string
 }
 
 export type TipoInterv = 'PREVENTIVO' | 'CORRECTIVO' | 'UPGRADE' | 'SOFTWARE' | 'REPARACION_ELECTRONICA'
@@ -189,6 +247,7 @@ export interface Ticket {
   codigo: string
   usuarioId: number
   empresaId?: number
+  clienteTipo?: 'EMPRESA' | 'PERSONA'
   tipo: 'COTIZACION' | 'MANTENCION' | 'SOPORTE' | 'CONSULTA'
   asunto: string
   descripcion: string
@@ -227,13 +286,36 @@ export interface Paquete {
 
 export interface ItemCot {
   servicioId?: number
+  servicioCodigo?: string
   descripcion: string
   cantidad: number
   normal: number
   convenio: number
+  costoInterno?: number
+  fueraDeBodega?: boolean
+  proveedorNota?: string
 }
 
-export type EstadoCot = 'BORRADOR' | 'ENVIADA' | 'ACEPTADA' | 'RECHAZADA'
+export type EstadoCot = 'BORRADOR' | 'ENVIADA' | 'EN_PROCESO' | 'ACEPTADA' | 'CADUCADA' | 'RECHAZADA'
+export const ESTADOS_COT: EstadoCot[] = ['BORRADOR', 'ENVIADA', 'EN_PROCESO', 'ACEPTADA', 'CADUCADA', 'RECHAZADA']
+export const ESTADO_COT_LABEL: Record<EstadoCot, string> = {
+  BORRADOR: 'Borrador',
+  ENVIADA: 'Enviada',
+  EN_PROCESO: 'En proceso',
+  ACEPTADA: 'Aceptada',
+  CADUCADA: 'Caducada (>15 días)',
+  RECHAZADA: 'Rechazada',
+}
+
+export interface PagoCotizacion {
+  id: number
+  fecha: string
+  porcentaje: number
+  monto: number
+  medio: 'TRANSFERENCIA' | 'WEBPAY' | 'EFECTIVO' | 'OTRO'
+  glosa: string
+  registradoPor?: string
+}
 
 export interface Cotizacion {
   id: number
@@ -259,6 +341,12 @@ export interface Cotizacion {
   fecha: string
   validaHasta: string
   otId?: number
+  otIds?: number[]
+  aceptadaDentroDePlazo?: boolean
+  porcentajePagado?: number
+  montoPagado?: number
+  cobroRestanteRegistrado?: boolean
+  pagosCot?: PagoCotizacion[]
   emitidaPor: number
 }
 
@@ -307,6 +395,8 @@ export interface ItemOT {
   descripcion: string
   cantidad: number
   precioUnitario: number
+  costoUnitario?: number // costo de compra del repuesto/hardware para cálculo de utilidad
+  tipoItem?: 'SERVICIO' | 'REPUESTO' // SERVICIO = 70% técnico / 30% PCG; REPUESTO = 30% ganancia técnico / 70% PCG
   subtotal?: number
   total?: number
 }
@@ -326,6 +416,7 @@ export interface OT {
   prioridad: Prioridad
   estado: EstadoOT
   tecnicoId?: number
+  colaboradorId?: number // 2do técnico / apoyo (divide 50/50 la comisión)
   inicio: string
   fin: string
   horaCita?: string
@@ -355,6 +446,8 @@ export interface Programa {
   diasAviso: number
   emails: string
   ccInterno: boolean
+  diaCobro?: number
+  montoCobroMensual?: number
 }
 
 export interface Correo {
@@ -412,6 +505,7 @@ export interface FacturaCuenta {
   metodoPago?: MetodoPago
   fechaUltimoPago?: string
   notas?: string
+  montoCombustible?: number
 }
 
 export type RubroMovimiento =
@@ -421,9 +515,18 @@ export type RubroMovimiento =
   | 'INSUMOS'
   | 'SOFTWARE'
   | 'OPERACION'
+  | 'COMBUSTIBLE'
+  | 'ABONO_ADELANTO'
   | 'INGRESO_OT'
   | 'INGRESO_CONVENIO'
   | 'CAPITAL'
+
+export interface DetalleItemMovimiento {
+  nombre: string
+  cantidad: number
+  precioUnitario: number
+  subtotal: number
+}
 
 export interface MovimientoCaja {
   id: number
@@ -434,6 +537,7 @@ export interface MovimientoCaja {
   concepto: string
   itemComprado?: string
   cantidad?: number
+  itemsDetalle?: DetalleItemMovimiento[]
   contraparte: string
   monto: number
   metodo: MetodoPago
@@ -441,6 +545,19 @@ export interface MovimientoCaja {
   conciliadoBanco?: boolean
   facturaId?: number
   otId?: number
+  tecnicoId?: number
+  colaboradorId?: number
+  esAbonoAdelanto?: boolean
+  abonoDescontado?: boolean
+  liquidacionId?: number
+  esLiquidacionCerrada?: boolean
+  devengadoOriginal?: number
+  descuentoVoluntario?: number
+  motivoDescuentoVoluntario?: string
+  bonoAdicional?: number
+  motivoBono?: string
+  deudasDescontadas?: number
+  detalleDeudasDescontadas?: string
 }
 
 export interface BancoConexion {
@@ -451,6 +568,7 @@ export interface BancoConexion {
   titular: string
   rutTitular: string
   proveedorApi: 'FINTOC_OPEN_BANKING' | 'CARTOLA_CSV' | 'CORREO_NOTIFICACIONES'
+  saldoActual?: number
   ultimaSincronizacion: string
 }
 
@@ -567,6 +685,10 @@ export interface ProyectoWebSoftware {
   incluyeMantencionWeb: boolean
   planMantencion?: 'MENSUAL' | 'TRIMESTRAL' | 'SEMESTRAL' | 'ANUAL' | 'SIN_MENSUALIDAD'
   valorMantencion: number
+  /** Día del mes pactado para el cobro de la mantención (1 al 31) */
+  diaCobroMensual?: number
+  /** Si el cliente debe actualmente la mensualidad (se refleja en cosas que me deben / Facturas por cobrar) */
+  debeMensualidad?: boolean
   fechaInicio: string
   fechaEntrega?: string
   proximaMantencionWeb?: string
@@ -582,6 +704,55 @@ export interface ProyectoWebSoftware {
   /** Si fue ejecutado solo por PCG SPA o con una empresa externa */
   modalidadEjecucion?: ModalidadEjecucion
   empresaExterna?: EmpresaExternaColab
+  notas?: string
+  comisionModo?: 'PORCENTAJE' | 'MONTO_FIJO'
+  comisionPorcentaje?: number
+  comisionMontoFijo?: number
+  comisionTecnicoId?: number
+  comisionPagadaAlTecnico?: boolean
+  comisionFechaPagoTecnico?: string
+}
+
+export type TipoContratoServicio =
+  | 'REDES_SOCIALES'
+  | 'EDICION_FOTOS_VIDEOS'
+  | 'PACK_MENSUAL_MULTIMEDIA'
+  | 'DISENO_BRANDING'
+  | 'ASESORIA_LEGAL_EMPRESARIAL'
+  | 'MANTENCION_TI_RECURRENTE'
+  | 'DESARROLLO_WEB_RECURRENTE'
+
+export const TIPO_CONTRATO_SERVICIO_META: Record<
+  TipoContratoServicio,
+  { label: string; short: string; icon: string; tone: 'violet' | 'blue' | 'green' | 'amber' | 'red' }
+> = {
+  REDES_SOCIALES: { label: 'Gestión Redes Sociales', short: 'Redes Sociales', icon: '📱', tone: 'violet' },
+  EDICION_FOTOS_VIDEOS: { label: 'Edición Fotos y Videos', short: 'Edición Fotos/Video', icon: '📸', tone: 'blue' },
+  PACK_MENSUAL_MULTIMEDIA: { label: 'Pack Mensual Multimedia (Videos+Fotos)', short: 'Pack Mensual', icon: '📦', tone: 'amber' },
+  DISENO_BRANDING: { label: 'Diseño Gráfico, Logos & Branding', short: 'Branding / Logos', icon: '🎨', tone: 'violet' },
+  ASESORIA_LEGAL_EMPRESARIAL: { label: 'Asesoría Legal e Información Empresarial', short: 'Asesoría Legal', icon: '⚖️', tone: 'green' },
+  MANTENCION_TI_RECURRENTE: { label: 'Soporte TI & Mantención Preventiva', short: 'Soporte TI', icon: '🛡️', tone: 'blue' },
+  DESARROLLO_WEB_RECURRENTE: { label: 'Mantenimiento Web & Sistemas', short: 'Mantención Web', icon: '💻', tone: 'green' },
+}
+
+export interface ContratoServicio {
+  id: number
+  codigo: string
+  empresaId?: number
+  usuarioId: number
+  tipo: TipoContratoServicio
+  nombreServicio: string
+  descripcion: string
+  duracionMeses: number
+  frecuenciaEntregables?: string
+  fechaInicio: string
+  fechaFin: string
+  proximaRenovacion: string
+  montoMensual: number
+  montoTotalContrato: number
+  estado: 'ACTIVO' | 'POR_VENCER' | 'VENCIDO' | 'RENOVADO' | 'CANCELADO'
+  responsableId: number
+  area?: string
   notas?: string
 }
 
@@ -606,11 +777,14 @@ export interface DB {
   movimientos: MovimientoCaja[]
   inventario: ItemInventario[]
   proyectosWeb: ProyectoWebSoftware[]
+  contratosServicio?: ContratoServicio[]
   bancoConexion?: BancoConexion
   config: {
     razonSocial: string
     giro: string
     rut: string
+    direccion?: string
+    ciudad?: string
     telefono: string
     email: string
     condPago: string

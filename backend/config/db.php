@@ -12,7 +12,7 @@ declare(strict_types=1);
 define('DB_PROD_HOST', 'localhost');
 define('DB_PROD_USER', 'pcginfor_admin');
 define('DB_PROD_PASS', 'abc.1233.abc.123');
-define('DB_PROD_NAME', 'pcginfor_software');
+define('DB_PROD_NAME', 'pcginfor_basededatos');
 
 class DB {
     private static ?PDO $pdo = null;

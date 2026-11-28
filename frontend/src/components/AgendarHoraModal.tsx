@@ -60,7 +60,9 @@ export default function AgendarHoraModal({
   const equiposDelCliente =
     (!isStaff || clienteForm.modo === 'CARTERA') && activeUid
       ? db.equipos.filter((e) =>
-          activeCli?.empresaId ? e.empresaId === activeCli.empresaId : e.usuarioId === activeUid,
+          clienteForm.tipoCliente === 'EMPRESA' && activeCli?.empresaId
+            ? e.empresaId === activeCli.empresaId
+            : e.usuarioId === activeUid && !e.empresaId,
         )
       : []
 
@@ -121,7 +123,7 @@ export default function AgendarHoraModal({
       id: 'SO-OFFICE',
       titulo: 'Instalación de Windows + Office + Optimización',
       desc: 'Formateo profesional con licencia digital, suite Microsoft Office y afinamiento de arranque.',
-      precio: getPrecio('SO-OFFICE', 24990, 49990),
+      precio: getPrecio('SO-OFFICE', 29990, 39990),
     },
     {
       id: 'CON-MANT-CONSOLA',
@@ -156,7 +158,7 @@ export default function AgendarHoraModal({
     .map((o) => o.horaCita!)
 
   return (
-    <Modal open onClose={onClose} title="📅 Agendar Hora de Mantención (Reserva de Hora y Creación de OT)" wide>
+    <Modal open onClose={onClose} title="📅 Agendar Hora (Reserva de Cita y Creación de OT)" wide>
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -169,7 +171,10 @@ export default function AgendarHoraModal({
           mutate((d) => {
             const resolved = isStaff
               ? resolverORegistrarCliente(d, clienteForm)
-              : { usuarioId: user!.id, empresaId: user!.empresaId }
+              : {
+                  usuarioId: user!.id,
+                  empresaId: clienteForm.tipoCliente === 'EMPRESA' ? user!.empresaId : undefined,
+                }
 
             const dirTexto =
               modalidad === 'DOMICILIO' && direccionRetiro.trim()
@@ -183,6 +188,7 @@ export default function AgendarHoraModal({
               horaCita,
               modalidadAtencion: modalidad,
               direccionRetiro: dirTexto,
+              servicioCodigo: planActual.id,
               tituloServicio: planActual.titulo,
               montoEstimado: planActual.precio,
               equipoExistenteId: modoEquipo === 'EXISTENTE' ? equipoExistenteId : undefined,
@@ -240,6 +246,58 @@ export default function AgendarHoraModal({
               }
             }}
           />
+        )}
+
+        {/* Selector de Perfil para Trabajador de Empresa: ¿A nombre de la empresa o como Particular? */}
+        {!isStaff && Boolean(user?.empresaId) && (
+          <div className="rounded-xl border border-sky-300 bg-sky-50/80 p-3 shadow-2xs">
+            <div className="flex items-center justify-between text-xs font-bold text-sky-950 mb-1.5">
+              <span>🏢 Perfil de Agendamiento:</span>
+              <span className="text-[11px] text-sky-700 font-semibold">
+                Asociado a {db.empresas.find((e) => e.id === user?.empresaId)?.razonSocial}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setClienteForm((prev) => ({ ...prev, tipoCliente: 'EMPRESA' }))
+                  const empEqs = db.equipos.filter((e) => e.empresaId === user?.empresaId)
+                  if (empEqs.length > 0) {
+                    setModoEquipo('EXISTENTE')
+                    setEquipoExistenteId(empEqs[0].id)
+                  } else {
+                    setModoEquipo('NUEVO')
+                  }
+                }}
+                className={`rounded-lg p-2.5 font-bold text-left border transition ${clienteForm.tipoCliente === 'EMPRESA' ? 'border-sky-600 bg-sky-600 text-white shadow-xs' : 'border-sky-200 bg-white text-sky-900 hover:bg-sky-100/50'}`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span>🏢</span> A nombre de mi Empresa
+                </div>
+                <div className="text-[10px] opacity-80 mt-0.5">Parque corporativo · Factura · Tarifa Convenio</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setClienteForm((prev) => ({ ...prev, tipoCliente: 'PERSONA' }))
+                  const perEqs = db.equipos.filter((e) => e.usuarioId === user?.id && !e.empresaId)
+                  if (perEqs.length > 0) {
+                    setModoEquipo('EXISTENTE')
+                    setEquipoExistenteId(perEqs[0].id)
+                  } else {
+                    setModoEquipo('NUEVO')
+                  }
+                }}
+                className={`rounded-lg p-2.5 font-bold text-left border transition ${clienteForm.tipoCliente === 'PERSONA' ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs' : 'border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100/50'}`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span>👤</span> Como Persona Natural (Particular)
+                </div>
+                <div className="text-[10px] opacity-80 mt-0.5">Mi equipo personal · Boleta · Tarifa Particular</div>
+              </button>
+            </div>
+          </div>
         )}
 
         {/* 2. Selección del Servicio / Mantención */}

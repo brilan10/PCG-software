@@ -15,17 +15,11 @@ const cardThemes: Record<string, { grad: string; badge: string; glow: string; ro
     glow: 'group-hover:shadow-emerald-500/30',
     role: '💼 Jefa de Sucursal & Finanzas',
   },
-  johan: {
-    grad: 'from-amber-500 via-orange-600 to-rose-700',
-    badge: 'bg-amber-500/20 text-amber-300 ring-amber-400/40',
-    glow: 'group-hover:shadow-amber-500/30',
-    role: '🛡️ Ing. Seguridad / Prevencionista Penal',
-  },
   javier: {
     grad: 'from-fuchsia-500 via-purple-600 to-indigo-700',
     badge: 'bg-fuchsia-500/20 text-fuchsia-300 ring-fuchsia-400/40',
     glow: 'group-hover:shadow-fuchsia-500/30',
-    role: '🎨 Diseñador (Logos y Tarjetas) & Técnico',
+    role: '🎨 Diseñador Gráfico, Redes Sociales & Audiovisual',
   },
 }
 

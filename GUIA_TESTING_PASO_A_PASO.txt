@@ -19,7 +19,33 @@ INDICE DE PRUEBAS:
   FASE 7: PLANNER DE ORDENES DE TRABAJO (KANBAN OT)
   FASE 8: TICKETS DE MESA DE AYUDA Y CONVERSION A OT
   FASE 9: GENERACION DE COTIZACIONES FORMALES
-  FASE 10: CARTERA DE CLIENTES / EMPRESAS B2B (CRM)
+  • TEST 9.2: Modificar Cotización como CEO / Admin (Agregar o Quitar Equipos y Servicios)
+  1. Entra a http://localhost:5173/app/cotizaciones
+  2. Haz click en cualquier cotización (ej: COT-2026-001 o la recién creada).
+  3. En la parte superior derecha de la cotización, ubica el botón lila/índigo:
+     "✏️ Editar Cotización (+ / - Equipos)"
+  4. Haz click en el botón. Se abrirá la ventana modal:
+     "✏️ Editar Cotización ... (CEO / Admin)"
+  5. En el modal podrás:
+     - En "Paso 1: Cantidad Total de Equipos / Parque":
+       * Hacer click en [+1] para sumar un equipo si te faltó agregarlo (ej: de 1 a 2 equipos).
+       * Hacer click en el botón azul "🔄 Sincronizar todos los servicios a X unidad(es)" si quieres que todos los trabajos se multipliquen por la nueva cantidad de equipos.
+     - En "Paso 2: Servicios e Ítems en la Cotización":
+       * Usar los botones [-] y [+] de cada servicio para ajustar unidades individuales.
+       * Hacer click en "✕" para quitar algún trabajo innecesario.
+     - En "Paso 3: Agregar Otro Servicio a la Cotización":
+       * Seleccionar cualquier servicio del catálogo oficial (60 servicios) y pulsar "+ Agregar Servicio", o pulsar "+ O trabajo personalizado fuera de catálogo".
+     - En "Paso 4: Resumen Financiero Actualizado":
+       * Verás el cálculo en vivo de Subtotal Normal, Ahorro/Descuento, Total Neto, IVA 19%, Total Final con IVA y Abono 50%.
+  6. Haz click en el botón morado/azul abajo a la derecha:
+     "💾 Guardar y Actualizar Cotización (+ OT)"
+  >> RESULTADO ESPERADO:
+     - La cotización se actualiza al instante con los nuevos equipos, servicios y total financiero.
+     - Si la cotización tiene una OT vinculada, el costo total de la OT se actualiza automáticamente.
+     - Aparece la barra verde esmeralda de confirmación: "✅ Cotización COT-... actualizada con éxito".
+
+================================================================================
+FASE 10: CARTERA DE CLIENTES / EMPRESAS B2B (CRM)
   FASE 11: PARQUE DE EQUIPOS Y BITACORA TECNICA
   FASE 12: MOTOR DE ALERTAS PREVENTIVAS SEMESTRALES
   FASE 13: INFORMES TECNICOS PROFESIONALES IMPRIMIBLES / PDF
@@ -207,23 +233,22 @@ Usuario: brilan@pcg.cl
 FASE 3: CATALOGO DE PRECIOS CON COLUMNAS SEPARADAS (CLIENTES VS EMPRESAS)
 ================================================================================
 URL: http://localhost:5173/app/catalogo
-Usuario: brilan@pcg.cl o yovylin@pcg.cl
+Usuario: brilan@pcg.cl (CEO - único con vista de Costo Interno) o yovylin@pcg.cl / johan@pcg.cl
 
-• TEST 3.1: Verificar separación de tarifas en la matriz
+• TEST 3.1: Verificar separación de tarifas y visibilidad "Solo CEO" en la matriz
   1. Entra a http://localhost:5173/app/catalogo
   2. Observa la tabla de servicios. Verifica que existen las columnas diferenciadas:
-     - Columna 1: CÓDIGO
-     - Columna 2: SERVICIO Y DESCRIPCION
-     - Columna 3: TARIFA PERSONA / CLIENTE (Color Verde) -> ej. Mantención PC: $45.000
-     - Columna 4: TARIFA EMPRESA B2B (Color Azul Índigo) -> ej. Mantención PC: $55.000
-     - Columna 5: TARIFA CONVENIO (Preferencial) -> ej. Mantención PC: $40.000
-     - Columna 6: COSTO INTERNO (Solo visible para CEO / Finanzas) -> $0 o insumos netos.
-  3. Modifica un precio en vivo:
-     - En el servicio "Mantención Preventiva de Hardware de PC", cambia la Tarifa Empresa B2B a: 60000
-     - Haz click fuera del campo o presiona Guardar.
+     - Columna 1: SERVICIO Y DESCRIPCIÓN
+     - Columna 2: TARIFA CLIENTES (PARTICULAR) -> ej. Mantención PC Estándar: $24.990
+     - Columna 3: TARIFA EMPRESAS (B2B / NOMINAL) -> ej. Mantención PC Estándar: $39.990
+     - Columna 4: TARIFA CONVENIO EMPRESA (-$4.000 c/ mín. 3 eq.) -> ej. Mantención PC Estándar: $35.990
+     - Columna 5: COSTO INTERNO (SOLO CEO) -> Visible únicamente para brilan@pcg.cl: ej. Mantención PC Estándar: $1.800 (insumo real) / servicios de mano de obra pura: $0 ("100% M.O. (Sin insumo)").
+  3. Modifica un precio en vivo (como brilan@pcg.cl):
+     - En el servicio "Mantención PC Estándar", cambia la Tarifa Empresas (B2B) temporalmente a: 42990
+     - Haz click fuera del campo o presiona Guardar (y luego devuélvelo a 39990).
   >> RESULTADO ESPERADO:
      - El precio se actualiza al instante en la base de datos sin recargar la página.
-     - Al cotizar para una empresa, el sistema tomará la tarifa de empresa ($60.000).
+     - Al iniciar sesión como johan@pcg.cl o yovylin@pcg.cl, la columna COSTO INTERNO no se muestra en Catálogo ni en Cotizaciones (regla estricta Solo CEO).
 
 ================================================================================
 FASE 4: DASHBOARD GENERAL Y MONITOR EN TIEMPO REAL
@@ -251,34 +276,64 @@ FASE 5: FINANZAS Y FACTURACION SII (LIBRO DE CAJA)
 URL: http://localhost:5173/app/finanzas
 Usuario: brilan@pcg.cl o yovylin@pcg.cl (Privado)
 
-• TEST 5.1: Factura de Mainsa SpA y Movimientos
+• TEST 5.1: Factura de Mainsa SpA y Botones de Color en Finanzas
   1. Entra a http://localhost:5173/app/finanzas
-  2. En la pestaña "Facturas y Documentos SII", busca la factura: FAC-1040.
+  2. Verifica arriba los 4 botones con color diferenciados del encabezado:
+     - Botón Rojo/Coral: "🛠️ + Registrar Gasto de Taller / Compra (Egreso)"
+     - Botón Verde Esmeralda: "💵 + Registrar Ingreso Caja"
+     - Botón Ámbar/Naranja: "📤 + Factura Proveedor (Por Pagar)"
+     - Botón Azul/Índigo: "📥 + Emitir Factura Cliente (Por Cobrar)"
+  3. En la pestaña "📥 Me deben (Por Cobrar)", busca la factura: FAC-1040.
   >> RESULTADO ESPERADO:
-     - Emisor: PCG SPA (RUT 77.654.321-K)
+     - Emisor: PCG SPA (RUT 77.806.251-8)
      - Receptor: Mainsa SpA (RUT 77.412.980-5)
-     - Glosa: Proyecto Web Bodega de Oficina y Taller Mecánico Mainsa
-     - Total: $2.000.000 CLP (Estado: ✓ PAGADA vía Transferencia).
+     - Glosa: Proyecto Bodega De Oficina - Taller Mecánico - Lavadero (WEB-2026-007)
+     - Total: $2.000.000 CLP (Estado: ✓ PAGADA vía TRANSFERENCIA).
   
-• TEST 5.2: Registrar un nuevo Gasto de Taller (Egreso)
-  1. En el Libro de Movimientos de Caja, haz click en "+ Registrar Movimiento".
-  2. Llena:
-     - Tipo: EGRESO
-     - Rubro: INSUMOS
-     - Categoría: Insumos de Taller
-     - Concepto: Compra de 5 frascos de Alcohol Isopropílico 1L
+• TEST 5.2: Registrar un nuevo Gasto de Taller (Egreso) con varios productos y Alerta Visual
+  1. Haz click en el botón rojo/coral "🛠️ + Registrar Gasto de Taller / Compra (Egreso)" del encabezado superior (o en el botón "🛠️ + Registrar Movimiento" junto a las pestañas).
+  2. En el modal verás los botones de Tipo coloreados (▼ EGRESO en Rojo/Naranja y ▲ INGRESO en Verde Esmeralda) y rubros con colores distintos.
+     Nota: El campo "Monto Total ($ CLP)" aparece en 0 por defecto para que tú ingreses el valor manualmente.
+     Puedes agregar varios insumos en la misma compra usando "+ Agregar otro producto / insumo" o los botones "Añadir rápido" (+ Alcohol Isopropílico 1L, + Paños con Alcohol, + Pasta Térmica 12 W/mK), o bien usar el botón rápido naranja:
+     "🧪 Autocompletar TEST 5.2 (5x Alcohol Isopropílico + 2x Pasta térmica 12 W/mK = $90.000)"
+     O llenar manualmente:
+     - Tipo: ▼ EGRESO — Gasto de Taller / Compra (- Caja)
+     - Rubro / Categoría: 🧴 Insumos de Taller (Pasta térmica, Alcohol, Limpieza)
+     - Producto #1: Alcohol Isopropílico 1L · Cant: 5 · Precio Unitario $: 12000 (= $60.000)
+     - Click en "+ Agregar otro producto / insumo"
+     - Producto #2: Pasta térmica 12 W/mK · Cant: 2 · Precio Unitario $: 15000 (= $30.000)
+     - Concepto / Descripción: Insumos para mantención
      - Contraparte / Proveedor: Distribuidora Química Chile
-     - Monto ($ CLP): 22500
-     - Método de Pago: TRANSFERENCIA
-  3. Click en "Guardar Movimiento".
+     - Monto Total ($ CLP): 90000 (calculado automáticamente)
+     - Método de Pago: TRANSFERENCIA — Transferencia Bancaria
+  3. Verifica el cuadro de alerta roja dentro del modal ("Al guardar se descontará -$90.000...") y haz click en el botón rojo/coral:
+     "💾 Guardar Movimiento (-$90.000)".
   >> RESULTADO ESPERADO:
-     - El egreso se añade al Libro de Caja con saldo actualizado en tiempo real.
-     - El total de gastos del mes se actualiza en el KPI superior.
+     - Aparece un banner de alerta visual ROJA/CORAL en la parte superior de Finanzas confirmando: "🧾 Gasto de Taller / Egreso registrado (-$90.000)".
+     - En el Libro de Caja se agrega el movimiento: "5x Alcohol Isopropílico 1L + 2x Pasta térmica 12 W/mK" (Insumos para mantención) por -$90.000.
+     - Si quedó marcado el check verde de inventario (2 producto(s) · 7 unidad(es)), ambos insumos se suman por separado al stock de /app/inventario.
 
-• TEST 5.3: Exportar Libro de Finanzas a Excel
-  1. Haz click en el botón verde: "📊 Exportar a Excel (.xlsx)".
+• TEST 5.3: Exportar Libro de Finanzas + Hoja Dashboard con Gráficos a Excel por rango de fechas
+  1. En la barra superior derecha junto a las pestañas de Finanzas, haz click en el botón verde esmeralda: "📊 Exportar a Excel (.xlsx)".
+  2. En el selector de fechas verás precargado por defecto el último mes (30 días, de día X a día X). Ajusta "Desde (Día X)" y "Hasta (Día X)" (o usa los botones rápidos "Este Mes", "Último Mes", "Todo el Historial") y haz click en "📊 Descargar Excel (.xlsx)".
   >> RESULTADO ESPERADO:
-     - Se descarga inmediatamente un archivo Excel con todas las columnas ordenadas y totales calculados.
+     - Aparece una alerta visual VERDE ESMERALDA confirmando el período exportado, sus totales y la generación de 2 hojas.
+     - Se descarga el archivo Excel real (Libro_Caja_Finanzas_PCG_DESDE_a_HASTA.xlsx) con 2 hojas:
+       1) "📋 Libro de Caja PCG": detalle completo de movimientos del rango y totales.
+       2) "📊 Dashboard Financiero" (basada en 04. Dashboard financiero.xlsx): KPIs (Ingresos, Gastos, Beneficio, Margen %), tablas por Rubro y por Fecha, más 3 gráficos (Ingresos vs Egresos, Distribución por Rubro y Evolución por Fecha).
+
+• TEST 5.4: Filtrar Ganancias por Técnico en el Libro de Caja de Finanzas
+  1. En http://localhost:5173/app/finanzas ubica la sección del recuadro de tu foto:
+     "🔎 Filtros Inteligentes de Análisis (Filtra por Técnico, Equipos, Herramientas, Repuestos, Método o Fecha)"
+  2. Justo debajo de los botones de rubros verás la nueva fila de botones rápidos:
+     "👨‍🔧 Ganancias por Técnico: [Todos los Técnicos] [👨‍🔧 Johan Bugueño] [👨‍🔧 Brilan Bugueño]"
+  3. Haz click en el botón "👨‍🔧 Johan Bugueño" (o selecciónalo en el menú desplegable "👨‍🔧 Técnico: Todos los Técnicos" de la fila siguiente).
+  >> RESULTADO ESPERADO:
+     - La tabla de movimientos del Libro de Caja se filtra al instante mostrando solo los ingresos y servicios de OT realizados por Johan Bugueño.
+     - En la barra negra inferior se actualiza:
+       "Mostrando X movimiento(s) según tu filtro: 👨‍🔧 Filtrado por: Johan Bugueño | Ingresos filtro: +$ CLP".
+     - En la columna "PROVEEDOR / CLIENTE" de la tabla, cada fila de OT muestra la insignia azul: "👨‍🔧 Johan Carrasco / Bugueño".
+     - Para volver a ver todos los movimientos, haz click en el botón "Todos los Técnicos" o en el botón rojo "✕ Limpiar todos los filtros".
 
 ================================================================================
 FASE 6: INVENTARIO, HERRAMIENTAS Y BOVEDA DE LICENCIAS DIGITALES
@@ -323,174 +378,271 @@ Usuario: brilan@pcg.cl o johan@pcg.cl
   >> RESULTADO ESPERADO:
      - La barra de porcentaje sube automáticamente (ej. 50% completado).
 
-• TEST 7.3: Desglose de Servicios & Reparaciones en la OT y Enviar Ganancia a Finanzas
-  1. Abre cualquier OT (por ejemplo, haz click en PCG-2026-8921 o PCG-2026-8923).
-  2. En el panel lateral (Drawer) verás la nueva pestaña: "💼 Servicios & Cobros".
-  3. Haz click en la pestaña "💼 Servicios & Cobros":
-     - En el menú desplegable "Añadir servicio del catálogo...", selecciona por ejemplo:
-       "Cambio de Pantalla Notebook / Laptop" (REP-PANT).
-     - Verás que auto-asigna la tarifa según sea Empresa o Cliente Particular ($65.000 / $85.000).
-     - Si deseas, agrega otro ítem con el botón "+ Ítem personalizado libre" (ej. "Soldadura conector de poder", $25.000).
-  4. Observa el recuadro verde inferior:
-     - Calcula el Total acumulado de la OT de forma exacta.
-  5. Haz click en el botón verde: "💰 Enviar Ganancia a Finanzas (+Total)".
+• TEST 7.3: Trabajos Realizados por el Técnico, Emisión de Boleta y Alerta de Cobro Aceptado
+  1. Abre cualquier OT (por ejemplo, haz click en OT #4 Mainsa SpA http://localhost:5173/app/ot?ot=4 o en las OTs de personas naturales PCG-2026-8923 o PCG-2026-8925).
+  2. En el panel lateral (Drawer) ve a la pestaña: "💼 Servicios y Trabajos Técnicos".
+  3. Comprueba las opciones de carga rápida para el técnico:
+     - Haz click en "+ Respaldo de Información ($11.990)" o "+ Revisión por Lentitud ($7.990)" o selecciona un servicio del catálogo.
+     - En la tabla "Detalle de Trabajos y Repuestos en esta OT", edita cantidades o precios unitarios si lo deseas; el total se recalcula al instante con IVA.
+  4. En la tarjeta inferior "🧾 Boleta Electrónica y Despacho por Correo al Cliente", verifica el correo del cliente (ej. contacto@mainsa.cl o el correo de la persona natural).
+  5. Haz click en el botón verde:
+     "✅ Terminar OT + Enviar Boleta + Cobrar" (o en "📧 Enviar / Reenviar Boleta por Correo").
   >> RESULTADO ESPERADO:
-     - El botón cambia de inmediato a "✓ Registrado en Finanzas (Libro de Caja)".
-     - Si abres Finanzas (/app/finanzas), el ingreso aparece anotado automáticamente en el Libro de Caja como "Ingreso por Servicios OT PCG-2026-XXXX".
+     1. El botón genera feedback cinético inmediato (cambia a "✓ ¡Cobro Aceptado y Registrado!" o "✓ ¡Boleta Despachada!").
+     2. Aparece directamente sobre los botones una ALERTA DESTACADA VERDE ESMERALDA con efecto visual:
+        "🎉 ✅ ¡COBRO ACEPTADO Y BOLETA EMITIDA CON ÉXITO!"
+        - 💰 Cobro Aceptado: Monto exacto (ej. $11.990 CLP) registrado en Finanzas (Libro de Caja).
+        - 🧾 Documento Tributario: Folio oficial asignado (ej. FAC-1054 o BOL-1004).
+        - 📧 Correo Despachado: Confirmación de envío a la casilla del cliente.
+        - Accesos directos con un click: "📊 Ver en Finanzas →" y "📫 Ver en Correos →".
+     3. También se muestra un banner superior flotante de confirmación para que nunca se pierda de vista al hacer scroll.
+     4. En /app/finanzas queda registrado el ingreso con su folio y en /app/correos el despacho de la boleta con el desglose formal.
 
 • TEST 7.4: Reporte de Rendimiento y Ganancias por Técnico (Filtro por Fechas Desde / Hasta)
-  1. En http://localhost:5173/app/ot haz click en el botón superior:
-     "📊 Rendimiento y Ganancias por Técnico"
-  2. Se desplegará el panel interactivo de telemetría técnica:
-     - En "Técnico / Personal Autorizado" selecciona: "Johan Bugueño" (o "Brilan Bugueño").
-     - En "Desde Fecha" y "Hasta Fecha", puedes escribir fechas o usar los botones de acceso rápido: "Este Mes", "Últimos 30 días", "Año 2026" o "Todo".
+  1. En http://localhost:5173/app/ot ubica la barra superior (a la derecha del título "Planner de Órdenes de Trabajo").
+  2. Haz click en el botón blanco con borde gris y texto violeta:
+     "📊 Rendimiento y Ganancias por Técnico" (ubicado entre el selector de vista y el botón verde "+ Nueva OT").
+  3. Al hacer click se desplegará hacia abajo el panel interactivo con borde violeta:
+     "📊 Reporte de Rendimiento Técnico y Ganancias por Período".
+  4. En los controles del panel:
+     - En el primer menú desplegable "Técnico / Personal Autorizado" (columna izquierda), haz click y selecciona:
+       "Johan Bugueño" (o "Brilan Bugueño").
+     - Al centro del panel, haz click en el botón azul claro:
+       "[Últimos 30 días]" (o haz click en "[Este Mes]" o escribe fechas manualmente en "Desde Fecha" y "Hasta Fecha").
   >> RESULTADO ESPERADO:
-     1. Los 4 KPIs se actualizan en vivo:
-        - Total OTs en Rango
-        - Monto Total Realizado ($ CLP)
-        - Enviado a Finanzas ($ CLP)
-        - Promedio por OT (Ticket promedio técnico)
-     2. Muestra el bloque "🛠️ Desglose de Servicios y Reparaciones":
-        - Cuántos cambios de pantalla, teclados, formateos o mantenciones hizo ese técnico y el dinero recaudado por cada servicio.
-     3. La tabla inferior lista cada una de las OTs con su código, cliente, servicios, monto en CLP y si ya fue enviada a Finanzas. Al hacer click en una fila, abre la OT al instante.
+     1. Los 4 recuadros blancos de KPIs superiores se actualizan de inmediato en vivo:
+        - "Total OTs en Rango" (muestra el número total de OTs y cuántas están terminadas).
+        - "Monto Total Realizado ($ CLP)" (suma exacta generada por el técnico).
+        - "Enviado a Finanzas ($ CLP)" (dinero ya registrado en el Libro de Caja).
+        - "Promedio por OT" (ticket promedio recaudado).
+     2. En el recuadro inferior izquierdo "🛠️ Desglose de Servicios y Reparaciones":
+        - Lista cada servicio efectuado (ej. Respaldo de información, Cambios de pantalla, Mantenciones) con su cantidad y recaudación en CLP.
+     3. En la tabla inferior "📋 Detalle de OTs del Técnico en el Período":
+        - Muestra cada OT con su código, cliente, servicios realizados, monto en CLP y el badge verde "✓ En Finanzas".
+        - Si haces click en cualquier fila de la tabla, se abre automáticamente el panel lateral de esa OT.
+     4. Para cerrar el reporte cuando termines de revisar, haz click en el botón gris "✕ Cerrar" en la esquina superior derecha del panel violeta.
 
 ================================================================================
 FASE 8: TICKETS DE MESA DE AYUDA Y CONVERSION A OT
 ================================================================================
-URL: http://localhost:5173/app/tickets
-Usuario: brilan@pcg.cl
+URL: http://localhost:5173/app/tickets (o click en el menú lateral izquierdo: "🎫 Mesa de Ayuda / Tickets")
+Usuario: brilan@pcg.cl o johan@pcg.cl
 
-• TEST 8.1: Crear Ticket y Convertir en OT
-  1. Haz click en "+ Nuevo Ticket de Soporte".
-  2. Llena:
-     - Cliente: Pedro Muñoz (Particular)
-     - Título: Laptop no da imagen en pantalla externa HDMI
-     - Canal: WHATSAPP
-     - Prioridad: MEDIA
-     - Mensaje inicial: Conecto el cable HDMI a la tele y no detecta señal, necesito revisar puerto o drivers.
-  3. Guarda el ticket.
-  4. Abre el ticket recién creado y haz click en el botón: "⚙️ Convertir a Orden de Trabajo (OT)".
-  >> RESULTADO ESPERADO:
-     - El ticket se vincula a una nueva OT con el mismo cliente y descripción técnica sin tener que volver a escribir los datos.
+• TEST 8.1: Crear Ticket y Cotizar Servicios de PCG SPA
+  1. Entra a http://localhost:5173/app/tickets
+  2. En la esquina superior derecha de la página, haz click en el botón verde esmeralda:
+     "+ Nuevo ticket"
+  3. En la ventana modalx que se abrirá en el centro ("Solicitar nuevo ticket / cotización"):
+     - Campo "Tipo de solicitud" (primer menú desplegable arriba a la izquierda):
+       Haz click y selecciona: "Soporte / falla técnica" (o "Solicitar cotización").
+     - Campo "Cantidad de equipos" (arriba a la derecha):
+       Escribe: 1
+     - En los botones de categoría de equipo ("¿Qué tipo de equipos necesitas atender?"):
+       Haz click en el botón: "Notebook / Laptop" (se marcará con fondo verde claro y borde verde esmeralda).
+     - Campo "Asunto" (campo de texto central):
+       Escribe: Notebook HP no da imagen en pantalla externa HDMI
+     - Campo "Descripción o requerimiento" (cuadro de texto grande):
+       Escribe: Conecto cable HDMI al monitor de la oficina y no detecta señal. Se requiere revisar puerto físico y controladores gráficos.
+     - En la esquina inferior derecha del modal, haz click en el botón verde esmeralda:
+       "Enviar ticket"
+  >> RESULTADO ESPERADO 1:
+     - El modal se cierra y en la lista de tickets aparece primero el nuevo ticket creado con su código (ej. TCK-2026-004), badge de estado "ABIERTO" en azul y el asunto ingresado.
+
+  4. Para abrir el detalle del ticket y presupuestar:
+     - En la tabla de tickets, haz click sobre la fila del ticket recién creado (o click en su código azul).
+     - Se abrirá la página completa del ticket en http://localhost:5173/app/tickets/:id
+     - En la tarjeta derecha "Cotizaciones asociadas" (o arriba a la derecha en el encabezado), haz click en el botón verde:
+       "+ Cotizar Servicios de PCG SPA" (o en el botón blanco con borde gris "🔗 Asociar cotización existente").
+  >> RESULTADO ESPERADO 2:
+     - Se abre el generador de cotizaciones vinculado directamente a este ticket con los datos del cliente.
+     - SELECTOR DE TIPO DE CUENTA Y TARIFA REACTIVA:
+       * En el encabezado contextual del modal verás el selector: "Tipo de Tarifa: [👤 Persona Natural / Particular (B2C)] [🏢 Empresa B2B (Corporativo)]".
+       * Si el cliente es Persona Natural, las tarifas del catálogo cambian en vivo a precios particulares (ej: Mantención PC Estándar $24.990, Laptop $24.990, Windows $29.990).
+       * Si el cliente es Empresa B2B, las tarifas cambian a precios corporativos (ej: Mantención PC Estándar $39.990 / Conv. $35.990, Laptop $34.990 / Conv. $30.990).
+       * Puedes cambiar entre Persona Natural y Empresa en cualquier momento con 1 clic y todos los ítems de la cotización recalculan sus precios automáticamente.
+     - La tabla de ítems ("3. Servicios e Ítems en esta Cotización") no viene con servicios precargados innecesarios; inicia exclusivamente con el ítem de análisis:
+       "Revisión y diagnóstico de equipo informático" por $7.990.
+     - Si deseas dejar la lista 100% vacía para ingresar todo tú mismo, haz click en el botón "🧹 Vaciar lista" (o "🧹 Dejar lista vacía (Empezar en blanco)").
+     - Si requieres sumar otros servicios (Windows, formateo, hardware, etc.), usa las pestañas de categorías del catálogo (ej: "🔬 Diagnósticos", "🔧 Hardware/SO", "🛡️ Antivirus") para añadirlos con la tarifa exacta del cliente.
 
 ================================================================================
 FASE 9: COTIZACIONES FORMALES Y DESCUENTOS
 ================================================================================
-URL: http://localhost:5173/app/cotizaciones
+URL: http://localhost:5173/app/cotizaciones (o click en el menú lateral izquierdo: "🏷️ Cotizaciones Formales")
 Usuario: brilan@pcg.cl o yovylin@pcg.cl
 
-• TEST 9.1: Crear Cotización con Descuento
-  1. Haz click en "+ Nueva Cotización".
-  2. Selecciona Empresa: "Constructora Andes SpA".
-  3. Agrega 2 ítems:
-     - "Mantención Preventiva de Hardware de PC" (Cantidad: 5 equipos)
-     - "Instalación de Windows + Office + Optimización" (Cantidad: 5 equipos)
-  4. En el campo de descuento escribe: 15% (Descuento Corporativo Faena).
-  5. Haz click en "Guardar y Generar Cotización".
-  >> RESULTADO ESPERADO:
-     - Calcula el Subtotal, Descuento del 15%, IVA 19% y Total en pesos chilenos ($ CLP).
-     - Permite exportar la cotización en formato PDF formal con logo y datos de contacto de PCG SPA.
+• TEST 9.1: Crear Cotización con Descuento Corporativo, Imprimir PDF y Enviar por Correo
+  1. Entra a http://localhost:5173/app/cotizaciones
+  2. En la esquina superior derecha de la página, haz click en el botón verde esmeralda:
+     "+ Nueva cotización (Plantilla Excel)"
+  3. En la ventana modal que se abrirá en el centro ("Generador de Cotización + Cartera de Clientes + Calendario OT"):
+     - Menú desplegable "Empresa / Cliente":
+       Haz click y selecciona: "Constructora Andes SpA (RUT: 76.992.110-4)".
+     - Menú desplegable "Seleccionar del Catálogo de Servicios":
+       Selecciona:  y haz click a la derecha en el botón azul "+ Agregar Servicio".
+     - Vuelve al menú de catálogo y selecciona:
+       "Instalación de Windows 11 + Office + Optimización" y haz click nuevamente en "+ Agregar Servicio".
+     - En la tabla de ítems agregados:
+       Cambia el número de "Cant." a 5 en ambos servicios.
+     - En el recuadro de Descuento (al lado izquierdo abajo):
+       En el campo "% Descuento", escribe: 15 (Descuento Corporativo Faena).
+     - Observa la columna de totales a la derecha:
+       Calcula en vivo Subtotal Neto, Descuento del 15%, IVA 19% y Total en pesos chilenos ($ CLP).
+     - En la esquina inferior derecha del modal, haz click en el botón verde esmeralda:
+       "Guardar y Generar Cotización"
+  >> RESULTADO ESPERADO 1:
+     - El modal se cierra y la cotización aparece en la lista con folio oficial (ej. COT-2026-005) y monto calculado.
+
+  4. Para revisar la cotización, imprimirla o enviarla por correo:
+     - Haz click sobre la fila de la cotización creada en la tabla para abrir su vista detallada.
+     - En la esquina superior derecha del encabezado verás los botones de acción:
+       a) Haz click en el botón blanco con borde: "🖨️ Imprimir / Guardar PDF".
+          >> Abre la vista imprimible con membrete oficial de PCG SPA, desglose con IVA y firma.
+       b) Haz click en el botón blanco con borde: "✉ Enviar por correo PCG SPA".
+          >> Abre el modal de despacho por correo con el asunto y destinatario listos (contacto@constructoraandes.cl).
 
 ================================================================================
 FASE 10: CARTERA DE CLIENTES / EMPRESAS B2B (CRM)
 ================================================================================
-URL: http://localhost:5173/app/empresas
+URL: http://localhost:5173/app/empresas (o click en el menú lateral izquierdo: "🏢 Cartera Empresas B2B")
 Usuario: brilan@pcg.cl o yovylin@pcg.cl
 
-• TEST 10.1: Revisar perfil B2B de Mainsa SpA
-  1. En el buscador escribe: Mainsa
-  2. Haz click en la ficha de "Mainsa SpA - Bodega y Oficina".
+• TEST 10.1: Revisar perfil B2B de Mainsa SpA y Cartera de Clientes
+  1. Entra a http://localhost:5173/app/empresas
+  2. En la parte superior de la página, ubica el campo de búsqueda con el icono de lupa:
+     "🔍 Buscar por razón social, RUT, giro, contacto o ciudad..."
+  3. Haz click en el buscador y escribe: Mainsa
+  4. En los resultados que aparecen filtrados, haz click directamente sobre la tarjeta de:
+     "Mainsa SpA - Bodega y Oficina"
+     (Nota: También puedes alternar entre las 3 pestañas superiores: "Bento / Resumen", "Cartera de Clientes Completa" y "Empresas B2B & Convenios").
   >> RESULTADO ESPERADO:
-     - RUT: 77.412.980-5
-     - Contacto: Rodrigo Silva (contacto@mainsa.cl)
-     - Equipos asociados en el taller / bodega.
-     - Historial de proyectos web: "Bodega De Oficina - Taller Mecánico - Lavadero".
-     - Saldo de cuenta corriente y total facturado al día.
+     - Se despliega la ficha corporativa de Mainsa SpA mostrando:
+       * RUT: 77.412.980-5.
+       * Contacto Principal: Rodrigo Silva (contacto@mainsa.cl) y teléfono de contacto.
+       * Parque de Equipos asignados al taller y en faena.
+       * Proyectos Web Vinculados: "Bodega De Oficina - Taller Mecánico - Lavadero" con link azul directo para abrir el módulo Proyectos.
+       * Estado de cuenta: Total facturado, pagos registrados y botón para agregar nuevos equipos o emitir facturas en 1 clic.
 
 ================================================================================
 FASE 11: PARQUE DE EQUIPOS Y BITACORA TECNICA
 ================================================================================
-URL: http://localhost:5173/app/equipos
+URL: http://localhost:5173/app/equipos (o click en el menú lateral izquierdo: "💻 Parque de Equipos")
 Usuario: johan@pcg.cl o brilan@pcg.cl
 
 • TEST 11.1: Búsqueda y Hoja de Vida de un Computador
-  1. Busca el equipo por código: PCG-EQ-001 o por serie: SN-DL7400-01.
-  2. Abre la ficha técnica.
+  1. Entra a http://localhost:5173/app/equipos
+  2. En el campo de búsqueda superior (con icono de lupa):
+     Haz click y escribe: PCG-EQ-001 (o escribe el número de serie: SN-DL7400-01).
+  3. En la tabla de resultados filtrada, haz click en el enlace azul "PCG-EQ-001" (o al final de la fila en el botón "Abrir ficha →").
   >> RESULTADO ESPERADO:
-     - Marca: Dell Latitude 7400
-     - Componentes: Intel Core i7 8va Gen, 16GB RAM DDR4, SSD 512GB NVMe.
-     - Empresa asignada: Constructora Andes SpA.
-     - Pestaña "Bitácora de Intervenciones": Muestra el historial de mantenciones preventivas y cambios de componentes con fecha y técnico responsable.
+     - Se abre la Ficha Técnica del equipo:
+       * Marca y Modelo: Dell Latitude 7400.
+       * Especificaciones: Procesador Intel Core i7 8va Gen, 16GB RAM DDR4, Disco SSD 512GB NVMe.
+       * Empresa propietaria: Constructora Andes SpA.
+  4. Para ver la bitácora técnica:
+     - Haz click en la pestaña central: "📋 Bitácora de Intervenciones".
+     >> RESULTADO ESPERADO:
+        - Muestra la hoja de vida cronológica del equipo: mantención preventiva con cambio de pasta térmica de alto rendimiento, temperaturas registradas (ej. 89°C -> 58°C), fecha y firma del técnico responsable.
 
 ================================================================================
 FASE 12: MOTOR DE ALERTAS PREVENTIVAS SEMESTRALES
 ================================================================================
-URL: http://localhost:5173/app/alertas
+URL: http://localhost:5173/app/alertas (o click en el menú lateral izquierdo: "🔔 Alertas Preventivas")
 Usuario: brilan@pcg.cl o yovylin@pcg.cl
 
-• TEST 12.1: Enviar correo de recordatorio preventivo
-  1. Entra a Alertas Preventivas.
-  2. Verás los equipos que están próximos a cumplir 6 meses desde su última mantención térmica.
-  3. Haz click en el botón: "✉️ Enviar Recordatorio al Cliente".
+• TEST 12.1: Enviar correo de recordatorio preventivo semestral
+  1. Entra a http://localhost:5173/app/alertas
+  2. En la pantalla verás las tarjetas superiores con el resumen del semáforo térmico (equipos al día, por vencer y vencidos).
+  3. Para probar el envío de recordatorios:
+     - Opción A (Envío individual): En la tabla inferior "Auditoría de Alertas", ubica cualquier fila (ej. Dell Latitude 7400 de Constructora Andes) y en la última columna a la derecha haz click en el botón azul claro:
+       "✉ Envío manual" (o en el botón "👁 Ver correo").
+     - Opción B (Envío masivo): En la esquina superior derecha de la página, haz click en el botón verde:
+       "🚀 Enviar Todas las Alertas Listas".
+  4. Si elegiste "✉ Envío manual", se abrirá el modal "✉ Enviar Alerta Preventiva de Forma Manual":
+     - Verifica el correo del destinatario y en la esquina inferior derecha del modal haz click en el botón verde esmeralda:
+       "✉ Enviar Alerta Manual desde soporte@pcg.cl"
   >> RESULTADO ESPERADO:
-     - El sistema notifica al cliente que su equipo requiere mantención para evitar sobrecalentamiento.
-     - El envío queda registrado en la Auditoría de Correos (/app/correos).
+     - Aparece un banner de alerta verde esmeralda en la parte superior:
+       "✉ Alerta manual enviada a [Empresa]. Salió desde soporte@pcg.cl hacia contacto@...".
+     - El envío queda registrado en tiempo real en la Auditoría de Correos (/app/correos).
 
 ================================================================================
 FASE 13: INFORMES TECNICOS PROFESIONALES (PDF)
 ================================================================================
-URL: http://localhost:5173/app/informes
+URL: http://localhost:5173/app/informes (o click en el menú lateral izquierdo: "📋 Informes Técnicos")
 Usuario: brilan@pcg.cl o johan@pcg.cl
 
-• TEST 13.1: Vista Imprimible / A4
-  1. Abre el informe: INF-2026-001 ("Mantención y Diagnóstico Térmico").
-  2. Haz click en "🖨️ Vista Imprimible / Guardar en PDF".
+• TEST 13.1: Vista Imprimible / A4 y Generación de PDF Oficial
+  1. Entra a http://localhost:5173/app/informes
+  2. En la tabla de informes técnicos emitidos, ubica la primera fila correspondiente a:
+     "INF-2026-001" ("Mantención y Diagnóstico Térmico - Constructora Andes SpA").
+  3. En el extremo derecho de esa fila, haz click en el enlace verde:
+     "Abrir / Imprimir →"
+  4. Se abrirá la vista completa del informe técnico en http://localhost:5173/app/informes/1
+  5. En la esquina superior derecha del encabezado, haz click en el botón verde esmeralda:
+     "🖨️ Imprimir / Guardar PDF"
+     (Nota: Al lado también tienes el botón blanco "✉ Enviar por correo al cliente").
   >> RESULTADO ESPERADO:
-     - Se abre la ventana de impresión optimizada en hoja A4 con membrete oficial de PCG SPA, datos del cliente, temperaturas antes/después (ej. 89°C -> 58°C) y firma del técnico.
+     - Se abre la ventana nativa de impresión del navegador web configurada en formato A4 profesional con membrete de PCG SPA, datos de la empresa, tabla de diagnóstico térmico (temperaturas CPU antes 89°C -> después 58°C), checklist de piezas verificadas y firma del técnico. Puedes seleccionar "Guardar como PDF".
 
 ================================================================================
 FASE 14: PERSONAL, ROLES Y HABILITACIONES INTERNAS
 ================================================================================
-URL: http://localhost:5173/app/personal
-Usuario: brilan@pcg.cl (Exclusivo CEO)
+URL: http://localhost:5173/app/personal (o click en el menú lateral izquierdo: "👥 Personal & Roles")
+Usuario: brilan@pcg.cl (Exclusivo Administrador / CEO)
 
-• TEST 14.1: Privilegios de roles
-  1. Si intentas entrar con un usuario técnico o cliente a /app/personal, el sistema deniega el acceso por seguridad (Acceso no autorizado).
-  2. Entrando como Brilan (ADMIN), puedes:
-     - Modificar cargos y correos del personal.
-     - Habilitar o suspender cuentas de acceso.
-     - Asignar especialidades (Técnico de Taller, Finanzas o Diseñador).
+• TEST 14.1: Privilegios de roles, creación y edición de integrantes
+  1. Asegúrate de estar logueado como Brilan Bugueño (brilan@pcg.cl).
+     (Si intentas entrar con un usuario técnico sin permisos o cliente, la plataforma bloqueará el acceso con un mensaje de seguridad).
+  2. Entra a http://localhost:5173/app/personal
+  3. En la tabla de personal interno verás al equipo configurado (Brilan, Yovylin, Johan, Francisco, Javier).
+  4. Para probar la edición de un integrante:
+     - En la fila de "Johan Carrasco", ve a la columna "Acción" (al extremo derecho) y haz click en el botón blanco con borde gris:
+       "Editar"
+  5. En el modal que se abrirá en el centro:
+     - Puedes modificar el cargo (ej. "Especialista Hardware & Taller").
+     - Puedes cambiar la especialidad técnica ("Técnico de Taller", "Desarrollador Web" o "Diseñador Gráfico").
+     - Puedes habilitar o suspender la cuenta de acceso.
+     - En la esquina inferior derecha del modal, haz click en el botón verde esmeralda:
+       "Guardar cambios"
+  >> RESULTADO ESPERADO:
+     - La tabla se actualiza de inmediato con los nuevos datos y el cambio queda sincronizado en la base de datos MariaDB.
 
 ================================================================================
 FASE 15: AUDITORIA Y TRAZABILIDAD DE CORREOS
 ================================================================================
-URL: http://localhost:5173/app/correos
+URL: http://localhost:5173/app/correos (o click en el menú lateral izquierdo: "📬 Auditoría Correos")
 Usuario: brilan@pcg.cl o yovylin@pcg.cl
 
-• TEST 15.1: Comprobar el log de correos
-  1. Entra a /app/correos.
-  >> RESULTADO ESPERADO:
-     - Verás la lista cronológica de todos los correos generados en las pruebas anteriores:
-       * Confirmación de retiro a domicilio a matias.soto@gmail.com
-       * Alerta preventiva semestral
-       * Notificación de OT generada
-  2. Haz click en un correo para inspeccionar su cuerpo y encabezados.
+• TEST 15.1: Comprobar el log de auditoría y simulador de envío SMTP
+  1. Entra a http://localhost:5173/app/correos
+  2. En el panel superior "Configuración y Pruebas SMTP de PCG SPA":
+     - Verás el servidor SMTP configurado (smtp.gmail.com / mail.pcg.cl, puerto 587) y el remitente oficial.
+     - Haz click en el botón azul claro:
+       "✉ Probar Envío SMTP Real con Doble Cotización"
+     - El sistema ejecutará el test de despacho y mostrará el estado de la conexión SMTP.
+  3. En la sección inferior "Auditoría de Envíos de Correo":
+     - Verás la lista cronológica de todos los correos generados durante tus pruebas (Boletas de OT, Retiros a Domicilio, Alertas Preventivas, Cotizaciones).
+     - Haz click sobre cualquier fila de la lista de correos para abrir la ventana modal y leer el cuerpo del correo, remitente, destinatario y fecha exacta de despacho.
 
 ================================================================================
 FASE 16: NUESTRO EQUIPO PCG
 ================================================================================
-URL: http://localhost:5173/app/equipo
+URL: http://localhost:5173/app/equipo (o click en el menú lateral izquierdo: "⭐ Nuestro Equipo PCG")
 Visible para todos los roles logueados.
 
-• TEST 16.1: Visualización interactiva
-  1. Abre /app/equipo.
-  >> RESULTADO ESPERADO:
-     - Tarjetas con animaciones 3D presentando al equipo de PCG SPA:
-       * Brilan Bugueño (CEO / Fundador)
-       * Yovylin Vergara (Jefa de Sucursal & Finanzas)
-       * Johan Carrasco (Especialista Hardware & Taller)
-       * Francisco Valenzuela (Técnico de Soporte en Terreno)
-       * Javier Vergara (Diseñador Gráfico & Creativo Web)
+• TEST 16.1: Visualización Interactiva 3D del Equipo
+  1. Entra a http://localhost:5173/app/equipo
+  2. En la pantalla verás las tarjetas de presentación del equipo fundador de PCG SPA:
+     - Brilan Bugueño (CEO / Fundador & Arquitecto de Software)
+     - Yovylin Vergara (Jefa de Sucursal & Finanzas)
+     - Johan Carrasco (Especialista Hardware & Taller)
+     - Francisco Valenzuela (Técnico de Soporte en Terreno)
+     - Javier Vergara (Diseñador Gráfico & Creativo Web)
+  3. Pasa el cursor del mouse sobre cada tarjeta:
+     >> RESULTADO ESPERADO:
+        - Las tarjetas reaccionan con inclinación 3D en tiempo real (efecto tilt dinámico de Aceternity UI).
+        - Exhiben las insignias de especialidad técnica, años de experiencia y botones directos de contacto profesional.
 
 ================================================================================
 FIN DE LA GUIA DE TESTING - PCG SPA PORTAL INTELIGENTE
@@ -499,3 +651,4 @@ Cualquier duda o ajuste adicional, el sistema cuenta con respaldo sincronizado
 en la base de datos MariaDB y en el repositorio oficial de GitHub.
 ================================================================================
 
+mit

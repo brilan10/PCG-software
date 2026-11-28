@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react'
 import { motion, useMotionTemplate, useMotionValue, useSpring, useTransform } from 'framer-motion'
 
@@ -293,7 +294,7 @@ export function Modal({
     return () => window.removeEventListener('keydown', h)
   }, [open, onClose])
   if (!open) return null
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm print:hidden"
       onMouseDown={onClose}
@@ -318,12 +319,46 @@ export function Modal({
         </header>
         <div className="p-6">{children}</div>
       </motion.div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
-export function Avatar({ name, color = '#64748b', size = 28 }: { name: string; color?: string; size?: number }) {
-  const ini = name
+export function Avatar({
+  name,
+  color = '#64748b',
+  size = 28,
+  photo,
+}: {
+  name: string
+  color?: string
+  size?: number
+  photo?: string
+}) {
+  const [imgErr, setImgErr] = useState(false)
+  const norm = (name || '').toLowerCase()
+  const resolvedPhoto =
+    photo ||
+    (norm.includes('javier')
+      ? '/img/javier.jpeg'
+      : norm.includes('yovylin')
+        ? '/img/yovylin.jpeg'
+        : undefined)
+
+  if (resolvedPhoto && !imgErr) {
+    return (
+      <img
+        src={resolvedPhoto}
+        alt={name}
+        onError={() => setImgErr(true)}
+        className="inline-flex shrink-0 rounded-full object-cover shadow-xs ring-2 ring-white"
+        style={{ width: size, height: size }}
+        title={name}
+      />
+    )
+  }
+
+  const ini = (name || '?')
     .split(' ')
     .map((w) => w[0])
     .slice(0, 2)

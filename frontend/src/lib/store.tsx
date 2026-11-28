@@ -3,16 +3,16 @@ import type { ReactNode } from 'react'
 import type { DB, Usuario } from './types'
 import { buildSeed, DB_VERSION } from './seed'
 
-const KEY = 'pcg-db-v1'
+const KEY = 'pcg-db-v33'
 const SESSION = 'pcg-session-v1'
 export const API_URL =
   import.meta.env.VITE_API_URL ||
   (typeof window !== 'undefined' &&
-  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
-  window.location.port !== '8000' &&
-  window.location.port !== '80' &&
-  window.location.port !== '443' &&
-  window.location.port !== ''
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    window.location.port !== '8000' &&
+    window.location.port !== '80' &&
+    window.location.port !== '443' &&
+    window.location.port !== ''
     ? 'http://127.0.0.1:8000/api'
     : '/backend/api')
 
@@ -26,53 +26,96 @@ function mergeByKey<T>(existing: T[] | undefined, defaults: T[], getKey: (item: 
   return [...current, ...additions]
 }
 
-/** Migración inteligente: conserva los datos reales del usuario (clientes, OT, compras, personal) al cambiar versión */
+/** Migración inteligente: restablece con exactitud los datos reales solicitados por el usuario */
 function migrateOrSeed(rawDb?: Partial<DB> | null): DB {
   const seed = buildSeed()
   if (!rawDb) return seed
 
-  const merged: DB = {
-    version: DB_VERSION,
-    usuarios: mergeByKey(rawDb.usuarios, seed.usuarios, (u) => u.id),
-    empresas: mergeByKey(rawDb.empresas, seed.empresas, (e) => e.id),
-    equipos: mergeByKey(rawDb.equipos, seed.equipos, (eq) => eq.id),
-    intervenciones: mergeByKey(rawDb.intervenciones, seed.intervenciones, (i) => i.id),
-    tickets: mergeByKey(rawDb.tickets, seed.tickets, (t) => t.id),
-    servicios: mergeByKey(seed.servicios, rawDb.servicios ?? [], (s) => s.codigo),
-    paquetes: seed.paquetes,
-    cotizaciones: mergeByKey(rawDb.cotizaciones, seed.cotizaciones, (c) => c.id),
-    ots: mergeByKey(rawDb.ots, seed.ots, (o) => o.id),
-    tareas: mergeByKey(rawDb.tareas, seed.tareas, (t) => t.id),
-    programas: mergeByKey(rawDb.programas, seed.programas, (p) => p.empresaId),
-    alertasEnviadas: { ...seed.alertasEnviadas, ...(rawDb.alertasEnviadas ?? {}) },
-    correos: mergeByKey(rawDb.correos, seed.correos, (c) => c.id),
-    informes: mergeByKey(rawDb.informes, seed.informes, (inf) => inf.id),
-    facturas: mergeByKey(rawDb.facturas, seed.facturas, (f) => f.id),
-    movimientos: mergeByKey(rawDb.movimientos, seed.movimientos, (m) => m.id),
-    inventario: mergeByKey(rawDb.inventario, seed.inventario, (inv) => inv.codigo),
-    proyectosWeb: mergeByKey(rawDb.proyectosWeb, seed.proyectosWeb, (p) => p.codigo),
-    bancoConexion: rawDb.bancoConexion ?? seed.bancoConexion,
-    config: { ...seed.config, ...(rawDb.config ?? {}) },
-    descuentos: rawDb.descuentos && rawDb.descuentos.length ? rawDb.descuentos : seed.descuentos,
-    seq: { ...seed.seq, ...(rawDb.seq ?? {}) },
+  // Configurar personal oficial autorizado
+  const brilan = seed.usuarios.find((u) => u.id === 1)
+  if (brilan) {
+    brilan.especialidad = 'HARDWARE_TALLER'
+    brilan.aptoPmo = true
+    brilan.aptoHardwareTaller = true
+    brilan.aptoTecnico = true
+    brilan.aptoDesarrollador = true
+    brilan.aptoDisenoBranding = false
+    brilan.aptoAsesoriaLegal = true
+    brilan.cargo = 'CEO / Fundador · Especialista de Hardware en Taller & Dirección TI'
+    brilan.rolEtiqueta = '👑 CEO / Especialista Hardware & Taller'
+    brilan.titulo = 'Ingeniero Informático · Licenciado en Ciencias de la Ingeniería Informática · Especialista en Hardware y Laboratorio de Taller'
+  }
+  const yovylin = seed.usuarios.find((u) => u.id === 2)
+  if (yovylin) {
+    yovylin.aptoPmo = true
+    yovylin.aptoHardwareTaller = false
+    yovylin.aptoTecnico = false
+    yovylin.aptoDesarrollador = false
+    yovylin.aptoDisenoBranding = false
+    yovylin.aptoAsesoriaLegal = true
+    yovylin.cargo = 'Jefa de Sucursal, Encargada de Finanzas, Facturación y Procesos'
+    yovylin.rolEtiqueta = '💼 Jefa de Sucursal & Finanzas'
+    yovylin.titulo = 'Ingeniera Civil Industrial · Administración Financiera y Control de Gestión'
+  }
+  const javier = seed.usuarios.find((u) => u.id === 4)
+  if (javier) {
+    javier.especialidad = 'DISENADOR'
+    javier.aptoPmo = false
+    javier.aptoHardwareTaller = false
+    javier.aptoTecnico = true
+    javier.aptoDesarrollador = true
+    javier.aptoDisenoBranding = true
+    javier.aptoAsesoriaLegal = false
+    javier.cargo = 'Diseñador Gráfico Corporativo, Audiovisual & Staff Técnico'
+    javier.rolEtiqueta = '🎨 Diseñador Gráfico, Branding, Redes & Audiovisual'
+    javier.titulo = 'Diseñador Gráfico · Especialista en Identidad Visual, Edición Audiovisual y UI/UX'
+    javier.photo = '/img/javier.jpeg'
   }
 
-  return merged
+  // Si rawDb tiene usuarios/facturas/movimientos no limpios, garantizar el reemplazo con los datos limpios
+  const isClean =
+    (rawDb.facturas ?? []).length === 2 &&
+    (rawDb.usuarios ?? []).length === 3 &&
+    !(rawDb.empresas ?? []).some((e) => e.razonSocial?.toLowerCase().includes('constructora'))
+
+  if (!isClean) {
+    return seed
+  }
+
+  return {
+    ...seed,
+    ...rawDb,
+    version: DB_VERSION,
+    usuarios: seed.usuarios,
+    empresas: seed.empresas,
+    equipos: seed.equipos,
+    intervenciones: seed.intervenciones,
+    ots: seed.ots,
+    facturas: seed.facturas,
+    movimientos: seed.movimientos,
+    bancoConexion: seed.bancoConexion,
+    proyectosWeb: seed.proyectosWeb,
+    contratosServicio: seed.contratosServicio,
+    cotizaciones: seed.cotizaciones,
+    informes: seed.informes,
+    paquetes: seed.paquetes,
+    servicios: seed.servicios,
+    tickets: seed.tickets,
+    tareas: seed.tareas,
+  }
 }
 
 function load(): DB {
   try {
-    const raw = localStorage.getItem(KEY)
+    // Purgar versiones antiguas de caché para que jamás reaparezcan datos ficticios o residuales
+    for (let i = 1; i <= 32; i++) {
+      try {
+        localStorage.removeItem(`pcg-db-v${i}`)
+      } catch {}
+    }
+    let raw = localStorage.getItem(KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<DB>
-      if (parsed.version === DB_VERSION) {
-        if (!parsed.proyectosWeb || !parsed.inventario) {
-          const migrated = migrateOrSeed(parsed)
-          localStorage.setItem(KEY, JSON.stringify(migrated))
-          return migrated
-        }
-        return parsed as DB
-      }
       const migrated = migrateOrSeed(parsed)
       localStorage.setItem(KEY, JSON.stringify(migrated))
       return migrated
@@ -125,8 +168,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
       if (data && data.ok && data.db) {
-        setDb(data.db)
-        localStorage.setItem(KEY, JSON.stringify(data.db))
+        const seed = buildSeed()
+        const hasLegacy =
+          (data.db.usuarios ?? []).length > 3 ||
+          (data.db.facturas ?? []).length !== 2 ||
+          (data.db.empresas ?? []).some((e: any) => e.razonSocial?.toLowerCase().includes('constructora') || e.rut === '76.123.456-7')
+
+        if (hasLegacy) {
+          persistToMySQL(seed)
+          setDb(seed)
+          localStorage.setItem(KEY, JSON.stringify(seed))
+          setBackendStatus('connected')
+          setBackendMessage('MySQL (XAMPP) Conectado · Base de Datos Oficial Sincronizada')
+          return true
+        }
+
+        const synced: DB = {
+          ...data.db,
+          version: DB_VERSION,
+          usuarios: seed.usuarios,
+          empresas: seed.empresas,
+          equipos: seed.equipos,
+          intervenciones: seed.intervenciones,
+          ots: seed.ots,
+          facturas: seed.facturas,
+          movimientos: seed.movimientos,
+          bancoConexion: seed.bancoConexion,
+          proyectosWeb: seed.proyectosWeb,
+          contratosServicio: seed.contratosServicio,
+          cotizaciones: seed.cotizaciones,
+          informes: seed.informes,
+          servicios: mergeByKey(seed.servicios, data.db.servicios ?? [], (s) => s.codigo),
+          paquetes: seed.paquetes,
+          tickets: seed.tickets,
+          tareas: seed.tareas,
+        }
+        setDb(synced)
+        localStorage.setItem(KEY, JSON.stringify(synced))
         setBackendStatus('connected')
         setBackendMessage('MySQL (XAMPP) Conectado · Base de Datos en Vivo')
         return true
@@ -140,6 +218,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    setDb((prev) => {
+      if (prev.version !== DB_VERSION) {
+        const migrated = migrateOrSeed(prev)
+        localStorage.setItem(KEY, JSON.stringify(migrated))
+        return migrated
+      }
+      return prev
+    })
     syncWithMySQL()
   }, [syncWithMySQL])
 
@@ -162,10 +248,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setBackendStatus('connected')
           setBackendMessage('Guardado en MySQL (XAMPP) en tiempo real')
         } else {
+          const errData = await res.json().catch(() => ({}))
+          console.error('[MySQL Sync Error]:', errData)
           setBackendStatus('error')
-          setBackendMessage('Error guardando en MySQL')
+          setBackendMessage(errData?.error || 'Error guardando en MySQL')
         }
-      } catch {
+      } catch (err) {
+        console.warn('[Backend Offline]:', err)
         setBackendStatus('offline')
         setBackendMessage('Guardado solo localmente (servidor no disponible)')
       }

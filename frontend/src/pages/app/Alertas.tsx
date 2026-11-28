@@ -4,9 +4,11 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useStore } from '@/lib/store'
 import { useScope } from '@/lib/scope'
 import { agendarMantencion, enviarCorreo, procesarCron } from '@/lib/actions'
+import type { Empresa, ProyectoWebSoftware } from '@/lib/types'
 import { TIPO_HW_META } from '@/lib/types'
-import { addMonths, calcAlertas, fmtFecha } from '@/lib/util'
-import { Badge, Btn, Card, Empty, Field, Kpi, Modal, PageHeader, Table, inputCls, td } from '@/components/kit'
+import { addMonths, calcAlertas, fmtCLP, fmtFecha, today } from '@/lib/util'
+import { Badge, Btn, Card, Empty, Field, Kpi, Modal, PageHeader, Table, cx, inputCls, td } from '@/components/kit'
+import ModalCobrarMensualidad from '@/components/ModalCobrarMensualidad'
 
 export default function AlertasPage() {
   const { user } = useStore()
@@ -18,6 +20,9 @@ function StaffAlertas() {
   const [toast, setToast] = useState<{ title: string; sub: string; tone: 'emerald' | 'amber' } | null>(null)
   const [previewEmpresaId, setPreviewEmpresaId] = useState<number | null>(null)
   const [manualModal, setManualModal] = useState<{ empresaId: number; equipoIds: number[] } | null>(null)
+  const [modalEditarEmpresa, setModalEditarEmpresa] = useState<Empresa | null>(null)
+  const [modalEliminarEmpresa, setModalEliminarEmpresa] = useState<Empresa | null>(null)
+  const [modalCobrarMensualidad, setModalCobrarMensualidad] = useState<ProyectoWebSoftware | null>(null)
 
   // Filtros del semáforo de alertas
   const [fEmpresa, setFEmpresa] = useState<string>('')
@@ -481,111 +486,234 @@ function StaffAlertas() {
                       {porAvisarEmp > 0 && (
                         <Badge tone="amber">🔔 {porAvisarEmp} lista(s) para enviar</Badge>
                       )}
+                      {prog?.diaCobro && (
+                        <Badge tone="blue">
+                          📅 Cobro: día {prog.diaCobro} de cada mes
+                        </Badge>
+                      )}
                     </div>
                     <div className="mt-1 text-xs text-slate-500">
                       RUT {em.rut} · {em.ciudad} · <b>{eqs.length} activos TI</b> registrados
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => toggleEmpresa(em.id, !activo)}
-                    className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-extrabold transition shadow-2xs ${
-                      activo
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                        : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <span className={`h-2 w-2 rounded-full ${activo ? 'bg-white' : 'bg-slate-400'}`} />
-                    {activo ? 'Alertas Activas' : 'Activar Alertas'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleEmpresa(em.id, !activo)}
+                      className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-extrabold transition shadow-2xs ${
+                        activo
+                          ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                          : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className={`h-2 w-2 rounded-full ${activo ? 'bg-white' : 'bg-slate-400'}`} />
+                      {activo ? 'Alertas Activas' : 'Activar Alertas'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalEditarEmpresa(em)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100 hover:border-sky-400 transition shadow-2xs"
+                      title="Modificar datos de la empresa y configuración de alertas"
+                    >
+                      ✏️ Modificar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalEliminarEmpresa(em)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-100 hover:border-rose-400 transition shadow-2xs"
+                      title="Eliminar de alertas o eliminar empresa de la base de datos"
+                    >
+                      🗑️ Eliminar
+                    </button>
+                  </div>
                 </div>
 
-                {activo && prog && (
-                  <>
-                    <div className="mt-4 grid gap-3 border-t border-emerald-200/60 pt-3.5 text-xs sm:grid-cols-3">
-                      <label className="block">
-                        <span className="font-semibold text-slate-600">Ciclo preventivo (meses)</span>
-                        <input
-                          type="number"
-                          min={1}
-                          className={`${inputCls} mt-1 !py-1.5 !text-xs`}
-                          value={prog.periodicidadMeses}
-                          onChange={(e) =>
-                            mutate((d) => {
-                              d.programas.find((p) => p.empresaId === em.id)!.periodicidadMeses = Number(
-                                e.target.value,
-                              )
-                            })
-                          }
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="font-semibold text-slate-600">Avisar con anticipación (días)</span>
-                        <input
-                          type="number"
-                          min={1}
-                          className={`${inputCls} mt-1 !py-1.5 !text-xs`}
-                          value={prog.diasAviso}
-                          onChange={(e) =>
-                            mutate((d) => {
-                              d.programas.find((p) => p.empresaId === em.id)!.diasAviso = Number(
-                                e.target.value,
-                              )
-                            })
-                          }
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="font-semibold text-slate-600">Correo(s) destino de la empresa</span>
-                        <input
-                          className={`${inputCls} mt-1 !py-1.5 !text-xs`}
-                          value={prog.emails}
-                          placeholder="contacto@empresa.cl"
-                          onChange={(e) =>
-                            mutate((d) => {
-                              d.programas.find((p) => p.empresaId === em.id)!.emails = e.target.value
-                            })
-                          }
-                        />
-                      </label>
-                    </div>
+                {activo && prog && (() => {
+                  const proyEmpresa = db.proyectosWeb?.find((p) => p.empresaId === em.id && p.incluyeMantencionWeb)
+                  const diaCobro = prog.diaCobro ?? (proyEmpresa?.proximaMantencionWeb ? Number(proyEmpresa.proximaMantencionWeb.slice(8, 10)) : 15)
+                  const montoMensual = prog.montoCobroMensual ?? proyEmpresa?.valorMantencion ?? (em.id === 2 ? 35000 : 30000)
 
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 px-3 py-2 text-xs ring-1 ring-slate-200/70">
-                      <span className="text-slate-500">
-                        Sale desde: <strong className="font-mono text-slate-800">{db.config.email}</strong>
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setPreviewEmpresaId(em.id)}
-                          className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-bold text-slate-700 hover:bg-slate-100"
-                        >
-                          👁 Vista previa
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setManualModal({
-                              empresaId: em.id,
-                              equipoIds: eqs.map((x) => x.id),
-                            })
-                          }
-                          className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700 hover:bg-emerald-100"
-                        >
-                          ✎ Alerta manual
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => enviarAlertaEmpresa(em.id)}
-                          className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white hover:bg-emerald-700"
-                        >
-                          ✉ Enviar consolidado ahora
-                        </button>
+                  return (
+                    <>
+                      <div className="mt-4 grid gap-3 border-t border-emerald-200/60 pt-3.5 text-xs sm:grid-cols-2 lg:grid-cols-5">
+                        <label className="block">
+                          <span className="font-semibold text-slate-600">Ciclo preventivo (meses)</span>
+                          <input
+                            type="number"
+                            min={1}
+                            className={`${inputCls} mt-1 !py-1.5 !text-xs`}
+                            value={prog.periodicidadMeses}
+                            onChange={(e) =>
+                              mutate((d) => {
+                                d.programas.find((p) => p.empresaId === em.id)!.periodicidadMeses = Number(
+                                  e.target.value,
+                                )
+                              })
+                            }
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="font-semibold text-slate-600">Avisar anticipación (días)</span>
+                          <input
+                            type="number"
+                            min={1}
+                            className={`${inputCls} mt-1 !py-1.5 !text-xs`}
+                            value={prog.diasAviso}
+                            onChange={(e) =>
+                              mutate((d) => {
+                                d.programas.find((p) => p.empresaId === em.id)!.diasAviso = Number(
+                                  e.target.value,
+                                )
+                              })
+                            }
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="font-bold text-indigo-950 flex items-center gap-1">
+                            <span>📅</span> Día cobro (1 al 31)
+                          </span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={31}
+                            className={`${inputCls} mt-1 !py-1.5 !text-xs font-black text-indigo-900 border-indigo-300 bg-indigo-50/50`}
+                            value={diaCobro}
+                            placeholder="15"
+                            title="Día pactado de cada mes para cobrar la mensualidad (ej: todos los 15)"
+                            onChange={(e) => {
+                              const val = Math.min(31, Math.max(1, Number(e.target.value) || 1))
+                              mutate((d) => {
+                                const p = d.programas.find((x) => x.empresaId === em.id)
+                                if (p) p.diaCobro = val
+                                const pw = d.proyectosWeb?.find((x) => x.empresaId === em.id)
+                                if (pw && pw.incluyeMantencionWeb) pw.diaCobroMensual = val
+                              })
+                            }}
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="font-bold text-emerald-950 flex items-center gap-1">
+                            <span>💰</span> Mensualidad ($ CLP)
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            step={1000}
+                            className={`${inputCls} mt-1 !py-1.5 !text-xs font-black text-emerald-900 border-emerald-300 bg-emerald-50/50`}
+                            value={montoMensual}
+                            placeholder="30000"
+                            title="Monto mensual pactado"
+                            onChange={(e) => {
+                              const val = Math.max(0, Number(e.target.value) || 0)
+                              mutate((d) => {
+                                const p = d.programas.find((x) => x.empresaId === em.id)
+                                if (p) p.montoCobroMensual = val
+                                const pw = d.proyectosWeb?.find((x) => x.empresaId === em.id)
+                                if (pw && pw.incluyeMantencionWeb) pw.valorMantencion = val
+                              })
+                            }}
+                          />
+                        </label>
+                        <label className="block sm:col-span-2 lg:col-span-1">
+                          <span className="font-semibold text-slate-600">Correo(s) destino</span>
+                          <input
+                            className={`${inputCls} mt-1 !py-1.5 !text-xs`}
+                            value={prog.emails}
+                            placeholder="contacto@empresa.cl"
+                            onChange={(e) =>
+                              mutate((d) => {
+                                d.programas.find((p) => p.empresaId === em.id)!.emails = e.target.value
+                              })
+                            }
+                          />
+                        </label>
                       </div>
-                    </div>
-                  </>
-                )}
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/90 px-3 py-2 text-xs ring-1 ring-slate-200/70">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-slate-500">
+                            Sale desde: <strong className="font-mono text-slate-800">{db.config.email}</strong>
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800 border border-indigo-200">
+                            📅 Cobro programado: <strong>todos los días {diaCobro}</strong> ({fmtCLP(montoMensual)}/mes)
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const proyObj: ProyectoWebSoftware = proyEmpresa ?? {
+                                id: 1000 + em.id,
+                                codigo: `CNV-${em.id}`,
+                                empresaId: em.id,
+                                clienteNombre: em.razonSocial,
+                                tipo: 'PAGINA_WEB_CORPORATIVA',
+                                nombreProyecto: `Convenio Mantención & Servicios TI · ${em.razonSocial}`,
+                                valorProyecto: 0,
+                                incluyeMantencionWeb: true,
+                                planMantencion: 'MENSUAL',
+                                valorMantencion: montoMensual,
+                                fechaInicio: today(),
+                                estado: 'MANTENCION_ACTIVA',
+                                responsableId: 1,
+                              }
+                              setModalCobrarMensualidad(proyObj)
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 px-3 py-1 font-black text-white shadow-xs hover:from-emerald-500 hover:to-teal-500 active:scale-95 transition"
+                            title="Cobrar mensualidad pactada y registrar ingreso directo en Caja PCG"
+                          >
+                            <span>💰 Cobrar Mensualidad {montoMensual > 0 ? `(${fmtCLP(montoMensual)})` : ''}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setPreviewEmpresaId(em.id)}
+                            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-bold text-slate-700 hover:bg-slate-100"
+                          >
+                            👁 Vista previa
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setManualModal({
+                                empresaId: em.id,
+                                equipoIds: eqs.map((x) => x.id),
+                              })
+                            }
+                            className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700 hover:bg-emerald-100"
+                          >
+                            ✎ Alerta manual
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => enviarAlertaEmpresa(em.id)}
+                            className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white hover:bg-emerald-700"
+                          >
+                            ✉ Enviar consolidado ahora
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setModalEditarEmpresa(em)}
+                            className="rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1 font-bold text-sky-800 hover:bg-sky-100"
+                            title="Modificar datos de la empresa y configuración de alertas"
+                          >
+                            ✏️ Modificar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setModalEliminarEmpresa(em)}
+                            className="rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 font-bold text-rose-800 hover:bg-rose-100"
+                            title="Eliminar de alertas o eliminar empresa"
+                          >
+                            🗑️ Eliminar
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )
+                })()}
               </motion.div>
             )
           })}
@@ -633,7 +761,512 @@ function StaffAlertas() {
           }}
         />
       )}
+
+      {/* Modal para Modificar Empresa y Alertas */}
+      {modalEditarEmpresa !== null && (
+        <ModalModificarEmpresaAlerta
+          empresa={modalEditarEmpresa}
+          onClose={() => setModalEditarEmpresa(null)}
+          onSuccess={(title, sub) => setToast({ title, sub, tone: 'emerald' })}
+        />
+      )}
+
+      {/* Modal para Eliminar Empresa o Alertas */}
+      {modalEliminarEmpresa !== null && (
+        <ModalEliminarEmpresaAlerta
+          empresa={modalEliminarEmpresa}
+          onClose={() => setModalEliminarEmpresa(null)}
+          onSuccess={(title, sub) => setToast({ title, sub, tone: 'amber' })}
+        />
+      )}
+
+      {/* Modal para Cobrar Mensualidad Directo a Caja PCG */}
+      {modalCobrarMensualidad && (
+        <ModalCobrarMensualidad
+          proyecto={modalCobrarMensualidad}
+          onClose={() => setModalCobrarMensualidad(null)}
+          onSuccess={(msg) =>
+            setToast({
+              title: '💰 Cobro de Mensualidad Registrado',
+              sub: msg,
+              tone: 'emerald',
+            })
+          }
+        />
+      )}
     </>
+  )
+}
+
+function ModalModificarEmpresaAlerta({
+  empresa,
+  onClose,
+  onSuccess,
+}: {
+  empresa: Empresa
+  onClose: () => void
+  onSuccess?: (titulo: string, sub: string) => void
+}) {
+  const { db, mutate } = useStore()
+  const contacto = db.usuarios.find((u) => u.id === empresa.contactoId) ?? db.usuarios.find((u) => u.empresaId === empresa.id)
+  const prog = db.programas.find((p) => p.empresaId === empresa.id)
+
+  const [razonSocial, setRazonSocial] = useState(empresa.razonSocial)
+  const [rut, setRut] = useState(empresa.rut)
+  const [giro, setGiro] = useState(empresa.giro || 'Servicios Generales / TI')
+  const [ciudad, setCiudad] = useState(empresa.ciudad || 'Copiapó')
+  const [direccion, setDireccion] = useState(empresa.direccion || '')
+
+  const [contactoNombre, setContactoNombre] = useState(contacto?.nombre || '')
+  const [contactoEmail, setContactoEmail] = useState(contacto?.email || '')
+  const [contactoTelefono, setContactoTelefono] = useState(contacto?.telefono || '+56 9 ')
+
+  const [alertaActiva, setAlertaActiva] = useState(prog?.activo ?? true)
+  const [periodicidadMeses, setPeriodicidadMeses] = useState(prog?.periodicidadMeses ?? 6)
+  const [diasAviso, setDiasAviso] = useState(prog?.diasAviso ?? 7)
+  const [diaCobro, setDiaCobro] = useState(prog?.diaCobro ?? 15)
+  const [montoCobroMensual, setMontoCobroMensual] = useState(prog?.montoCobroMensual ?? (empresa.id === 2 ? 35000 : 30000))
+  const [emails, setEmails] = useState(prog?.emails || contacto?.email || '')
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!razonSocial.trim() || !rut.trim()) return
+
+    mutate((d) => {
+      const em = d.empresas.find((x) => x.id === empresa.id)
+      if (em) {
+        em.razonSocial = razonSocial.trim()
+        em.rut = rut.trim()
+        em.giro = giro.trim()
+        em.ciudad = ciudad.trim()
+        em.direccion = direccion.trim()
+      }
+      let c = d.usuarios.find((u) => u.id === em?.contactoId)
+      if (!c && em) {
+        c = d.usuarios.find((u) => u.empresaId === em.id)
+      }
+      if (c) {
+        if (contactoNombre.trim()) c.nombre = contactoNombre.trim()
+        if (contactoEmail.trim()) c.email = contactoEmail.trim()
+        if (contactoTelefono.trim()) c.telefono = contactoTelefono.trim()
+      }
+      let p = d.programas.find((x) => x.empresaId === empresa.id)
+      if (!p) {
+        p = {
+          empresaId: empresa.id,
+          activo: alertaActiva,
+          periodicidadMeses: Math.max(1, Number(periodicidadMeses) || 6),
+          diasAviso: Math.max(1, Number(diasAviso) || 7),
+          emails: emails.trim() || contactoEmail.trim(),
+          ccInterno: true,
+          diaCobro: Math.min(31, Math.max(1, Number(diaCobro) || 1)),
+          montoCobroMensual: Math.max(0, Number(montoCobroMensual) || 0),
+        }
+        d.programas.push(p)
+      } else {
+        p.activo = alertaActiva
+        p.periodicidadMeses = Math.max(1, Number(periodicidadMeses) || 6)
+        p.diasAviso = Math.max(1, Number(diasAviso) || 7)
+        p.emails = emails.trim() || contactoEmail.trim()
+        p.diaCobro = Math.min(31, Math.max(1, Number(diaCobro) || 1))
+        p.montoCobroMensual = Math.max(0, Number(montoCobroMensual) || 0)
+      }
+      const pw = d.proyectosWeb?.find((x) => x.empresaId === empresa.id)
+      if (pw && pw.incluyeMantencionWeb) {
+        pw.valorMantencion = Math.max(0, Number(montoCobroMensual) || 0)
+        pw.diaCobroMensual = Math.min(31, Math.max(1, Number(diaCobro) || 1))
+      }
+    })
+
+    onSuccess?.(
+      `✓ Empresa y Alertas actualizadas: ${razonSocial}`,
+      `Se guardaron los cambios para ${razonSocial} (Ciclo: cada ${periodicidadMeses} meses · Aviso: ${diasAviso} días antes).`,
+    )
+    onClose()
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`✏️ Modificar Empresa & Alertas Preventivas — ${empresa.razonSocial}`}
+      wide
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Sección 1: Datos de Empresa */}
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+          <div className="text-xs font-black uppercase tracking-wider text-slate-800">
+            🏢 Datos Generales de la Empresa
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Razón Social / Nombre Comercial">
+              <input
+                className={inputCls}
+                value={razonSocial}
+                onChange={(e) => setRazonSocial(e.target.value)}
+                required
+              />
+            </Field>
+            <Field label="RUT Empresa">
+              <input
+                className={inputCls}
+                value={rut}
+                onChange={(e) => setRut(e.target.value)}
+                required
+              />
+            </Field>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Giro o Rubro">
+              <input
+                className={inputCls}
+                value={giro}
+                onChange={(e) => setGiro(e.target.value)}
+                required
+              />
+            </Field>
+            <Field label="Ciudad">
+              <input
+                className={inputCls}
+                value={ciudad}
+                onChange={(e) => setCiudad(e.target.value)}
+                required
+              />
+            </Field>
+            <Field label="Dirección Comercial">
+              <input
+                className={inputCls}
+                value={direccion}
+                onChange={(e) => setDireccion(e.target.value)}
+                required
+              />
+            </Field>
+          </div>
+        </div>
+
+        {/* Sección 2: Contacto Directo */}
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+          <div className="text-xs font-black uppercase tracking-wider text-slate-800">
+            👤 Contacto y Notificaciones
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Nombre del Contacto">
+              <input
+                className={inputCls}
+                value={contactoNombre}
+                onChange={(e) => setContactoNombre(e.target.value)}
+                placeholder="Ej: Carolina Reyes"
+              />
+            </Field>
+            <Field label="Correo Electrónico Directo">
+              <input
+                type="email"
+                className={inputCls}
+                value={contactoEmail}
+                onChange={(e) => setContactoEmail(e.target.value)}
+                placeholder="contacto@empresa.cl"
+              />
+            </Field>
+            <Field label="Teléfono / WhatsApp">
+              <input
+                className={inputCls}
+                value={contactoTelefono}
+                onChange={(e) => setContactoTelefono(e.target.value)}
+                placeholder="+56 9 1234 5678"
+              />
+            </Field>
+          </div>
+        </div>
+
+        {/* Sección 3: Configuración de Alertas Preventivas */}
+        <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/50 p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-black uppercase tracking-wider text-emerald-950">
+              🔔 Configuración de Alertas Preventivas de Taller
+            </div>
+            <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-800">
+              <input
+                type="checkbox"
+                checked={alertaActiva}
+                onChange={(e) => setAlertaActiva(e.target.checked)}
+                className="h-4 w-4 rounded text-emerald-600 focus:ring-emerald-500"
+              />
+              Programa de Alertas Activo
+            </label>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Field label="Ciclo Preventivo (Meses entre cada mantención)">
+                <input
+                  type="number"
+                  min={1}
+                  className={cx(inputCls, 'font-bold border-emerald-300')}
+                  value={periodicidadMeses}
+                  onChange={(e) => setPeriodicidadMeses(Math.max(1, Number(e.target.value) || 1))}
+                  required
+                />
+              </Field>
+              <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+                <span className="text-slate-400 font-bold">Atajos:</span>
+                {[1, 3, 6, 12].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setPeriodicidadMeses(m)}
+                    className={cx(
+                      'rounded-md px-2 py-0.5 font-bold transition',
+                      periodicidadMeses === m
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-emerald-50',
+                    )}
+                  >
+                    {m} mes{m > 1 ? 'es' : ''}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <Field label="Avisar con Anticipación (Días antes del vencimiento)">
+                <input
+                  type="number"
+                  min={1}
+                  className={cx(inputCls, 'font-bold border-emerald-300')}
+                  value={diasAviso}
+                  onChange={(e) => setDiasAviso(Math.max(1, Number(e.target.value) || 1))}
+                  required
+                />
+              </Field>
+              <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+                <span className="text-slate-400 font-bold">Atajos:</span>
+                {[5, 7, 15, 30].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDiasAviso(d)}
+                    className={cx(
+                      'rounded-md px-2 py-0.5 font-bold transition',
+                      diasAviso === d
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-emerald-50',
+                    )}
+                  >
+                    {d} días
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 pt-2 border-t border-emerald-200/60">
+            <div>
+              <Field label="📅 Día de Cobro del Mes (1 al 31)">
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  className={cx(inputCls, 'font-black text-indigo-900 border-indigo-300')}
+                  value={diaCobro}
+                  onChange={(e) => setDiaCobro(Math.min(31, Math.max(1, Number(e.target.value) || 1)))}
+                  placeholder="15"
+                />
+              </Field>
+              <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+                <span className="text-slate-400 font-bold">Atajos:</span>
+                {[1, 5, 10, 15, 20, 25, 30].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDiaCobro(d)}
+                    className={cx(
+                      'rounded-md px-2 py-0.5 font-bold transition',
+                      diaCobro === d
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50',
+                    )}
+                  >
+                    Día {d}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <Field label="💰 Valor Mensualidad Pactada ($ CLP)">
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  className={cx(inputCls, 'font-black text-emerald-900 border-emerald-300')}
+                  value={montoCobroMensual}
+                  onChange={(e) => setMontoCobroMensual(Math.max(0, Number(e.target.value) || 0))}
+                  placeholder="30000"
+                />
+              </Field>
+              <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+                <span className="text-slate-400 font-bold">Atajos:</span>
+                {[20000, 30000, 35000, 50000].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setMontoCobroMensual(amt)}
+                    className={cx(
+                      'rounded-md px-2 py-0.5 font-bold transition',
+                      montoCobroMensual === amt
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-emerald-50',
+                    )}
+                  >
+                    {fmtCLP(amt)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <Field label="Correo(s) Destino de Notificación (Separa con coma si son varios)">
+            <input
+              className={cx(inputCls, 'border-emerald-300')}
+              value={emails}
+              onChange={(e) => setEmails(e.target.value)}
+              placeholder="contacto@empresa.cl, gerencia@empresa.cl"
+              required={alertaActiva}
+            />
+          </Field>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+          <Btn type="button" variant="secondary" onClick={onClose}>
+            Cancelar
+          </Btn>
+          <Btn type="submit" variant="primary">
+            💾 Guardar Cambios
+          </Btn>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function ModalEliminarEmpresaAlerta({
+  empresa,
+  onClose,
+  onSuccess,
+}: {
+  empresa: Empresa
+  onClose: () => void
+  onSuccess?: (titulo: string, sub: string) => void
+}) {
+  const { db, mutate } = useStore()
+  const eqs = db.equipos.filter((e) => e.empresaId === empresa.id)
+  const ots = db.ots.filter((o) => o.empresaId === empresa.id)
+  const facs = db.facturas.filter((f) => f.empresaId === empresa.id)
+
+  const handleQuitarSoloAlertas = () => {
+    mutate((d) => {
+      d.programas = d.programas.filter((p) => p.empresaId !== empresa.id)
+    })
+    onSuccess?.(
+      `🔔 Alertas Desactivadas: ${empresa.razonSocial}`,
+      'La empresa se mantendrá registrada en Cartera pero ya no generará alertas automáticas de mantención.',
+    )
+    onClose()
+  }
+
+  const handleEliminarDefinitivamente = () => {
+    mutate((d) => {
+      d.empresas = d.empresas.filter((e) => e.id !== empresa.id)
+      d.programas = d.programas.filter((p) => p.empresaId !== empresa.id)
+      d.equipos.forEach((eq) => {
+        if (eq.empresaId === empresa.id) {
+          delete eq.empresaId
+        }
+      })
+      d.ots.forEach((o) => {
+        if (o.empresaId === empresa.id) {
+          delete o.empresaId
+        }
+      })
+      if (d.proyectosWeb) {
+        d.proyectosWeb = d.proyectosWeb.filter((pw) => pw.empresaId !== empresa.id)
+      }
+    })
+    onSuccess?.(
+      `🗑️ Empresa Eliminada: ${empresa.razonSocial}`,
+      `Se eliminó permanentemente la empresa ${empresa.razonSocial} y se desvincularon sus registros.`,
+    )
+    onClose()
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`🗑️ Opciones de Eliminación — ${empresa.razonSocial}`}
+    >
+      <div className="space-y-4 text-xs">
+        <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 text-rose-950 space-y-2">
+          <div className="font-black text-sm text-rose-900 flex items-center gap-1.5">
+            <span>⚠️</span> ¿Qué acción deseas realizar con {empresa.razonSocial}?
+          </div>
+          <p className="text-rose-800 leading-relaxed">
+            RUT: <strong>{empresa.rut}</strong> · Ciudad: <strong>{empresa.ciudad}</strong>
+          </p>
+          <div className="mt-2 text-[11px] text-rose-700 space-y-0.5 border-t border-rose-200 pt-2">
+            <div>• Activos TI registrados: <strong>{eqs.length}</strong></div>
+            <div>• Órdenes de trabajo: <strong>{ots.length}</strong></div>
+            <div>• Facturas registradas: <strong>{facs.length}</strong></div>
+          </div>
+        </div>
+
+        <div className="space-y-2 pt-1">
+          {/* Opción 1: Quitar solo de Alertas */}
+          <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <div className="font-extrabold text-amber-950 text-xs">
+                Opción 1: Quitar solo del Sistema de Alertas
+              </div>
+              <div className="text-[11px] text-amber-800">
+                Mantiene la empresa en Cartera, sus equipos y facturas intactas, pero ya no aparecerá en el semáforo ni enviará correos de mantención.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleQuitarSoloAlertas}
+              className="shrink-0 rounded-xl border border-amber-400 bg-amber-600 px-3 py-2 text-xs font-bold text-white hover:bg-amber-700 transition shadow-2xs"
+            >
+              Quitar de Alertas
+            </button>
+          </div>
+
+          {/* Opción 2: Eliminar definitivamente */}
+          <div className="rounded-xl border border-rose-300 bg-rose-50/70 p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <div className="font-extrabold text-rose-950 text-xs">
+                Opción 2: Eliminar Empresa Definitivamente
+              </div>
+              <div className="text-[11px] text-rose-800">
+                Borra permanentemente la empresa de la Cartera, Base de Datos y Alertas. Sus equipos quedarán desvinculados.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleEliminarDefinitivamente}
+              className="shrink-0 rounded-xl border border-rose-400 bg-rose-600 px-3 py-2 text-xs font-bold text-white hover:bg-rose-700 transition shadow-2xs"
+            >
+              Eliminar Empresa
+            </button>
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-2 border-t border-slate-100">
+          <Btn variant="secondary" onClick={onClose}>
+            Cancelar
+          </Btn>
+        </div>
+      </div>
+    </Modal>
   )
 }
 
@@ -680,6 +1313,14 @@ function ModalEnvioManualAlerta({
   const toggleEq = (id: number) => {
     setEquipoIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
+
+  const seleccionadosParaMail = db.equipos.filter((x) => equipoIds.includes(x.id))
+  const lineasParaMail = seleccionadosParaMail.map((eq) => {
+    const m = TIPO_HW_META[eq.tipo]
+    return `• [${m.short}] ${eq.codigo} — ${eq.marca} ${eq.modelo} (${eq.area}) · Próxima mantención: ${fmtFecha(eq.proximaMantencion)}`
+  })
+  const cuerpoTextoMail = `Estimados ${emp?.razonSocial ?? ''},\n\nDesde ${db.config.razonSocial} (${db.config.email}), les enviamos este aviso preventivo respecto a los siguientes equipos de su parque tecnológico:\n\n${lineasParaMail.join('\n')}\n\n${notaExtra.trim()}\n\nAtentamente,\n${db.config.razonSocial}\n${db.config.email} · ${db.config.telefono}`
+  const mailtoHref = `mailto:${encodeURIComponent(para)}?cc=${encodeURIComponent(db.config.email)}&subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpoTextoMail)}`
 
   return (
     <Modal open onClose={onClose} title="✉ Enviar Alerta Preventiva de Forma Manual" wide>
@@ -806,13 +1447,21 @@ function ModalEnvioManualAlerta({
           />
         </Field>
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Btn type="button" variant="secondary" onClick={onClose}>
-            Cancelar
-          </Btn>
-          <Btn type="submit" disabled={equipoIds.length === 0}>
-            ✉ Enviar Alerta Manual desde {db.config.email}
-          </Btn>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <a
+            href={mailtoHref}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-50 shadow-xs"
+          >
+            ↗ Abrir y Enviar desde mi Gmail / Webmail Corporativo
+          </a>
+          <div className="flex gap-2">
+            <Btn type="button" variant="secondary" onClick={onClose}>
+              Cancelar
+            </Btn>
+            <Btn type="submit" disabled={equipoIds.length === 0}>
+              ✉ Enviar Alerta por Sistema
+            </Btn>
+          </div>
         </div>
       </form>
     </Modal>
@@ -834,6 +1483,15 @@ function PreviewCorreoAlertaModal({
   const alertas = calcAlertas(db).filter((a) => a.empresaId === empresaId)
   if (!emp) return null
   const destino = prog?.emails || db.usuarios.find((u) => u.id === emp.contactoId)?.email || ''
+
+  const asuntoMail = `🔔 Aviso Preventivo (-${prog?.diasAviso ?? 7} días): ${alertas.length} equipo(s) de ${emp.razonSocial} | ${db.config.razonSocial}`
+  const lineasMail = alertas.map((a) => {
+    const eq = db.equipos.find((x) => x.id === a.equipoId)!
+    const m = TIPO_HW_META[eq.tipo]
+    return `• [${m.short}] ${eq.codigo} — ${eq.marca} ${eq.modelo} (${eq.area}) · Mantención sugerida: ${fmtFecha(a.programada)}`
+  })
+  const cuerpoMail = `Estimados ${emp.razonSocial},\n\nDesde ${db.config.razonSocial} (${db.config.email}), les informamos que los siguientes activos TI se encuentran próximos a su mantención preventiva programada:\n\n${lineasMail.join('\n')}\n\nPueden agendar su jornada de mantención directamente en su Portal Corporativo PCG.\n\nAtentamente,\n${db.config.razonSocial}\n${db.config.email} · ${db.config.telefono}`
+  const mailtoHref = `mailto:${encodeURIComponent(destino)}?cc=${encodeURIComponent(db.config.email)}&subject=${encodeURIComponent(asuntoMail)}&body=${encodeURIComponent(cuerpoMail)}`
 
   return (
     <Modal open onClose={onClose} title={`Vista Previa de Alerta Preventiva · ${emp.razonSocial}`} wide>
@@ -904,11 +1562,19 @@ function PreviewCorreoAlertaModal({
         </div>
       </div>
 
-      <div className="mt-4 flex justify-end gap-2">
-        <Btn variant="secondary" onClick={onClose}>
-          Cerrar vista previa
-        </Btn>
-        <Btn onClick={onSend}>✉ Despachar correo ahora desde {db.config.email}</Btn>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <a
+          href={mailtoHref}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-50 shadow-xs"
+        >
+          ↗ Abrir y Enviar desde mi Gmail / Webmail Corporativo
+        </a>
+        <div className="flex gap-2">
+          <Btn variant="secondary" onClick={onClose}>
+            Cerrar vista previa
+          </Btn>
+          <Btn onClick={onSend}>✉ Despachar correo ahora desde {db.config.email}</Btn>
+        </div>
       </div>
     </Modal>
   )

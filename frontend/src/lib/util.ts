@@ -25,8 +25,30 @@ export const addMonths = (iso: string, n: number) => {
 export const diffDays = (a: string, b: string) =>
   Math.round((parse(a).getTime() - parse(b).getTime()) / 86400000)
 
-export const fmtCLP = (n: number) =>
-  new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n)
+export const fmtCLP = (n?: number | null) => {
+  const val = Number(n)
+  const safe = Number.isFinite(val) ? val : 0
+  return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(safe)
+}
+
+export function getItemPrice(it: any): number {
+  if (it == null) return 0
+  if (it.precioUnitario !== undefined && Number.isFinite(Number(it.precioUnitario))) return Number(it.precioUnitario)
+  if (it.subtotal !== undefined && Number.isFinite(Number(it.subtotal))) return Math.round(Number(it.subtotal) / Math.max(1, Number(it.cantidad) || 1))
+  if (it.convenio !== undefined && Number.isFinite(Number(it.convenio))) return Number(it.convenio)
+  if (it.normal !== undefined && Number.isFinite(Number(it.normal))) return Number(it.normal)
+  if (it.tarifaCliente !== undefined && Number.isFinite(Number(it.tarifaCliente))) return Number(it.tarifaCliente)
+  return 0
+}
+
+export function getItemSubtotal(it: any): number {
+  if (it == null) return 0
+  if (it.subtotal !== undefined && Number.isFinite(Number(it.subtotal))) return Number(it.subtotal)
+  if (it.total !== undefined && Number.isFinite(Number(it.total))) return Number(it.total)
+  const pu = getItemPrice(it)
+  const cant = Math.max(1, Number(it.cantidad) || 1)
+  return pu * cant
+}
 
 export const fmtFecha = (iso?: string) => {
   if (!iso) return '—'
@@ -37,16 +59,41 @@ export const fmtFecha = (iso?: string) => {
 export const fmtFechaHora = (iso: string) =>
   new Intl.DateTimeFormat('es-CL', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 
-/** Genera el siguiente código correlativo, ej. TCK-2026-0003. */
+/** Genera el siguiente código correlativo único, ej. TCK-2026-0003, garantizando que no colisione con registros existentes. */
 export function nextCode(db: DB, prefix: string, pads = 4) {
   const year = new Date().getFullYear()
   const key = `${prefix}-${year}`
-  db.seq[key] = (db.seq[key] ?? 0) + 1
-  return `${prefix}-${year}-${String(db.seq[key]).padStart(pads, '0')}`
+  let n = (db.seq[key] ?? 0) + 1
+
+  // Evitar duplicados con registros ya existentes en el estado
+  if (prefix === 'INF' && db.informes) {
+    const existing = new Set(db.informes.map((x) => x.codigo))
+    while (existing.has(`${prefix}-${year}-${String(n).padStart(pads, '0')}`)) {
+      n++
+    }
+  } else if (prefix === 'PCG' && db.ots) {
+    const existing = new Set(db.ots.map((x) => x.codigo))
+    while (existing.has(`${prefix}-${year}-${String(n).padStart(pads, '0')}`)) {
+      n++
+    }
+  } else if (prefix === 'TCK' && db.tickets) {
+    const existing = new Set(db.tickets.map((x) => x.codigo))
+    while (existing.has(`${prefix}-${year}-${String(n).padStart(pads, '0')}`)) {
+      n++
+    }
+  } else if (prefix === 'COT' && db.cotizaciones) {
+    const existing = new Set(db.cotizaciones.map((x) => x.numero))
+    while (existing.has(`${prefix}-${year}-${String(n).padStart(pads, '0')}`)) {
+      n++
+    }
+  }
+
+  db.seq[key] = n
+  return `${prefix}-${year}-${String(n).padStart(pads, '0')}`
 }
 
-export function nextId(list: { id: number }[]) {
-  return list.reduce((m, x) => Math.max(m, x.id), 0) + 1
+export function nextId(list: { id: number | string }[]) {
+  return list.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0) + 1
 }
 
 export function normRut(r: string) {

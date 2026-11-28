@@ -660,7 +660,7 @@ export default function SelectorCarteraCliente({
                   className={inputCls}
                   value={value.razonSocial ?? ''}
                   onChange={(e) => onChange({ ...value, usuarioId: undefined, razonSocial: e.target.value })}
-                  placeholder="Ej: Constructora Andes SpA"
+                  placeholder="Ej: Cercotec Copiapó SpA"
                   required
                 />
               </Field>

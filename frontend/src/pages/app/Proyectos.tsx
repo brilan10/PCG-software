@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useStore } from '@/lib/store'
 import {
   isAptoDesarrollador,
+  isAptoPmo,
   isAptoTecnico,
   ESTADO_OT_LABEL,
 } from '@/lib/types'
@@ -23,6 +24,7 @@ import {
   TIPO_PROYECTO_WEB_META,
   recurrenteWeb,
 } from '@/lib/inventarioMeta'
+import ModalCobrarMensualidad from '@/components/ModalCobrarMensualidad'
 import { addDays, diffDays, fmtCLP, fmtFecha, nextId, today } from '@/lib/util'
 import { Avatar, Badge, Btn, Card, Empty, Field, Modal, Table, cx, inputCls, td } from '@/components/kit'
 import OTDrawer from '@/components/OTDrawer'
@@ -69,6 +71,8 @@ export default function ProyectosPage() {
     proyecto?: ProyectoWebSoftware
     empresaIdInicial?: number
   } | null>(null)
+  const [modalCobrarMensualidad, setModalCobrarMensualidad] = useState<ProyectoWebSoftware | null>(null)
+  const [avisoMensualidad, setAvisoMensualidad] = useState<string | null>(null)
 
   const staff = useMemo(
     () => db.usuarios.filter((u) => ['ADMIN', 'DOC_PROCESS', 'WORKER'].includes(u.rol)),
@@ -177,7 +181,7 @@ export default function ProyectosPage() {
         subtitle={
           isClient
             ? 'Seguimiento en vivo y en tiempo real del desarrollo, fases planificadas, órdenes de trabajo (OT) y mantención de tus plataformas.'
-            : 'Registro de proyectos vendidos a empresas y clientes: montos de venta, participación de tu equipo (Brilan, Javier, Johan, Yovylin), alianzas con empresas externas y cobros de mantención web.'
+            : 'Registro de proyectos vendidos a empresas y clientes: montos de venta, participación de tu equipo (Brilan, Javier, Yovylin), alianzas con empresas externas y cobros de mantención web.'
         }
         actions={
           isClient ? (
@@ -464,6 +468,30 @@ export default function ProyectosPage() {
       {/* =====================================================================
           CONTENIDO: VISTA PORTAFOLIO 3D CARDS O TABLA DETALLADA
          ===================================================================== */}
+      {avisoMensualidad && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 via-teal-50 to-white p-3.5 shadow-sm text-xs font-bold text-emerald-950">
+          <div className="flex items-center gap-2">
+            <span className="text-xl">💰</span>
+            <span>{avisoMensualidad}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/app/finanzas"
+              className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white hover:bg-emerald-700 transition shadow-2xs"
+            >
+              Ver en Caja PCG →
+            </Link>
+            <button
+              type="button"
+              onClick={() => setAvisoMensualidad(null)}
+              className="text-slate-400 hover:text-slate-600 font-black px-1"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
       {proyectosFiltrados.length === 0 ? (
         <Empty>
           No se encontraron proyectos con los filtros seleccionados. Usa el botón superior para registrar uno nuevo.
@@ -631,6 +659,39 @@ export default function ProyectosPage() {
                               </div>
                             </div>
                           ))}
+                        </div>
+                      </div>
+                    )}
+                    {/* Comisión por Venta / Desarrollo si aplica */}
+                    {p.comisionTecnicoId && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2 text-xs">
+                        <div className="flex items-center gap-1.5">
+                          <span>💰</span>
+                          <span className="font-extrabold text-emerald-950">Comisión:</span>
+                          <span className="font-semibold text-slate-800">
+                            {db.usuarios.find((u) => u.id === p.comisionTecnicoId)?.nombre || 'Colaborador'}
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            ({p.comisionModo === 'MONTO_FIJO' ? 'Fijo' : `${p.comisionPorcentaje ?? 30}%`})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-extrabold text-emerald-700">
+                            {fmtCLP(
+                              p.comisionModo === 'MONTO_FIJO'
+                                ? (p.comisionMontoFijo || 0)
+                                : Math.round((p.valorProyecto || 0) * ((p.comisionPorcentaje ?? 30) / 100)),
+                            )}
+                          </span>
+                          {p.estadoCobro === 'PAGADO' || ((p.montoCobrado || 0) >= (p.valorProyecto || 0) && (p.valorProyecto || 0) > 0) ? (
+                            <span className="rounded-full bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-[10px] font-black text-emerald-800">
+                              ✅ Habilitada
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-amber-100 border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              ⏳ Espera Pago Cliente
+                            </span>
+                          )}
                         </div>
                       </div>
                     )}
@@ -842,34 +903,81 @@ export default function ProyectosPage() {
                   })()}
 
                   {/* Próxima Mantención Web (si tiene) */}
-                  {p.incluyeMantencionWeb && p.planMantencion !== 'SIN_MENSUALIDAD' && p.proximaMantencionWeb && (
-                    <div className="flex items-center justify-between text-xs">
-                      <Badge tone={diasMant !== null && diasMant <= 7 ? 'amber' : 'green'}>
-                        🔧 Próx. Mantención Web: {fmtFecha(p.proximaMantencionWeb)}
-                      </Badge>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          mutate((d) => {
-                            const target = d.proyectosWeb?.find((x) => x.id === p.id)
-                            if (!target || target.planMantencion === 'SIN_MENSUALIDAD') return
-                            const stepDays =
-                              target.planMantencion === 'MENSUAL'
-                                ? 30
-                                : target.planMantencion === 'TRIMESTRAL'
-                                  ? 90
-                                  : target.planMantencion === 'SEMESTRAL'
-                                    ? 180
-                                    : 365
-                            target.proximaMantencionWeb = addDays(today(), stepDays)
-                            target.estado = 'MANTENCION_ACTIVA'
-                          })
-                        }}
-                        className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
-                        title="Marcar ciclo realizado"
-                      >
-                        ✓ Ciclo Realizado
-                      </button>
+                  {p.incluyeMantencionWeb && p.planMantencion !== 'SIN_MENSUALIDAD' && (
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {p.diaCobroMensual && (
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-extrabold text-indigo-700">
+                            🗓️ Cobro: Día {p.diaCobroMensual} de cada mes
+                          </span>
+                        )}
+                        {p.debeMensualidad ? (
+                          <span className="inline-flex items-center gap-1 rounded-lg border-2 border-rose-400 bg-rose-50 px-2.5 py-0.5 text-[11px] font-black text-rose-800 animate-pulse shadow-xs">
+                            ⚠️ DEBE MENSUALIDAD ({fmtCLP(p.valorMantencion || 30000)}) · En &quot;Me deben&quot;
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                            ✓ Mensualidad al día
+                          </span>
+                        )}
+                        {p.proximaMantencionWeb && (
+                          <Badge tone={diasMant !== null && diasMant <= 7 ? 'amber' : 'green'}>
+                            🔧 Próx. Mantención Web: {fmtFecha(p.proximaMantencionWeb)}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setModalCobrarMensualidad(p)}
+                          className="rounded-lg bg-emerald-600 px-2 py-0.5 text-[11px] font-black text-white hover:bg-emerald-500 shadow-2xs transition"
+                          title="Cobrar mensualidad en caja PCG"
+                        >
+                          💰 Cobrar ({fmtCLP(p.valorMantencion || 30000)})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            mutate((d) => {
+                              const target = d.proyectosWeb?.find((x) => x.id === p.id)
+                              if (!target || target.planMantencion === 'SIN_MENSUALIDAD') return
+                              const stepDays =
+                                target.planMantencion === 'MENSUAL'
+                                  ? 30
+                                  : target.planMantencion === 'TRIMESTRAL'
+                                    ? 90
+                                    : target.planMantencion === 'SEMESTRAL'
+                                      ? 180
+                                      : 365
+                              target.proximaMantencionWeb = addDays(today(), stepDays)
+                              target.estado = 'MANTENCION_ACTIVA'
+                              target.debeMensualidad = false
+
+                              if (d.facturas) {
+                                const fac = d.facturas.find(
+                                  (f) =>
+                                    f.direccion === 'POR_COBRAR' &&
+                                    f.estado !== 'PAGADA' &&
+                                    f.estado !== 'ANULADA' &&
+                                    ((f.concepto && f.concepto.toLowerCase().includes(p.nombreProyecto.toLowerCase().slice(0, 15))) ||
+                                      (p.codigo && f.concepto.includes(p.codigo))) &&
+                                    (f.concepto?.toLowerCase().includes('mantenci') || f.concepto?.toLowerCase().includes('mensual')),
+                                )
+                                if (fac) {
+                                  fac.montoPagado = fac.montoTotal
+                                  fac.estado = 'PAGADA'
+                                  fac.fechaUltimoPago = today()
+                                }
+                              }
+                            })
+                            setAvisoMensualidad(`✓ Mantención de ${p.nombreProyecto} marcada al día sin deuda pendiente.`)
+                          }}
+                          className="rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 transition"
+                          title="Marcar ciclo realizado sin deuda pendiente"
+                        >
+                          ✓ Al día
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -912,6 +1020,16 @@ export default function ProyectosPage() {
                   ) : (
                     <>
                       <div className="flex flex-wrap gap-1.5">
+                        {p.incluyeMantencionWeb && (
+                          <button
+                            type="button"
+                            onClick={() => setModalCobrarMensualidad(p)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 px-3 py-1.5 text-xs font-black text-white shadow-2xs hover:from-emerald-500 hover:to-teal-500 transition"
+                            title="Cobrar mensualidad de mantención y registrar ingreso en Caja PCG"
+                          >
+                            <span>💰 Cobrar Mensualidad</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setModalForm({ proyecto: p })}
@@ -1200,6 +1318,15 @@ export default function ProyectosPage() {
         />
       )}
 
+      {/* MODAL COBRAR MENSUALIDAD DIRECTO A CAJA PCG */}
+      {modalCobrarMensualidad && (
+        <ModalCobrarMensualidad
+          proyecto={modalCobrarMensualidad}
+          onClose={() => setModalCobrarMensualidad(null)}
+          onSuccess={(msg) => setAvisoMensualidad(msg)}
+        />
+      )}
+
       {/* Drawer de Seguimiento de OT y Fases en Tiempo Real */}
       {selectedOtId && (
         <OTDrawer otId={selectedOtId} onClose={() => setSelectedOtId(null)} />
@@ -1289,6 +1416,19 @@ function ModalProyectoCompleto({
     String(proyecto?.responsableId ?? 1),
   )
 
+  const [comisionModo, setComisionModo] = useState<'PORCENTAJE' | 'MONTO_FIJO'>(
+    proyecto?.comisionModo ?? 'PORCENTAJE',
+  )
+  const [comisionPorcentaje, setComisionPorcentaje] = useState<number>(
+    proyecto?.comisionPorcentaje ?? 30,
+  )
+  const [comisionMontoFijo, setComisionMontoFijo] = useState<number>(
+    proyecto?.comisionMontoFijo ?? 0,
+  )
+  const [comisionTecnicoId, setComisionTecnicoId] = useState<number | undefined>(
+    proyecto?.comisionTecnicoId ?? proyecto?.responsableId ?? 1,
+  )
+
   // Modalidad: ¿Solo PCG o Empresa Externa?
   const [modalidadEjecucion, setModalidadEjecucion] = useState<ModalidadEjecucion>(
     proyecto?.modalidadEjecucion ?? 'SOLO_PCG',
@@ -1350,6 +1490,12 @@ function ModalProyectoCompleto({
   )
   const [valorMantencion, setValorMantencion] = useState(
     proyecto?.valorMantencion ?? (proyecto?.incluyeMantencionWeb === false ? 0 : 35000),
+  )
+  const [diaCobroMensual, setDiaCobroMensual] = useState<number>(
+    proyecto?.diaCobroMensual ?? 15,
+  )
+  const [debeMensualidad, setDebeMensualidad] = useState<boolean>(
+    proyecto?.debeMensualidad ?? false,
   )
   const [fechaInicio, setFechaInicio] = useState(proyecto?.fechaInicio ?? today())
   const [fechaEntrega, setFechaEntrega] = useState(proyecto?.fechaEntrega ?? addDays(today(), 15))
@@ -1436,6 +1582,14 @@ function ModalProyectoCompleto({
                 planMantencion === 'SIN_MENSUALIDAD' || !incluyeMantencionWeb
                   ? 0
                   : Number(valorMantencion) || 0,
+              diaCobroMensual:
+                planMantencion !== 'SIN_MENSUALIDAD' && incluyeMantencionWeb
+                  ? Number(diaCobroMensual) || 15
+                  : undefined,
+              debeMensualidad:
+                planMantencion !== 'SIN_MENSUALIDAD' && incluyeMantencionWeb
+                  ? debeMensualidad
+                  : false,
               fechaInicio,
               fechaEntrega,
               proximaMantencionWeb:
@@ -1463,6 +1617,12 @@ function ModalProyectoCompleto({
                   }
                   : undefined,
               notas: notas.trim() || undefined,
+              comisionModo,
+              comisionPorcentaje: comisionModo === 'PORCENTAJE' ? Number(comisionPorcentaje) || 0 : undefined,
+              comisionMontoFijo: comisionModo === 'MONTO_FIJO' ? Number(comisionMontoFijo) || 0 : undefined,
+              comisionTecnicoId: comisionTecnicoId ? Number(comisionTecnicoId) : undefined,
+              comisionPagadaAlTecnico: proyecto?.comisionPagadaAlTecnico ?? false,
+              comisionFechaPagoTecnico: proyecto?.comisionFechaPagoTecnico,
             }
 
             if (isEdit) {
@@ -1571,6 +1731,70 @@ function ModalProyectoCompleto({
                   conciliadoBanco: true,
                   facturaId: facRefId,
                 })
+              }
+            }
+
+            // Sincronizar 'Me deben' (Facturas por cobrar) para la mensualidad
+            if (!d.facturas) d.facturas = []
+            const valMantNum = payload.valorMantencion
+            const mantNeto = Math.round(valMantNum / 1.19)
+            const mantIva = valMantNum - mantNeto
+
+            if (payload.debeMensualidad && valMantNum > 0) {
+              const facMantIdx = d.facturas.findIndex(
+                (f) =>
+                  f.direccion === 'POR_COBRAR' &&
+                  f.estado !== 'PAGADA' &&
+                  f.estado !== 'ANULADA' &&
+                  ((f.concepto && f.concepto.toLowerCase().includes(payload.nombreProyecto.toLowerCase().slice(0, 15))) ||
+                    (payload.codigo && f.concepto.includes(payload.codigo))) &&
+                  (f.concepto?.toLowerCase().includes('mantenci') || f.concepto?.toLowerCase().includes('mensual')),
+              )
+              if (facMantIdx >= 0) {
+                d.facturas[facMantIdx] = {
+                  ...d.facturas[facMantIdx],
+                  montoTotal: valMantNum,
+                  montoNeto: mantNeto,
+                  montoIva: mantIva,
+                  contraparteNombre: payload.clienteNombre,
+                  fechaVencimiento: payload.proximaMantencionWeb || today(),
+                }
+              } else {
+                d.facturas.unshift({
+                  id: nextId(d.facturas),
+                  folio: `FAC-${1040 + d.facturas.length}`,
+                  direccion: 'POR_COBRAR',
+                  tipoDoc: 'FACTURA_AFECTA',
+                  empresaId: payload.empresaId,
+                  usuarioId: payload.usuarioId,
+                  contraparteNombre: payload.clienteNombre,
+                  contraparteRut: emp?.rut || '77.892.450-1',
+                  concepto: `Mensualidad Mantención Web y Hosting: ${payload.nombreProyecto} (${payload.clienteNombre})`,
+                  categoria: 'Mantención Web & Hosting',
+                  fechaEmision: today(),
+                  fechaVencimiento: payload.proximaMantencionWeb || today(),
+                  montoNeto: mantNeto,
+                  montoIva: mantIva,
+                  montoTotal: valMantNum,
+                  montoPagado: 0,
+                  estado: 'PENDIENTE',
+                  notas: `Cobro mensualidad pactado los días ${payload.diaCobroMensual ?? 15} de cada mes. Generado desde módulo de Proyectos.`,
+                })
+              }
+            } else if (!payload.debeMensualidad) {
+              const facMantPend = d.facturas.find(
+                (f) =>
+                  f.direccion === 'POR_COBRAR' &&
+                  f.estado !== 'PAGADA' &&
+                  f.estado !== 'ANULADA' &&
+                  ((f.concepto && f.concepto.toLowerCase().includes(payload.nombreProyecto.toLowerCase().slice(0, 15))) ||
+                    (payload.codigo && f.concepto.includes(payload.codigo))) &&
+                  (f.concepto?.toLowerCase().includes('mantenci') || f.concepto?.toLowerCase().includes('mensual')),
+              )
+              if (facMantPend) {
+                facMantPend.montoPagado = facMantPend.montoTotal
+                facMantPend.estado = 'PAGADA'
+                facMantPend.fechaUltimoPago = today()
               }
             }
           })
@@ -1890,7 +2114,7 @@ function ModalProyectoCompleto({
               >
                 {staff.map((u) => (
                   <option key={u.id} value={String(u.id)}>
-                    {u.nombre} — {u.cargo ?? u.rolEtiqueta}
+                    {u.nombre} — {isAptoPmo(u) ? '📊 PMO · ' : ''}{u.cargo ?? u.rolEtiqueta}
                   </option>
                 ))}
               </select>
@@ -2231,11 +2455,45 @@ function ModalProyectoCompleto({
                   <input
                     type="number"
                     min={0}
-                    className={inputCls}
+                    className={cx(inputCls, 'font-extrabold text-emerald-900')}
                     value={valorMantencion}
                     onChange={(e) => setValorMantencion(Number(e.target.value))}
                   />
                 </Field>
+
+                <Field label="Día de Cobro Mensual (1 al 31)">
+                  <div className="space-y-1.5">
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      required={incluyeMantencionWeb}
+                      className={cx(inputCls, 'font-bold text-indigo-900 border-indigo-200 focus:border-indigo-500')}
+                      value={diaCobroMensual}
+                      onChange={(e) => setDiaCobroMensual(Math.min(31, Math.max(1, Number(e.target.value) || 1)))}
+                      placeholder="Ej: 15"
+                    />
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="text-[10px] font-bold text-slate-500">Atajos:</span>
+                      {[1, 5, 10, 15, 20, 25, 30].map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setDiaCobroMensual(d)}
+                          className={cx(
+                            'rounded px-1.5 py-0.5 text-[10px] font-black transition cursor-pointer',
+                            diaCobroMensual === d
+                              ? 'bg-indigo-600 text-white shadow-2xs'
+                              : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200',
+                          )}
+                        >
+                          Día {d}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </Field>
+
                 <Field label="Próxima Mantención">
                   <input
                     type="date"
@@ -2246,6 +2504,183 @@ function ModalProyectoCompleto({
                 </Field>
               </>
             )}
+          </div>
+
+          {/* Selector de Estado de Cobro de la Mensualidad */}
+          {incluyeMantencionWeb && planMantencion !== 'SIN_MENSUALIDAD' && (
+            <div className="rounded-xl border border-sky-200 bg-white p-3 shadow-2xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                  <span>💵</span> Estado del Cobro de Mensualidad
+                </span>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  Cobro pactado los días <strong className="text-indigo-700 font-extrabold">{diaCobroMensual}</strong> de cada mes
+                </span>
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setDebeMensualidad(false)}
+                  className={cx(
+                    'flex items-center gap-2.5 rounded-xl border p-2.5 text-left text-xs font-bold transition cursor-pointer',
+                    !debeMensualidad
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-400/40 shadow-xs'
+                      : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:bg-slate-100',
+                  )}
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white font-black text-sm">
+                    ✓
+                  </span>
+                  <div>
+                    <div className="font-black text-emerald-900">Al día (Sin deuda de mensualidad)</div>
+                    <div className="text-[10px] text-emerald-700 font-medium">
+                      El cliente no adeuda la mantención de este periodo.
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDebeMensualidad(true)}
+                  className={cx(
+                    'flex items-center gap-2.5 rounded-xl border p-2.5 text-left text-xs font-bold transition cursor-pointer',
+                    debeMensualidad
+                      ? 'border-rose-500 bg-rose-50 text-rose-950 ring-2 ring-rose-400/40 shadow-xs'
+                      : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:bg-slate-100',
+                  )}
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-600 text-white font-black text-sm">
+                    ⚠️
+                  </span>
+                  <div>
+                    <div className="font-black text-rose-900">Debe la mensualidad (Pasar a cosas que me deben)</div>
+                    <div className="text-[10px] text-rose-700 font-medium">
+                      Genera cobro por {fmtCLP(valorMantencion || 30000)} en &quot;Finanzas &gt; Me deben (Por Cobrar)&quot;.
+                    </div>
+                  </div>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 💼 COMISIÓN POR VENTA Y DESARROLLO DEL PROYECTO */}
+        <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/70 via-white to-sky-50/40 p-4 space-y-3.5 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200/80 pb-2.5">
+            <div className="flex items-center gap-2">
+              <span className="text-base">💼</span>
+              <span className="text-xs font-black uppercase tracking-wider text-emerald-950">
+                Comisión por Venta / Desarrollo de Software y Web
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setComisionModo('PORCENTAJE')}
+                className={cx(
+                  'rounded-md px-2.5 py-1 font-bold transition',
+                  comisionModo === 'PORCENTAJE'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900',
+                )}
+              >
+                % Porcentaje
+              </button>
+              <button
+                type="button"
+                onClick={() => setComisionModo('MONTO_FIJO')}
+                className={cx(
+                  'rounded-md px-2.5 py-1 font-bold transition',
+                  comisionModo === 'MONTO_FIJO'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900',
+                )}
+              >
+                $ Monto Fijo ($ CLP)
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Colaborador / Técnico Beneficiario">
+              <select
+                className={inputCls}
+                value={comisionTecnicoId ?? ''}
+                onChange={(e) => setComisionTecnicoId(e.target.value ? Number(e.target.value) : undefined)}
+              >
+                <option value="">-- Sin comisión asignada --</option>
+                {staff.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    👨‍🔧 {u.nombre} ({u.rolEtiqueta || 'Colaborador'})
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            {comisionModo === 'PORCENTAJE' ? (
+              <Field label="% Porcentaje de Comisión">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    className={inputCls}
+                    value={comisionPorcentaje}
+                    onChange={(e) => setComisionPorcentaje(Number(e.target.value))}
+                    placeholder="Ej: 30"
+                  />
+                  <span className="font-extrabold text-sm text-slate-600">%</span>
+                </div>
+              </Field>
+            ) : (
+              <Field label="Monto Fijo Directo ($ CLP)">
+                <input
+                  type="number"
+                  min={0}
+                  step={5000}
+                  className={inputCls}
+                  value={comisionMontoFijo}
+                  onChange={(e) => setComisionMontoFijo(Number(e.target.value))}
+                  placeholder="Ej: 300000"
+                />
+              </Field>
+            )}
+
+            <div className="flex flex-col justify-end">
+              <div className="rounded-xl border border-emerald-300 bg-white p-2.5 text-center shadow-2xs">
+                <div className="text-[10px] font-extrabold uppercase text-slate-500 tracking-wider">
+                  Monto Estimado Comisión
+                </div>
+                <div className="font-mono text-base font-black text-emerald-700">
+                  {fmtCLP(
+                    comisionModo === 'PORCENTAJE'
+                      ? Math.round((Number(valorProyecto) || 0) * (Number(comisionPorcentaje) || 0) / 100)
+                      : Number(comisionMontoFijo) || 0,
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-emerald-200/80 bg-white/90 p-3 text-xs flex items-start gap-2.5 text-slate-700">
+            <span className="text-base mt-0.5">ℹ️</span>
+            <div>
+              <div className="font-extrabold text-emerald-950">
+                Condición de Pago en Finanzas:
+              </div>
+              <div className="text-[11px] text-slate-600 mt-0.5">
+                {estadoCobro === 'PAGADO' || (Number(montoCobrado) >= Number(valorProyecto) && Number(valorProyecto) > 0) ? (
+                  <span className="text-emerald-700 font-bold">
+                    ✅ <strong>Habilitada para liquidar:</strong> El cliente ya completó el pago del proyecto ({fmtCLP(Number(valorProyecto))}). Ya está disponible para liquidar y asentar en el Libro de Caja.
+                  </span>
+                ) : (
+                  <span className="text-amber-800 font-medium">
+                    ⏳ <strong>En espera del pago del cliente:</strong> Actualmente cobrado {fmtCLP(Number(montoCobrado) || 0)} de {fmtCLP(Number(valorProyecto) || 0)}. La comisión se desbloqueará automáticamente para liquidar al colaborador cuando el cliente complete el pago total.
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
         </div>
 

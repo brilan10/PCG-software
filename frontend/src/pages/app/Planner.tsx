@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { DragEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
@@ -9,7 +9,7 @@ import type { DatosClienteForm } from '@/lib/actions'
 import { ESTADOS_OT, ESTADO_OT_LABEL, isAptoTecnico } from '@/lib/types'
 import type { OT, Prioridad } from '@/lib/types'
 import {
-  addDays, calcAlertas, diffDays, fmtCLP, fmtFecha, fmtFechaHora, isoDate, today,
+  addDays, calcAlertas, diffDays, fmtCLP, fmtFecha, fmtFechaHora, getItemPrice, getItemSubtotal, isoDate, today,
   TAREAS_MANTENCION, TAREAS_PROYECTO_WEB, TAREAS_SOFTWARE_MEDIDA, TAREAS_DISENO_BRANDING,
 } from '@/lib/util'
 import { otTone } from '@/lib/tones'
@@ -30,6 +30,35 @@ const VIEWS: [View, string][] = [
   ['lista', '≡ Tabla'],
 ]
 
+function getSemanaActualBounds(refDateStr: string = today()): { lunes: string; domingo: string } {
+  const ref = new Date(refDateStr + 'T12:00:00')
+  const dayOfWeek = ref.getDay()
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
+  const monday = new Date(ref)
+  monday.setDate(ref.getDate() + diffToMonday)
+  const sunday = new Date(monday)
+  sunday.setDate(monday.getDate() + 6)
+  return {
+    lunes: monday.toISOString().slice(0, 10),
+    domingo: sunday.toISOString().slice(0, 10),
+  }
+}
+
+function isOTEnSemanaActual(ot: OT, refDateStr: string = today()): boolean {
+  const { lunes, domingo } = getSemanaActualBounds(refDateStr)
+  const fechaOT = ot.fin || ot.inicio || (ot.creado ? ot.creado.slice(0, 10) : '')
+  if (!fechaOT) return true
+  const f = fechaOT.slice(0, 10)
+  return f >= lunes && f <= domingo
+}
+
+function isOTEnMesActual(ot: OT, refDateStr: string = today()): boolean {
+  const mesActual = refDateStr.slice(0, 7)
+  const fechaOT = ot.fin || ot.inicio || (ot.creado ? ot.creado.slice(0, 10) : '')
+  if (!fechaOT) return true
+  return fechaOT.slice(0, 7) === mesActual
+}
+
 export default function OTPage() {
   const { user } = useStore()
   return user!.rol === 'CLIENTE_EMPRESA' || user!.rol === 'CLIENTE_PERSONA' ? <ClientOTs /> : <Planner />
@@ -40,6 +69,8 @@ function Planner() {
   const sc = useScope()
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState<View>('todas')
+  const [fPeriodo, setFPeriodo] = useState<'SEMANA' | 'MES' | 'TODAS'>('SEMANA')
+  const boundsSemana = useMemo(() => getSemanaActualBounds(today()), [])
   const [fTec, setFTec] = useState('')
   const [fPrio, setFPrio] = useState('')
   const [fEstado, setFEstado] = useState('')
@@ -53,12 +84,19 @@ function Planner() {
   const [repTecnicoId, setRepTecnicoId] = useState<string>('')
   const [repFechaDesde, setRepFechaDesde] = useState<string>('2026-11-01')
   const [repFechaHasta, setRepFechaHasta] = useState<string>(today())
+  const [openTab, setOpenTab] = useState<'tareas' | 'servicios' | 'calendario' | 'pago' | 'historial' | 'comentarios' | undefined>(undefined)
   const canManage = user!.rol === 'ADMIN' || user!.rol === 'DOC_PROCESS'
   const openId = params.get('ot') ? Number(params.get('ot')) : null
-  const open = (id: number | null) => setParams(id ? { ot: String(id) } : {}, { replace: true })
+  const open = (
+    id: number | null,
+    tabInicial?: 'tareas' | 'servicios' | 'calendario' | 'pago' | 'historial' | 'comentarios',
+  ) => {
+    setOpenTab(tabInicial)
+    setParams(id ? { ot: String(id) } : {}, { replace: true })
+  }
 
   const tecnicosDisponibles = useMemo(
-    () => db.usuarios.filter((u) => u.rol === 'WORKER' || u.rol === 'ADMIN' || isAptoTecnico(u)),
+    () => db.usuarios.filter((u) => (['WORKER', 'ADMIN', 'DOC_PROCESS'].includes(u.rol) || isAptoTecnico(u)) && u.activo !== false),
     [db.usuarios],
   )
 
@@ -73,10 +111,10 @@ function Planner() {
 
     const totalOTs = otsFiltradas.length
     const terminadas = otsFiltradas.filter((o) => o.estado === 'ENTREGADO' || o.estado === 'LISTO')
-    const totalGenerado = otsFiltradas.reduce((acc, o) => acc + (o.costoTotal || 0), 0)
+    const totalGenerado = otsFiltradas.reduce((acc, o) => acc + (o.total || o.costoTotal || 0), 0)
     const totalEnFinanzas = otsFiltradas
       .filter((o) => o.registradoEnFinanzas)
-      .reduce((acc, o) => acc + (o.costoTotal || 0), 0)
+      .reduce((acc, o) => acc + (o.total || o.costoTotal || 0), 0)
     const promedioPorOT = totalOTs > 0 ? Math.round(totalGenerado / totalOTs) : 0
 
     // Agrupación y desglose de servicios realizados
@@ -134,15 +172,24 @@ function Planner() {
               ? o.tipo === 'DISENO_BRANDING'
               : o.tipo === 'MANTENIMIENTO' || o.tipo === 'UPGRADE' || o.tipo === 'CONSULTORIA')
         const matchProy = !fProyecto || String(o.proyectoId) === fProyecto
+        const matchPeriodo =
+          fPeriodo === 'TODAS'
+            ? true
+            : fPeriodo === 'SEMANA'
+              ? isOTEnSemanaActual(o)
+              : isOTEnMesActual(o)
         const matchQ =
           !q ||
           `${o.codigo} ${o.titulo} ${emp?.razonSocial ?? ''} ${cli?.nombre ?? ''} ${o.horaCita ?? ''} ${proy?.nombreProyecto ?? ''} ${proy?.codigo ?? ''}`
             .toLowerCase()
             .includes(q.toLowerCase())
-        return matchTec && matchPrio && matchEst && matchTipoCli && matchCat && matchProy && matchQ
+        return matchTec && matchPrio && matchEst && matchTipoCli && matchCat && matchProy && matchPeriodo && matchQ
       }),
-    [sc.ots, fTec, fPrio, fEstado, fTipoCli, fCategoria, fProyecto, q, db.empresas, db.usuarios, db.proyectosWeb],
+    [sc.ots, fTec, fPrio, fEstado, fTipoCli, fCategoria, fProyecto, fPeriodo, q, db.empresas, db.usuarios, db.proyectosWeb],
   )
+
+  const otsSemanaCount = useMemo(() => sc.ots.filter((o) => isOTEnSemanaActual(o)).length, [sc.ots])
+  const otsMesCount = useMemo(() => sc.ots.filter((o) => isOTEnMesActual(o)).length, [sc.ots])
 
   const proyectosCount = sc.ots.filter((o) => o.tipo === 'WEB_SOFTWARE' || o.tipo === 'DESARROLLO' || Boolean(o.proyectoId)).length
   const brandingCount = sc.ots.filter((o) => o.tipo === 'DISENO_BRANDING').length
@@ -155,6 +202,13 @@ function Planner() {
         subtitle={`Visualización completa de las ${sc.ots.length} OT del sistema: Proyectos Web, Desarrollo, Branding y Mantención`}
         actions={
           <div className="flex flex-wrap gap-2">
+            <Link
+              to="/app/analitica"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition shadow-2xs"
+              title="Abrir panel completo de analítica y business intelligence"
+            >
+              📈 Analítica & BI
+            </Link>
             <Btn
               variant={showReporteTecnicos ? 'primary' : 'secondary'}
               onClick={() => setShowReporteTecnicos((prev) => !prev)}
@@ -391,7 +445,7 @@ function Planner() {
                       </div>
                       <div className="text-right">
                         <div className="text-sm font-black text-emerald-700">
-                          {fmtCLP(o.costoTotal || 0)}
+                          {fmtCLP(o.total || o.costoTotal || 0)}
                         </div>
                         <div className="text-[10px] font-bold text-indigo-600 hover:underline">
                           Abrir Detalle →
@@ -405,6 +459,102 @@ function Planner() {
           </div>
         </Card>
       )}
+
+      {/* Barra de Período Temporal: Esta Semana, Este Mes, Historial */}
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-emerald-300 bg-gradient-to-r from-emerald-50 via-teal-50/50 to-white p-3 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-black uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-600 text-white text-xs">
+              📅
+            </span>
+            <span>Período de Trabajos:</span>
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setFPeriodo('SEMANA')}
+            className={cx(
+              'inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition shadow-2xs',
+              fPeriodo === 'SEMANA'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'border border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-100/70',
+            )}
+          >
+            <span>⚡ Solo Esta Semana</span>
+            <span
+              className={cx(
+                'rounded-full px-2 py-0.5 text-[10px] font-black',
+                fPeriodo === 'SEMANA' ? 'bg-emerald-800 text-white' : 'bg-emerald-100 text-emerald-800',
+              )}
+            >
+              {otsSemanaCount} OT
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFPeriodo('MES')}
+            className={cx(
+              'inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition shadow-2xs',
+              fPeriodo === 'MES'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100',
+            )}
+          >
+            <span>🗓️ Este Mes (Noviembre)</span>
+            <span
+              className={cx(
+                'rounded-full px-2 py-0.5 text-[10px] font-black',
+                fPeriodo === 'MES' ? 'bg-emerald-800 text-white' : 'bg-slate-100 text-slate-700',
+              )}
+            >
+              {otsMesCount} OT
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFPeriodo('TODAS')}
+            className={cx(
+              'inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition shadow-2xs',
+              fPeriodo === 'TODAS'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100',
+            )}
+          >
+            <span>🌐 Todo el Historial</span>
+            <span
+              className={cx(
+                'rounded-full px-2 py-0.5 text-[10px] font-black',
+                fPeriodo === 'TODAS' ? 'bg-emerald-800 text-white' : 'bg-slate-100 text-slate-700',
+              )}
+            >
+              {sc.ots.length} OT
+            </span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          {fPeriodo === 'SEMANA' && (
+            <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-100/90 px-3 py-1 font-bold text-emerald-950 border border-emerald-300">
+              <span>✨</span>
+              <span>
+                Semana en curso: <strong>{fmtFecha(boundsSemana.lunes)} al {fmtFecha(boundsSemana.domingo)}</strong> (se ocultan OTs de otras semanas)
+              </span>
+            </span>
+          )}
+          {fPeriodo === 'MES' && (
+            <span className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1 font-bold text-slate-700">
+              <span>🗓️</span> Mes de Noviembre 2026
+            </span>
+          )}
+          {fPeriodo === 'TODAS' && (
+            <span className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1 font-bold text-slate-600">
+              <span>🌐</span> Historial sin filtro de fecha
+            </span>
+          )}
+        </div>
+      </div>
 
       {/* Selector de Categoría principal: Proyectos Web, Branding, Mantención */}
       <div className="mb-3 flex flex-wrap items-center gap-1.5 border-b border-slate-200/80 pb-3">
@@ -534,9 +684,13 @@ function Planner() {
           <option value="NATURAL">👤 Solo Clientes Naturales</option>
         </select>
         <select className={`${inputCls} !w-44`} value={fTec} onChange={(e) => setFTec(e.target.value)}>
-          <option value="">Todos los técnicos</option>
+          <option value="">Todo el personal / técnicos</option>
           <option value="0">Sin asignar</option>
-          {db.usuarios.filter((u) => u.rol === 'WORKER').map((w) => <option key={w.id} value={w.id}>{w.nombre}</option>)}
+          {tecnicosDisponibles.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.rol === 'ADMIN' ? '👑' : w.rol === 'DOC_PROCESS' ? '💼' : '👨‍🔧'} {w.nombre}
+            </option>
+          ))}
         </select>
         <select className={`${inputCls} !w-36`} value={fPrio} onChange={(e) => setFPrio(e.target.value)}>
           <option value="">Toda prioridad</option>
@@ -554,7 +708,7 @@ function Planner() {
       {view === 'gantt' && <Gantt ots={ots} open={open} />}
       {view === 'lista' && <ListView ots={ots} open={open} />}
 
-      <OTDrawer otId={openId} onClose={() => open(null)} />
+      <OTDrawer otId={openId} initialTab={openTab} onClose={() => open(null)} />
       {agendarHora && (
         <AgendarHoraModal
           onClose={() => setAgendarHora(false)}
@@ -599,7 +753,13 @@ function Planner() {
 }
 
 // ---------- Vista Completa de Todas las OT ----------
-function AllOTsView({ ots, open }: { ots: OT[]; open: (id: number) => void }) {
+function AllOTsView({
+  ots,
+  open,
+}: {
+  ots: OT[]
+  open: (id: number, tabInicial?: 'tareas' | 'servicios') => void
+}) {
   if (ots.length === 0) {
     return <Empty>No hay órdenes de trabajo con los filtros seleccionados.</Empty>
   }
@@ -621,13 +781,14 @@ function OTCard({
   showStateBadge,
 }: {
   ot: OT
-  open: (id: number) => void
+  open: (id: number, tabInicial?: 'tareas' | 'servicios') => void
   draggable?: boolean
   onDragStart?: (e: DragEvent) => void
   showStateBadge?: boolean
 }) {
   const { db, user, mutate } = useStore()
   const canManage = user?.rol === 'ADMIN' || user?.rol === 'DOC_PROCESS'
+  const canWork = canManage || user?.rol === 'WORKER'
   const tec = db.usuarios.find((u) => u.id === ot.tecnicoId)
   const emp = db.empresas.find((e) => e.id === ot.empresaId)
   const cli = db.usuarios.find((u) => u.id === ot.usuarioId)
@@ -665,12 +826,27 @@ function OTCard({
       <div className={cx('mt-1 text-sm font-semibold leading-snug text-slate-900', ot.estado === 'CANCELADA' && 'line-through text-slate-500')}>
         {ot.titulo}
       </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
-        <span className={cx('rounded-md px-1.5 py-0.5 text-[10px] font-bold', emp ? 'bg-indigo-50 text-indigo-700' : 'bg-teal-50 text-teal-700')}>
-          {emp ? '🏢 B2B' : '👤 Natural'}
-        </span>
-        <span className="font-medium">{emp?.razonSocial ?? cli?.nombre}</span>
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 text-xs text-slate-600">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className={cx('rounded-md px-1.5 py-0.5 text-[10px] font-bold shrink-0', emp ? 'bg-indigo-50 text-indigo-700' : 'bg-teal-50 text-teal-800 border border-teal-200')}>
+            {emp ? '🏢 Empresa B2B' : '👤 Persona Natural'}
+          </span>
+          <span className="font-medium truncate">{emp?.razonSocial ?? cli?.nombre}</span>
+        </div>
+        {ot.total > 0 && (
+          <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-extrabold text-emerald-700 shrink-0">
+            {fmtCLP(ot.total)}
+          </span>
+        )}
       </div>
+      {ot.serviciosRealizados && ot.serviciosRealizados.length > 0 && (
+        <div className="mt-1.5 rounded-lg border border-sky-200 bg-sky-50/70 px-2 py-1 text-[11px] text-sky-950">
+          <div className="font-bold">🛠️ {ot.serviciosRealizados.length} trabajo(s) realizado(s):</div>
+          <div className="truncate text-[10px] text-sky-800">
+            {ot.serviciosRealizados.map((s) => `${s.descripcion} (${fmtCLP(getItemPrice(s))})`).join(' · ')}
+          </div>
+        </div>
+      )}
       {proy && (
         <Link
           to="/app/proyectos"
@@ -714,30 +890,43 @@ function OTCard({
         )}
       </div>
 
-      {/* Controles rápidos de Admin directamente en la tarjeta */}
-      {canManage && ot.estado !== 'ENTREGADO' && ot.estado !== 'CANCELADA' && (
+      {/* Controles rápidos de Taller y Administración directamente en la tarjeta */}
+      {canWork && (
         <div
-          className="mt-2.5 flex items-center justify-end gap-1.5 border-t border-slate-100 pt-2"
+          className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-2"
           onClick={(e) => e.stopPropagation()}
         >
           <button
             type="button"
-            onClick={() =>
-              mutate((d) => cambiarEstadoOT(d, ot.id, 'ENTREGADO', `Marcada como Terminada por ${user?.nombre}`))
-            }
-            className="rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100"
+            onClick={() => open(ot.id, 'servicios')}
+            className="rounded-lg bg-sky-50 px-2 py-1 text-[11px] font-bold text-sky-800 transition hover:bg-sky-100"
           >
-            ✓ Terminada
+            🛠️ Trabajos / Boleta
           </button>
-          <button
-            type="button"
-            onClick={() =>
-              mutate((d) => cambiarEstadoOT(d, ot.id, 'CANCELADA', `Cancelada por ${user?.nombre}`))
-            }
-            className="rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-600 transition hover:bg-rose-100"
-          >
-            ✕ Cancelar
-          </button>
+          {ot.estado !== 'ENTREGADO' && ot.estado !== 'CANCELADA' && (
+            <button
+              type="button"
+              onClick={() =>
+                mutate((d) =>
+                  cambiarEstadoOT(d, ot.id, 'ENTREGADO', `Terminada y boleta enviada por ${user?.nombre}`),
+                )
+              }
+              className="rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100"
+            >
+              ✓ Terminar + Boleta
+            </button>
+          )}
+          {canManage && ot.estado !== 'ENTREGADO' && ot.estado !== 'CANCELADA' && (
+            <button
+              type="button"
+              onClick={() =>
+                mutate((d) => cambiarEstadoOT(d, ot.id, 'CANCELADA', `Cancelada por ${user?.nombre}`))
+              }
+              className="rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-600 transition hover:bg-rose-100"
+            >
+              ✕ Cancelar
+            </button>
+          )}
         </div>
       )}
     </motion.div>
@@ -810,7 +999,12 @@ function Board({ ots, open }: { ots: OT[]; open: (id: number) => void }) {
 // ---------- Por trabajador ----------
 function Lanes({ ots, open }: { ots: OT[]; open: (id: number) => void }) {
   const { db } = useStore()
-  const lanes = [...db.usuarios.filter((u) => u.rol === 'WORKER' && u.activo).map((w) => ({ w, id: w.id as number | undefined })), { w: undefined, id: undefined }]
+  const lanes = [
+    ...db.usuarios
+      .filter((u) => ['WORKER', 'ADMIN', 'DOC_PROCESS'].includes(u.rol) && u.activo !== false)
+      .map((w) => ({ w, id: w.id as number | undefined })),
+    { w: undefined, id: undefined },
+  ]
   return (
     <div className="space-y-4">
       {lanes.map(({ w, id }) => {
@@ -1185,11 +1379,22 @@ function NuevaOT({
   const [prioridad, setPrioridad] = useState<Prioridad>('MEDIA')
   const [horaCita, setHoraCita] = useState<string>('10:30')
   const [modalidadAtencion, setModalidadAtencion] = useState<'LABORATORIO' | 'DOMICILIO'>('LABORATORIO')
+
+  const esEmpresaPlanner = clienteForm.tipoCliente === 'EMPRESA' || Boolean(proyInicial)
+  const esMasDeUnEquipoPlanner = equipoIds.length >= 2
+  const permiteRangoDiasPlanner = esEmpresaPlanner || esMasDeUnEquipoPlanner
+
   const [plan, setPlan] = useState<OTScheduleValue>({
     inicio: today(),
-    fin: addDays(today(), proyInicial ? 14 : 4),
+    fin: permiteRangoDiasPlanner ? addDays(today(), proyInicial ? 14 : 4) : today(),
     tecnicoId: proyInicial?.responsableId ?? 3,
   })
+
+  useEffect(() => {
+    if (!permiteRangoDiasPlanner && plan.fin !== plan.inicio) {
+      setPlan((prev) => ({ ...prev, fin: prev.inicio }))
+    }
+  }, [permiteRangoDiasPlanner, plan.inicio, plan.fin])
   const [total, setTotal] = useState(() => proyInicial ? String(proyInicial.valorProyecto) : '')
 
   // Planificador de Tareas / Fases (inicia limpio para permitir agregar una por una)
@@ -1372,7 +1577,11 @@ function NuevaOT({
         </Field>
 
         <div className="sm:col-span-2">
-          <OTSchedulerCalendar value={plan} onChange={setPlan} />
+          <OTSchedulerCalendar
+            value={plan}
+            onChange={setPlan}
+            singleDayOnly={!permiteRangoDiasPlanner}
+          />
         </div>
 
         {equiposCli.length > 0 && (
@@ -1589,7 +1798,7 @@ function ClientOTs() {
         subtitle="Seguimiento en vivo de tus equipos, horas reservadas de mantención, comprobantes de pago y facturas"
         actions={
           <Btn onClick={() => setAgendar(true)}>
-            📅 Agendar Hora de Mantención
+            📅 Agendar Hora
           </Btn>
         }
       />
@@ -1602,7 +1811,7 @@ function ClientOTs() {
               Reserva una hora directamente en el calendario de nuestro laboratorio o solicita retiro a domicilio.
             </p>
             <div className="mt-4">
-              <Btn onClick={() => setAgendar(true)}>📅 Generar Hora de Mantención Ahora</Btn>
+              <Btn onClick={() => setAgendar(true)}>📅 Agendar Hora</Btn>
             </div>
           </div>
         </Card>
@@ -1667,27 +1876,73 @@ function ClientOTs() {
                 <div className="mt-4 grid gap-2 text-sm text-slate-600 sm:grid-cols-5">
                   <div>
                     <span className="text-xs text-slate-400">Fecha y Hora Reservada</span><br />
-                    <span className="font-semibold text-slate-900">
-                      {fmtFecha(o.inicio)} {o.horaCita ? `· ${o.horaCita} hrs` : ''}
+                    <span className="font-extrabold text-slate-900 text-sm">
+                      📅 {fmtFecha(o.inicio)} · <span className="text-emerald-700">🕒 {o.horaCita || '10:30'} hrs</span>
                     </span>
-                    <div className="text-[11px] text-emerald-700">
+                    <div className="text-[11px] text-emerald-700 font-semibold">
                       {o.modalidadAtencion === 'DOMICILIO' ? '🚗 Retiro / Domicilio' : '🏢 Laboratorio PCG SPA'}
                     </div>
                   </div>
                   <div><span className="text-xs text-slate-400">Entrega estimada</span><br />{fmtFecha(o.fin)}</div>
                   <div>
                     <span className="text-xs text-slate-400">Técnico asignado</span><br />
-                    {tec?.nombre ?? 'Equipo Técnico PCG'}
+                    <span className="font-semibold text-slate-900">{tec?.nombre ?? 'Equipo Técnico PCG'}</span>
                   </div>
-                  <div><span className="text-xs text-slate-400">Monto</span><br />{o.total ? fmtCLP(o.total) : '—'}</div>
                   <div>
-                    <span className="text-xs text-slate-400">Pago y factura</span><br />
+                    <span className="text-xs text-slate-400">Total Boleta</span><br />
+                    <span className="font-extrabold text-emerald-700">{fmtCLP(o.total || (o.serviciosRealizados ?? []).reduce((a, b) => a + (b.subtotal ?? b.precioUnitario * b.cantidad), 0))}</span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-400">Estado de pago</span><br />
                     <Badge tone={o.estadoPago === 'PAGADO' ? 'green' : o.estadoPago === 'VERIFICANDO' ? 'blue' : 'amber'}>
                       Pago {o.estadoPago.toLowerCase()}
                     </Badge>
                     {o.numeroFactura && <span className="ml-2 text-xs font-semibold text-emerald-700">Factura {o.numeroFactura}</span>}
                   </div>
                 </div>
+
+                {/* Detalle en vivo de Trabajos y lo que se cobrará en Boleta */}
+                {(() => {
+                  const itemsCliente = (o.serviciosRealizados && o.serviciosRealizados.length > 0)
+                    ? o.serviciosRealizados
+                    : (o.total > 0 ? [{
+                        id: `SRV-CL-${o.id}`,
+                        descripcion: o.titulo.split('(')[0].split('—')[0].split('-')[0].trim() || 'Servicio de Mantención',
+                        cantidad: 1,
+                        precioUnitario: o.total,
+                        subtotal: o.total,
+                        total: o.total,
+                      }] : [])
+                  if (itemsCliente.length === 0) return null
+                  return (
+                    <div className="mt-3.5 rounded-xl border border-emerald-300/80 bg-emerald-50/50 p-3 shadow-2xs">
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-xs border-b border-emerald-200/80 pb-1.5 mb-2">
+                        <span className="font-extrabold text-emerald-950 flex items-center gap-1.5">
+                          <span>🧾</span> Trabajos y Servicios en Boleta ({itemsCliente.length})
+                        </span>
+                        <span className="font-black text-emerald-800 font-mono text-xs">
+                          Total Boleta: {fmtCLP(o.total || itemsCliente.reduce((a, b) => a + getItemSubtotal(b), 0))} (IVA incl.)
+                        </span>
+                      </div>
+                      <div className="divide-y divide-emerald-100 text-xs">
+                        {itemsCliente.map((it, idx) => (
+                          <div key={it.id || idx} className="py-1.5 flex items-center justify-between text-slate-700">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[10px] font-bold text-slate-400 font-mono">{idx + 1}.</span>
+                              <span className="font-semibold text-slate-900">{it.descripcion}</span>
+                              <span className="rounded bg-white px-1.5 py-0.2 text-[10px] font-bold text-slate-500 border border-slate-200">
+                                {it.cantidad} {it.cantidad === 1 ? 'unidad' : 'unidades'}
+                              </span>
+                            </div>
+                            <span className="font-mono font-bold text-slate-900">
+                              {fmtCLP(getItemSubtotal(it))}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })()}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-xs">
                   <div>
                     {o.comprobanteNombre ? (

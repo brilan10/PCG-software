@@ -170,6 +170,9 @@ CREATE TABLE cotizaciones (
     estado VARCHAR(50) DEFAULT 'BORRADOR',
     fecha DATE NOT NULL,
     valida_hasta DATE NOT NULL,
+    ot_id INT NULL,
+    emitida_por INT DEFAULT 1,
+    pagos_json JSON NULL,
     INDEX idx_cot_numero (numero),
     INDEX idx_cot_ticket (ticket_id),
     INDEX idx_cot_empresa (empresa_id)
@@ -419,6 +422,33 @@ CREATE TABLE correos (
     asunto VARCHAR(255) NOT NULL,
     cuerpo TEXT NOT NULL,
     fecha DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 22. CONTRATOS DE SERVICIOS Y PLANES RECURRENTES (REDES SOCIALES, EDICIÓN FOTOS/VIDEOS, PACKS MULTIMEDIA, BRANDING)
+DROP TABLE IF EXISTS contratos_servicio;
+CREATE TABLE contratos_servicio (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    codigo VARCHAR(50) UNIQUE NOT NULL,
+    empresa_id INT NULL,
+    usuario_id INT NOT NULL,
+    tipo VARCHAR(50) NOT NULL,
+    nombre_servicio VARCHAR(255) NOT NULL,
+    descripcion TEXT NULL,
+    duracion_meses INT DEFAULT 1,
+    frecuencia_entregables VARCHAR(255) NULL,
+    fecha_inicio DATE NOT NULL,
+    fecha_fin DATE NOT NULL,
+    proxima_renovacion DATE NOT NULL,
+    monto_mensual BIGINT NOT NULL,
+    monto_total_contrato BIGINT NOT NULL,
+    estado VARCHAR(50) DEFAULT 'ACTIVO',
+    responsable_id INT NOT NULL,
+    area VARCHAR(100) NULL,
+    notas TEXT NULL,
+    fecha_registro DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_contratos_codigo (codigo),
+    INDEX idx_contratos_empresa (empresa_id),
+    INDEX idx_contratos_usuario (usuario_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

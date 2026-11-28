@@ -45,8 +45,8 @@ export const CATEGORIA_INV_META: Record<
     prefix: 'INV-LIC',
   },
   REPUESTO: {
-    label: 'Repuestos y Componentes Hardware (SSD, RAM, Fuentes, Pantallas)',
-    short: 'Repuestos HW',
+    label: 'Repuestos y Componentes Hardware (PC, Servidores, Discos SAS, RAM ECC, Fuentes)',
+    short: 'Repuestos / Componentes Servidor',
     icon: '🔩',
     tone: 'amber',
     rubroCaja: 'REPUESTOS',
@@ -61,9 +61,9 @@ export const CATEGORIA_INV_META: Record<
     prefix: 'INV-INS',
   },
   EQUIPO_INTERNO: {
-    label: 'Equipos y Activos Internos de PCG SPA',
-    short: 'Equipos Internos',
-    icon: '💻',
+    label: 'Equipos, Servidores y Activos Internos de PCG SPA',
+    short: 'Equipos / Servidores',
+    icon: '🖥️',
     tone: 'slate',
     rubroCaja: 'EQUIPOS',
     prefix: 'INV-EQP',

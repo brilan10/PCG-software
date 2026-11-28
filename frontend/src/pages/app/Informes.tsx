@@ -511,7 +511,7 @@ export function InformeDetailPage() {
 
       {enviado && (
         <div className="mb-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900 print:hidden">
-          ✓ Informe despachado a la bandeja de correos simulados.
+          ✓ Informe despachado exitosamente a la bandeja de correos.
         </div>
       )}
 

@@ -23,7 +23,9 @@ export const ticketTone: Record<EstadoTicket, Tone> = {
 export const cotTone: Record<EstadoCot, Tone> = {
   BORRADOR: 'slate',
   ENVIADA: 'violet',
+  EN_PROCESO: 'blue',
   ACEPTADA: 'green',
+  CADUCADA: 'amber',
   RECHAZADA: 'red',
 }
 

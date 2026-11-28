@@ -1,0 +1,194 @@
+================================================================================
+   PLAN DE IMPLEMENTACION: INTEGRACION BANCARIA & CONCILIACION AUTOMATICA
+                    PCG SPA SOFTWARE — BANCO EN VIVO
+================================================================================
+Fecha de creación: 20 de Noviembre de 2026
+Destino: Escritorio de Brilan Bugueño (CEO PCG SPA)
+Objetivo: Conectar la cuenta corriente empresa (Banco de Chile / Edwards)
+          con PCG Software para sincronizar cartola y conciliar cobros/pagos
+          de forma 100% automática o semi-automática con 1 clic.
+================================================================================
+
+INDICE DEL PLAN:
+1. RESUMEN EJECUTIVO & DECISION ESTRATEGICA
+2. COMPARATIVA DE PROVEEDORES (Fintoc vs API Gateway vs Floid)
+3. PASO 0 (CRITICO): SEGURIDAD Y USUARIO SOLO CONSULTA EN EL BANCO
+4. ARQUITECTURA TECNICA EN PCG SOFTWARE
+5. FASES DE IMPLEMENTACION PASO A PASO (1 a 5)
+6. CRITERIOS DEL ALGORITMO DE CONCILIACION (MATCHING INTELIGENTE)
+7. ESTIMACION DE COSTOS, TIEMPOS Y RECOMENDACION FINAL
+
+--------------------------------------------------------------------------------
+1. RESUMEN EJECUTIVO & DECISION ESTRATEGICA
+--------------------------------------------------------------------------------
+Actualmente en PCG Software:
+- El módulo de Finanzas cuenta con Saldo Disponible, Movimientos de Caja, Facturas
+  y la pestaña "Banco" donde hoy se pueden registrar y marcar movimientos conciliados.
+- El objetivo de esta integración es que el sistema lea directamente la cartola real
+  del banco (abonos por transferencias de clientes y cargos por compras/combustible)
+  para que:
+  a) Detecte transferencias entrantes de clientes (Mainsa, La Romana, etc.).
+  b) Marque automáticamente como "PAGADA" la factura o mensualidad web respectiva.
+  c) Coteje gastos de combustible, compras de repuestos/servidores y nómina.
+
+--------------------------------------------------------------------------------
+2. COMPARATIVA DE AGREGADORES OPEN BANKING EN CHILE
+--------------------------------------------------------------------------------
+A) FINTOC (fintoc.com)
+   - Pros:
+     * El estándar de la industria en Chile.
+     * Documentación y SDKs oficiales para PHP, Python y Node.js.
+     * Webhooks en tiempo real cuando ingresa un movimiento.
+     * Conexión bancaria muy estable mediante Fintoc Link.
+   - Contras:
+     * Modelo SaaS pensado para empresas con volumen mediano/grande.
+     * Planes mensuales fijos que pueden rondar 1 a 2 UF/mes tras el periodo de prueba.
+   - Ideal para: Si buscas cero mantención de scrapers y soporte corporativo 24/7.
+
+B) API GATEWAY (apigateway.cl)
+   - Pros:
+     * Hecho en Chile y enfocado en pymes y desarrolladores locales.
+     * Soporta directamente Banco de Chile / Edwards Portal Empresas.
+     * Modelo "Pay-as-you-go" por saldo/créditos de consulta (mucho más económico
+       para consultar 1 o 2 veces al día que pagar un plan mensual fijo).
+     * Librería lista en PHP (ideal para nuestro backend en PHP/cPanel).
+   - Contras:
+     * Menor infraestructura de marketing que Fintoc, pero muy funcional para cartolas.
+   - Ideal para: Solución costo-eficiente directa para PCG SPA.
+
+C) FLOID (floid.com)
+   - Pros:
+     * Fuerte en conciliación bancaria y conexión con SII / facturación electrónica.
+     * Buena interfaz y reportes listos.
+   - Contras:
+     * Orientado a contratos anuales o empresas de cobranza / factoring.
+   - Ideal para: Cuando la empresa facture cientos de millones y requiera auditoría formal.
+
+--------------------------------------------------------------------------------
+3. PASO 0 (CRITICO DE SEGURIDAD): USUARIO "SOLO CONSULTA" EN EL BANCO
+--------------------------------------------------------------------------------
+REGLA DE ORO DE SEGURIDAD BANCARIA:
+Nunca, bajo ninguna circunstancia, se ingresan las credenciales del Administrador
+o Apoderado principal de la cuenta de Banco de Chile en una API o script.
+
+Procedimiento previo en Banco de Chile / Edwards Portal Empresas:
+1. Ingresar al portal de Banco de Chile con el RUT de PCG SPA y clave de apoderado.
+2. Ir al menú: "Administración de Usuarios" o "Facultades / Perfiles".
+3. Crear un nuevo usuario secundario (por ejemplo: `pcg_consulta` o `robot_api`).
+4. Asignarle perfil estrictamente de CONSULTA:
+   - Habilitado: Consulta de Saldo, Consulta de Cartola y Movimientos del Día/Históricos.
+   - Deshabilitado: Transferencias a terceros, pago a proveedores, solicitud de créditos,
+     transferencias internacionales y firmas digitales.
+   - Sin DigiPass / MiPass de autorización de pagos.
+5. De esta manera, aunque cualquier credencial llegara a verse expuesta, es imposible
+   que alguien pueda mover un solo peso de la cuenta.
+
+--------------------------------------------------------------------------------
+4. ARQUITECTURA TECNICA EN PCG SOFTWARE
+--------------------------------------------------------------------------------
+Flujo de datos:
+
+  [Banco de Chile Empresa] 
+          │ (Credenciales solo consulta / Link bancario)
+          ▼
+   [Agregador API] (Fintoc o APIGateway.cl)
+          │
+          │ Webhook HTTP POST o Cron Job PHP (cada 1 hora / 1 clic en Finanzas)
+          ▼
+   [Backend PCG] (`backend/api/banco_sync.php`)
+          │
+          ├── Guarda en tabla `banco_movimientos` (id_transaccion, fecha, monto, rut_origen, glosa)
+          ├── Ejecuta Motor de Conciliación Automática:
+          │     ├── ¿Coincide monto y RUT con Factura PENDIENTE? -> Marca PAGADA + Ingreso en Caja
+          │     ├── ¿Coincide con Cobro Mensualidad Web? -> Actualiza proxima fecha y pasa a Cobrado
+          │     └── ¿Es Egreso conocido (Copec/Shell/Chilexpress)? -> Registra o concilia Egreso Caja
+          ▼
+   [Frontend React] (`Finanzas.tsx` -> Tab Banco)
+          │ Muestra:
+          ├── Widget de Saldo Real Bancario en Vivo
+          ├── Tabla de Movimientos del Banco con estado: [CONCILIADO] / [POR ASIGNAR]
+          └── Botón "⚡ Sincronizar Banco Ahora"
+
+--------------------------------------------------------------------------------
+5. FASES DE IMPLEMENTACION PASO A PASO
+--------------------------------------------------------------------------------
+
+FASE 1: Pre-requisitos & Registro de Proveedor (Día 1)
+- Crear el usuario "Solo Consulta" en Banco de Chile.
+- Crear cuenta Developer en Fintoc (fintoc.com) o APIGateway (apigateway.cl).
+- Obtener API Keys en modo Sandbox / Test y luego Live (Secret Key).
+
+FASE 2: Base de Datos MySQL (Día 2)
+- Crear tabla `banco_movimientos`:
+  ```sql
+  CREATE TABLE IF NOT EXISTS banco_movimientos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    banco_transaccion_id VARCHAR(100) UNIQUE,
+    fecha_transaccion DATETIME,
+    monto INT NOT NULL,
+    tipo ENUM('ABONO', 'CARGO') NOT NULL,
+    descripcion_glosa VARCHAR(255),
+    rut_contraparte VARCHAR(20),
+    nombre_contraparte VARCHAR(150),
+    conciliado TINYINT(1) DEFAULT 0,
+    factura_id INT NULL,
+    movimiento_caja_id INT NULL,
+    proyecto_web_id INT NULL,
+    creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (factura_id) REFERENCES facturas(id) ON DELETE SET NULL,
+    FOREIGN KEY (movimiento_caja_id) REFERENCES movimientos_caja(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  ```
+
+FASE 3: Endpoint Backend PHP (`backend/api/banco.php`) (Días 3 - 4)
+- Endpoint `GET ?action=movimientos`: Devuelve la lista de movimientos bancarios y conciliados.
+- Endpoint `POST ?action=sync_ahora`: Realiza la petición curl a la API del agregador,
+  obtiene los últimos movimientos de la cartola y los inserta ignorando duplicados.
+- Endpoint `POST ?action=webhook`: Recibe alertas automáticas en tiempo real del agregador.
+- Endpoint `POST ?action=conciliar_manual`: Permite al usuario en 1 clic asociar un movimiento
+  bancario huérfano a una Factura o Movimiento de Caja existente.
+
+FASE 4: Algoritmo de Conciliación Automática (Día 5)
+- Regla 1 (Facturas por Cobrar):
+  Si ingresa un ABONO bancario con monto = `$factura.monto_total - $factura.monto_pagado`
+  y la glosa contiene el RUT o nombre del cliente (o nro de factura):
+  -> Se ejecuta el abono completo, la factura pasa a "PAGADA" y se vincula el id bancario.
+- Regla 2 (Mensualidades de Páginas Web / Software):
+  Si el monto coincide con `$proyecto.valor_mantencion_web` y viene de la empresa vinculada:
+  -> Se registra el cobro, se avanza la fecha de próxima mantención al mes siguiente
+  y se emite la alerta positiva.
+- Regla 3 (Combustible / Egresos):
+  Si hay un CARGO bancario con glosa "COPEC", "SHELL", "PETROBRAS" o "PRONTO":
+  -> Se sugiere o concilia con los egresos registrados bajo rubro "COMBUSTIBLE".
+
+FASE 5: Interfaz en Finanzas (React) (Días 6 - 7)
+- En `Finanzas.tsx`, dentro del Tab "BANCO":
+  * Tarjeta principal: "Banco de Chile Cta Cte Empresa" con Saldo en línea y fecha de última sincro.
+  * Botón destacado: "⚡ Sincronizar Movimientos del Banco Ahora".
+  * Listado con pestañas:
+    - [Todos los movimientos del Banco]
+    - [Pendientes de conciliar (sin match)]
+    - [Conciliados con éxito]
+  * Acciones rápidas en fila:
+    - "Vincular a Factura..."
+    - "Crear Ingreso en Caja con este abono"
+    - "Descartar / Ajuste contable"
+
+--------------------------------------------------------------------------------
+6. ESTIMACION DE COSTOS Y RECOMENDACION DIRECTA PARA PCG SPA
+--------------------------------------------------------------------------------
+- Opción Recomendada Inicial (Fase Piloto / Test):
+  Comenzar con la cuenta Sandbox de Fintoc o créditos de APIGateway.cl para validar
+  el flujo completo en el entorno local (XAMPP) y en WebHost Chile.
+- Costo estimado de operación:
+  * Si se usa APIGateway: Aprox. $5.000 a $15.000 CLP mensuales por saldo de consultas
+    (sincronizando 1 vez al día o a demanda).
+  * Si se usa Fintoc: Aproximadamente 1 a 1.5 UF/mes según plan contratado.
+- ROI (Retorno de Inversión):
+  * Ahorro de al menos 4 a 6 horas semanales de revisión manual de la cuenta bancaria.
+  * Eliminación total de errores por pagos de clientes no contabilizados a tiempo.
+  * Notificación inmediata cuando un cliente paga una factura o mensualidad web.
+
+================================================================================
+Documento generado con éxito y respaldado para su ejecución cuando decidas iniciar.
+================================================================================

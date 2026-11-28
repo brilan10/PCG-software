@@ -8,27 +8,37 @@ export function useScope() {
   return useMemo(() => {
     const u = user!
     const staff = u.rol === 'ADMIN' || u.rol === 'DOC_PROCESS' || u.rol === 'WORKER'
-    const mine = <T extends { empresaId?: number; usuarioId: number }>(x: T) =>
-      u.rol === 'CLIENTE_EMPRESA' ? x.empresaId === u.empresaId : x.usuarioId === u.id
+    const empresaAsociada = u.empresaId ? db.empresas.find((e) => e.id === u.empresaId) : undefined
+    const trabajadoresEmpresa = u.empresaId ? db.usuarios.filter((x) => x.empresaId === u.empresaId) : []
 
-    const equipos: Equipo[] = staff ? db.equipos : db.equipos.filter(mine)
+    const mine = <T extends { empresaId?: number; usuarioId: number }>(x: T) => {
+      if (u.empresaId && x.empresaId === u.empresaId) return true
+      return x.usuarioId === u.id
+    }
+
+    const equipos: Equipo[] = staff
+      ? db.equipos
+      : db.equipos.filter((e) => (u.empresaId && e.empresaId === u.empresaId) || e.usuarioId === u.id)
     const equipoIds = new Set(equipos.map((e) => e.id))
     const ots = staff
       ? db.ots
       : db.ots.filter((o) => {
-          if (u.rol === 'CLIENTE_EMPRESA') {
-            if (o.empresaId && o.empresaId === u.empresaId) return true
-            if (o.usuarioId === u.id) return true
-            if (o.proyectoId) {
-              const proy = db.proyectosWeb?.find((p) => p.id === o.proyectoId)
-              if (proy && (proy.empresaId === u.empresaId || proy.usuarioId === u.id)) return true
-            }
-            return false
+          const otUser = db.usuarios.find((x) => x.id === o.usuarioId)
+          const matchesEmail = Boolean(otUser && otUser.email && u.email && otUser.email.toLowerCase() === u.email.toLowerCase())
+          if (u.empresaId && o.empresaId === u.empresaId) return true
+          if (o.usuarioId === u.id || matchesEmail) return true
+          if (o.cotizacionId) {
+            const cot = db.cotizaciones.find((c) => c.id === o.cotizacionId)
+            if (cot && (cot.usuarioId === u.id || (u.empresaId && cot.empresaId === u.empresaId) || (cot.emailDestino && u.email && cot.emailDestino.toLowerCase() === u.email.toLowerCase()))) return true
           }
-          if (o.usuarioId === u.id) return true
+          if (o.ticketId) {
+            const tk = db.tickets.find((t) => t.id === o.ticketId)
+            if (tk && (tk.usuarioId === u.id || (u.empresaId && tk.empresaId === u.empresaId))) return true
+          }
+          if (o.equipoIds?.some((eqId) => db.equipos.some((e) => e.id === eqId && (e.usuarioId === u.id || (u.empresaId && e.empresaId === u.empresaId) || equipos.some((m) => m.id === eqId))))) return true
           if (o.proyectoId) {
             const proy = db.proyectosWeb?.find((p) => p.id === o.proyectoId)
-            if (proy && proy.usuarioId === u.id) return true
+            if (proy && (proy.usuarioId === u.id || (u.empresaId && proy.empresaId === u.empresaId))) return true
           }
           return false
         })
@@ -44,6 +54,11 @@ export function useScope() {
     return {
       staff,
       isClient: !staff,
+      empresaAsociada,
+      tieneEmpresa: Boolean(u.empresaId),
+      trabajadoresEmpresa,
+      esEmpresa: u.rol === 'CLIENTE_EMPRESA',
+      esPersona: u.rol === 'CLIENTE_PERSONA',
       equipos,
       ots,
       tickets: staff ? db.tickets : db.tickets.filter(mine),

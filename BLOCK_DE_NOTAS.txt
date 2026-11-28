@@ -1,0 +1,22 @@
+================================================================================
+                    BLOCK DE NOTAS · FINANZAS Y REGISTROS PCG SPA
+================================================================================
+
+[18 DE NOVIEMBRE DE 2026]
+--------------------------------------------------------------------------------
+• INGRESO:
+  - Monto: $392.000 CLP
+  - Origen / Cliente: Mainsa Ltda.
+  - Concepto: Pago recibido de Mainsa Ltda.
+
+• EGRESO / GASTO:
+  - Monto: $40.000 CLP
+  - Destino: Servicio de Impuestos Internos (SII)
+  - Concepto: Pago de impuesto SII
+
+• BALANCE DEL DÍA:
+  - Ingresos: +$392.000
+  - Egresos:   -$40.000
+  - Neto:     +$352.000 CLP
+
+================================================================================

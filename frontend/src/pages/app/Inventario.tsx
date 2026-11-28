@@ -24,6 +24,7 @@ import {
 } from '@/components/aceternity'
 
 import { CATEGORIA_INV_META, ESTADO_PROYECTO_WEB_META, TIPO_PROYECTO_WEB_META, getCategoriaMeta } from '@/lib/inventarioMeta'
+import ModalCobrarMensualidad from '@/components/ModalCobrarMensualidad'
 
 
 const ESTADO_HERRAMIENTA_LABEL: Record<
@@ -73,6 +74,8 @@ export default function InventarioPage() {
     proyecto?: ProyectoWebSoftware
     empresaIdInicial?: number
   } | null>(null)
+  const [modalCobrarMensualidad, setModalCobrarMensualidad] = useState<ProyectoWebSoftware | null>(null)
+  const [avisoMensualidad, setAvisoMensualidad] = useState<string | null>(null)
 
   const hoy = today()
 
@@ -480,6 +483,30 @@ export default function InventarioPage() {
             </div>
           </div>
 
+          {avisoMensualidad && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 via-teal-50 to-white p-3.5 shadow-sm text-xs font-bold text-emerald-950">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">💰</span>
+                <span>{avisoMensualidad}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/app/finanzas"
+                  className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white hover:bg-emerald-700 transition shadow-2xs"
+                >
+                  Ver en Caja PCG →
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setAvisoMensualidad(null)}
+                  className="text-slate-400 hover:text-slate-600 font-black px-1"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+
           {proyectosWebFiltrados.length === 0 ? (
             <Empty>
               No hay proyectos de páginas web o software que coincidan con el filtro actual.
@@ -562,6 +589,20 @@ export default function InventarioPage() {
                       </div>
 
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+                        {pw.incluyeMantencionWeb && pw.diaCobroMensual && (
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-extrabold text-indigo-700">
+                            🗓️ Cobro: Día {pw.diaCobroMensual} de cada mes
+                          </span>
+                        )}
+                        {pw.incluyeMantencionWeb && pw.debeMensualidad ? (
+                          <span className="inline-flex items-center gap-1 rounded-lg border-2 border-rose-400 bg-rose-50 px-2.5 py-0.5 text-[11px] font-black text-rose-800 animate-pulse shadow-xs">
+                            ⚠️ DEBE MENSUALIDAD ({fmtCLP(pw.valorMantencion || 30000)}) · En &quot;Me deben&quot;
+                          </span>
+                        ) : pw.incluyeMantencionWeb ? (
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                            ✓ Mensualidad al día
+                          </span>
+                        ) : null}
                         {pw.incluyeMantencionWeb && pw.proximaMantencionWeb && (
                           <Badge tone={diasMant !== null && diasMant <= 7 ? 'amber' : 'green'}>
                             🔧 Próx. Mantención Web: {fmtFecha(pw.proximaMantencionWeb)}
@@ -582,7 +623,17 @@ export default function InventarioPage() {
 
                     {/* Acciones rápidas del proyecto Web/Software */}
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                      <div className="flex flex-wrap items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {pw.incluyeMantencionWeb && (
+                          <button
+                            type="button"
+                            onClick={() => setModalCobrarMensualidad(pw)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 px-3 py-1.5 text-xs font-black text-white shadow-sm shadow-emerald-200 transition hover:from-emerald-500 hover:to-teal-500 active:scale-95"
+                            title="Cobrar mensualidad de mantención y registrar ingreso en Caja PCG"
+                          >
+                            <span>💰 Cobrar Mensualidad ({fmtCLP(pw.valorMantencion || 30000)})</span>
+                          </button>
+                        )}
                         {pw.incluyeMantencionWeb && (
                           <button
                             type="button"
@@ -600,18 +651,37 @@ export default function InventarioPage() {
                                         : 365
                                 target.proximaMantencionWeb = addDays(today(), stepDays)
                                 target.estado = 'MANTENCION_ACTIVA'
+                                target.debeMensualidad = false
+
+                                if (d.facturas) {
+                                  const fac = d.facturas.find(
+                                    (f) =>
+                                      f.direccion === 'POR_COBRAR' &&
+                                      f.estado !== 'PAGADA' &&
+                                      f.estado !== 'ANULADA' &&
+                                      ((f.concepto && f.concepto.toLowerCase().includes(pw.nombreProyecto.toLowerCase().slice(0, 15))) ||
+                                        (pw.codigo && f.concepto.includes(pw.codigo))) &&
+                                      (f.concepto?.toLowerCase().includes('mantenci') || f.concepto?.toLowerCase().includes('mensual')),
+                                  )
+                                  if (fac) {
+                                    fac.montoPagado = fac.montoTotal
+                                    fac.estado = 'PAGADA'
+                                    fac.fechaUltimoPago = today()
+                                  }
+                                }
                               })
+                              setAvisoMensualidad(`✓ Mantención de ${pw.nombreProyecto} marcada al día sin deuda pendiente.`)
                             }}
-                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-500"
-                            title="Marcar mantención web realizada hoy y programar el siguiente ciclo"
+                            className="rounded-xl border border-emerald-300 bg-emerald-50/80 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition shadow-2xs"
+                            title="Marcar al día y quitar de cosas que me deben"
                           >
-                            ✓ Mantención Web al día
+                            ✓ Al día
                           </button>
                         )}
                         <button
                           type="button"
                           onClick={() => setModalProyectoWeb({ proyecto: pw })}
-                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                          className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-2xs"
                         >
                           ✎ Editar Web/Software
                         </button>
@@ -1115,6 +1185,15 @@ export default function InventarioPage() {
           proyecto={modalProyectoWeb.proyecto}
           empresaIdInicial={modalProyectoWeb.empresaIdInicial}
           onClose={() => setModalProyectoWeb(null)}
+        />
+      )}
+
+      {/* MODAL COBRAR MENSUALIDAD DIRECTO A CAJA PCG */}
+      {modalCobrarMensualidad && (
+        <ModalCobrarMensualidad
+          proyecto={modalCobrarMensualidad}
+          onClose={() => setModalCobrarMensualidad(null)}
+          onSuccess={(msg) => setAvisoMensualidad(msg)}
         />
       )}
     </div>
@@ -2010,6 +2089,12 @@ export function ModalProyectoWebSoftware({
   >(proyecto?.planMantencion ?? 'MENSUAL')
   const [valorProyecto, setValorProyecto] = useState(proyecto?.valorProyecto ?? 280000)
   const [valorMantencion, setValorMantencion] = useState(proyecto?.valorMantencion ?? 35000)
+  const [diaCobroMensual, setDiaCobroMensual] = useState<number>(
+    proyecto?.diaCobroMensual ?? 15,
+  )
+  const [debeMensualidad, setDebeMensualidad] = useState<boolean>(
+    proyecto?.debeMensualidad ?? false,
+  )
   const [fechaInicio, setFechaInicio] = useState(proyecto?.fechaInicio ?? today())
   const [proximaMantencionWeb, setProximaMantencionWeb] = useState(
     proyecto?.proximaMantencionWeb ?? addDays(today(), 30),
@@ -2081,6 +2166,14 @@ export function ModalProyectoWebSoftware({
                 planMantencion === 'SIN_MENSUALIDAD' || !incluyeMantencionWeb
                   ? 0
                   : Number(valorMantencion) || 0,
+              diaCobroMensual:
+                planMantencion !== 'SIN_MENSUALIDAD' && incluyeMantencionWeb
+                  ? Number(diaCobroMensual) || 15
+                  : undefined,
+              debeMensualidad:
+                planMantencion !== 'SIN_MENSUALIDAD' && incluyeMantencionWeb
+                  ? debeMensualidad
+                  : false,
               fechaInicio,
               proximaMantencionWeb: incluyeMantencionWeb ? proximaMantencionWeb : undefined,
               vencimientoDominioHosting,
@@ -2101,6 +2194,71 @@ export function ModalProyectoWebSoftware({
               if (idx >= 0) d.proyectosWeb[idx] = payload
             } else {
               d.proyectosWeb.unshift(payload)
+            }
+
+            // Sincronizar 'Me deben' (Facturas por cobrar) para la mensualidad
+            if (!d.facturas) d.facturas = []
+            const valMantNum = payload.valorMantencion
+            const mantNeto = Math.round(valMantNum / 1.19)
+            const mantIva = valMantNum - mantNeto
+
+            if (payload.debeMensualidad && valMantNum > 0) {
+              const facMantIdx = d.facturas.findIndex(
+                (f) =>
+                  f.direccion === 'POR_COBRAR' &&
+                  f.estado !== 'PAGADA' &&
+                  f.estado !== 'ANULADA' &&
+                  ((f.concepto && f.concepto.toLowerCase().includes(payload.nombreProyecto.toLowerCase().slice(0, 15))) ||
+                    (payload.codigo && f.concepto.includes(payload.codigo))) &&
+                  (f.concepto?.toLowerCase().includes('mantenci') || f.concepto?.toLowerCase().includes('mensual')),
+              )
+              if (facMantIdx >= 0) {
+                d.facturas[facMantIdx] = {
+                  ...d.facturas[facMantIdx],
+                  montoTotal: valMantNum,
+                  montoNeto: mantNeto,
+                  montoIva: mantIva,
+                  contraparteNombre: payload.clienteNombre,
+                  fechaVencimiento: payload.proximaMantencionWeb || today(),
+                }
+              } else {
+                d.facturas.unshift({
+                  id: nextId(d.facturas),
+                  folio: `FAC-${1040 + d.facturas.length}`,
+                  direccion: 'POR_COBRAR',
+                  tipoDoc: 'FACTURA_AFECTA',
+                  empresaId: payload.empresaId,
+                  usuarioId: payload.usuarioId,
+                  contraparteNombre: payload.clienteNombre,
+                  contraparteRut: emp?.rut || '77.892.450-1',
+                  concepto: `Mensualidad Mantención Web y Hosting: ${payload.nombreProyecto} (${payload.clienteNombre})`,
+                  categoria: 'Mantención Web & Hosting',
+                  fechaEmision: today(),
+                  fechaVencimiento: payload.proximaMantencionWeb || today(),
+                  montoNeto: mantNeto,
+                  montoIva: mantIva,
+                  montoTotal: valMantNum,
+                  montoPagado: 0,
+                  estado: 'PENDIENTE',
+                  notas: `Cobro mensualidad pactado los días ${payload.diaCobroMensual ?? 15} de cada mes. Generado desde módulo Web/Software.`,
+                })
+              }
+            } else if (!payload.debeMensualidad) {
+              // Si se marca al día, cerrar cualquier factura de mensualidad pendiente
+              const facMantPend = d.facturas.find(
+                (f) =>
+                  f.direccion === 'POR_COBRAR' &&
+                  f.estado !== 'PAGADA' &&
+                  f.estado !== 'ANULADA' &&
+                  ((f.concepto && f.concepto.toLowerCase().includes(payload.nombreProyecto.toLowerCase().slice(0, 15))) ||
+                    (payload.codigo && f.concepto.includes(payload.codigo))) &&
+                  (f.concepto?.toLowerCase().includes('mantenci') || f.concepto?.toLowerCase().includes('mensual')),
+              )
+              if (facMantPend) {
+                facMantPend.montoPagado = facMantPend.montoTotal
+                facMantPend.estado = 'PAGADA'
+                facMantPend.fechaUltimoPago = today()
+              }
             }
 
             if (registrarIngresoCaja) {
@@ -2361,47 +2519,140 @@ export function ModalProyectoWebSoftware({
           </label>
 
           {incluyeMantencionWeb && (
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Periodicidad Mantención Web">
-                <select
-                  className={inputCls}
-                  value={planMantencion}
-                  onChange={(e) => {
-                    const val = e.target.value as 'SIN_MENSUALIDAD' | 'MENSUAL' | 'TRIMESTRAL' | 'SEMESTRAL' | 'ANUAL'
-                    setPlanMantencion(val)
-                    if (val === 'SIN_MENSUALIDAD') {
-                      setIncluyeMantencionWeb(false)
-                      setValorMantencion(0)
-                    } else {
-                      setIncluyeMantencionWeb(true)
-                      if (!valorMantencion) setValorMantencion(35000)
-                    }
-                  }}
-                >
-                  <option value="SIN_MENSUALIDAD">📦 Solo venta del sistema (Sin mensualidad)</option>
-                  <option value="MENSUAL">Mensual</option>
-                  <option value="TRIMESTRAL">Trimestral</option>
-                  <option value="SEMESTRAL">Semestral</option>
-                  <option value="ANUAL">Anual</option>
-                </select>
-              </Field>
-              <Field label="Valor Mantención Web ($ CLP)">
-                <input
-                  type="number"
-                  min={0}
-                  className={inputCls}
-                  value={valorMantencion}
-                  onChange={(e) => setValorMantencion(Number(e.target.value))}
-                />
-              </Field>
-              <Field label="Fecha Próxima Mantención Web">
-                <input
-                  type="date"
-                  className={inputCls}
-                  value={proximaMantencionWeb}
-                  onChange={(e) => setProximaMantencionWeb(e.target.value)}
-                />
-              </Field>
+            <div className="space-y-3 pt-1">
+              <div className="grid gap-3 sm:grid-cols-4">
+                <Field label="Periodicidad Mantención Web">
+                  <select
+                    className={inputCls}
+                    value={planMantencion}
+                    onChange={(e) => {
+                      const val = e.target.value as 'SIN_MENSUALIDAD' | 'MENSUAL' | 'TRIMESTRAL' | 'SEMESTRAL' | 'ANUAL'
+                      setPlanMantencion(val)
+                      if (val === 'SIN_MENSUALIDAD') {
+                        setIncluyeMantencionWeb(false)
+                        setValorMantencion(0)
+                      } else {
+                        setIncluyeMantencionWeb(true)
+                        if (!valorMantencion) setValorMantencion(35000)
+                      }
+                    }}
+                  >
+                    <option value="SIN_MENSUALIDAD">📦 Solo venta del sistema (Sin mensualidad)</option>
+                    <option value="MENSUAL">Mensual</option>
+                    <option value="TRIMESTRAL">Trimestral</option>
+                    <option value="SEMESTRAL">Semestral</option>
+                    <option value="ANUAL">Anual</option>
+                  </select>
+                </Field>
+
+                <Field label="Valor Mantención Web ($ CLP)">
+                  <input
+                    type="number"
+                    min={0}
+                    className={cx(inputCls, 'font-extrabold text-emerald-900')}
+                    value={valorMantencion}
+                    onChange={(e) => setValorMantencion(Number(e.target.value))}
+                  />
+                </Field>
+
+                <Field label="Día de Cobro Mensual (1 al 31)">
+                  <div className="space-y-1.5">
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      required={incluyeMantencionWeb}
+                      className={cx(inputCls, 'font-bold text-indigo-900 border-indigo-200 focus:border-indigo-500')}
+                      value={diaCobroMensual}
+                      onChange={(e) => setDiaCobroMensual(Math.min(31, Math.max(1, Number(e.target.value) || 1)))}
+                      placeholder="Ej: 15"
+                    />
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="text-[10px] font-bold text-slate-500">Atajos:</span>
+                      {[1, 5, 10, 15, 20, 25, 30].map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setDiaCobroMensual(d)}
+                          className={cx(
+                            'rounded px-1.5 py-0.5 text-[10px] font-black transition',
+                            diaCobroMensual === d
+                              ? 'bg-indigo-600 text-white shadow-2xs'
+                              : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200',
+                          )}
+                        >
+                          Día {d}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </Field>
+
+                <Field label="Fecha Próxima Mantención Web">
+                  <input
+                    type="date"
+                    className={inputCls}
+                    value={proximaMantencionWeb}
+                    onChange={(e) => setProximaMantencionWeb(e.target.value)}
+                  />
+                </Field>
+              </div>
+
+              {/* Selector de Estado de Cobro de la Mensualidad */}
+              <div className="rounded-xl border border-sky-200 bg-white p-3 shadow-2xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                    <span>💵</span> Estado del Cobro de Mensualidad
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    Cobro pactado los días <strong className="text-indigo-700 font-extrabold">{diaCobroMensual}</strong> de cada mes
+                  </span>
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setDebeMensualidad(false)}
+                    className={cx(
+                      'flex items-center gap-2.5 rounded-xl border p-2.5 text-left text-xs font-bold transition cursor-pointer',
+                      !debeMensualidad
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-400/40 shadow-xs'
+                        : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:bg-slate-100',
+                    )}
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white font-black text-sm">
+                      ✓
+                    </span>
+                    <div>
+                      <div className="font-black text-emerald-900">Al día (Sin deuda de mensualidad)</div>
+                      <div className="text-[10px] text-emerald-700 font-medium">
+                        El cliente no adeuda la mantención de este periodo.
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDebeMensualidad(true)}
+                    className={cx(
+                      'flex items-center gap-2.5 rounded-xl border p-2.5 text-left text-xs font-bold transition cursor-pointer',
+                      debeMensualidad
+                        ? 'border-rose-500 bg-rose-50 text-rose-950 ring-2 ring-rose-400/40 shadow-xs'
+                        : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:bg-slate-100',
+                    )}
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-600 text-white font-black text-sm">
+                      ⚠️
+                    </span>
+                    <div>
+                      <div className="font-black text-rose-900">Debe la mensualidad (Pasar a cosas que me deben)</div>
+                      <div className="text-[10px] text-rose-700 font-medium">
+                        Genera cobro por {fmtCLP(valorMantencion || 30000)} en &quot;Finanzas &gt; Me deben (Por Cobrar)&quot;.
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </div>

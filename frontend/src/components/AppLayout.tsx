@@ -18,6 +18,7 @@ function getNavigationForUser(user: Usuario): NavItem[] {
   if (user.rol === 'ADMIN') {
     return [
       { to: '/app', label: 'Dashboard General', icon: '▦', color: 'from-emerald-400 to-teal-500', end: true },
+      { to: '/app/analitica', label: 'Analítica & Métricas', icon: '📈', color: 'from-blue-500 to-indigo-600' },
       { to: '/app/proyectos', label: 'Proyectos y Portafolio', icon: '🚀', color: 'from-emerald-400 to-cyan-500' },
       { to: '/app/finanzas', label: 'Finanzas y Facturas', icon: '◈', color: 'from-emerald-500 to-lime-500' },
       { to: '/app/inventario', label: 'Inventario y Licencias', icon: '📦', color: 'from-violet-500 to-fuchsia-500' },
@@ -25,7 +26,7 @@ function getNavigationForUser(user: Usuario): NavItem[] {
       { to: '/app/tickets', label: 'Tickets de Soporte', icon: '✉', color: 'from-sky-400 to-blue-500' },
       { to: '/app/cotizaciones', label: 'Cotizaciones', icon: '$', color: 'from-amber-400 to-orange-500' },
       { to: '/app/empresas', label: 'Cartera / Empresas B2B', icon: '⌂', color: 'from-cyan-400 to-sky-500' },
-      { to: '/app/equipos', label: 'Parque de Equipos', icon: '▣', color: 'from-blue-400 to-indigo-500' },
+      { to: '/app/equipos', label: 'Equipos y Servicios', icon: '▣', color: 'from-blue-400 to-indigo-500' },
       { to: '/app/alertas', label: 'Alertas preventivas', icon: '◔', color: 'from-rose-400 to-orange-500' },
       { to: '/app/informes', label: 'Informes Técnicos', icon: '▥', color: 'from-teal-400 to-emerald-500' },
       { to: '/app/personal', label: 'Personal & Roles', icon: '☺', color: 'from-fuchsia-400 to-pink-500' },
@@ -39,13 +40,14 @@ function getNavigationForUser(user: Usuario): NavItem[] {
   if (user.rol === 'DOC_PROCESS') {
     return [
       { to: '/app', label: 'Dashboard Sucursal', icon: '▦', color: 'from-emerald-400 to-teal-500', end: true },
+      { to: '/app/analitica', label: 'Analítica Sucursal', icon: '📈', color: 'from-blue-500 to-indigo-600' },
       { to: '/app/finanzas', label: 'Finanzas y Facturas', icon: '◈', color: 'from-emerald-500 to-lime-500' },
       { to: '/app/cotizaciones', label: 'Cotizaciones', icon: '$', color: 'from-amber-400 to-orange-500' },
       { to: '/app/ot', label: 'Órdenes de Trabajo', icon: '▤', color: 'from-violet-400 to-indigo-500' },
       { to: '/app/tickets', label: 'Mesa de Tickets', icon: '✉', color: 'from-sky-400 to-blue-500' },
       { to: '/app/empresas', label: 'Cartera Clientes B2B', icon: '⌂', color: 'from-cyan-400 to-sky-500' },
       { to: '/app/inventario', label: 'Inventario / Repuestos', icon: '📦', color: 'from-violet-500 to-fuchsia-500' },
-      { to: '/app/equipos', label: 'Equipos Registrados', icon: '▣', color: 'from-blue-400 to-indigo-500' },
+      { to: '/app/equipos', label: 'Equipos y Servicios', icon: '▣', color: 'from-blue-400 to-indigo-500' },
       { to: '/app/informes', label: 'Informes', icon: '▥', color: 'from-teal-400 to-emerald-500' },
       { to: '/app/catalogo', label: 'Catálogo y Tarifas', icon: '≡', color: 'from-lime-400 to-emerald-500' },
       { to: '/app/correos', label: 'Historial Correos', icon: '✓', color: 'from-indigo-400 to-violet-500' },
@@ -93,9 +95,16 @@ function getNavigationForUser(user: Usuario): NavItem[] {
       color: 'from-violet-400 to-indigo-500',
     })
 
+    items.push({
+      to: '/app/analitica',
+      label: 'Métricas & Rendimiento',
+      icon: '📈',
+      color: 'from-blue-500 to-indigo-600',
+    })
+
     if (aptoTec) {
       items.push(
-        { to: '/app/equipos', label: 'Equipos y Bitácora', icon: '▣', color: 'from-amber-400 to-orange-500' },
+        { to: '/app/equipos', label: 'Equipos y Servicios', icon: '▣', color: 'from-amber-400 to-orange-500' },
         { to: '/app/inventario', label: 'Herramientas de Taller', icon: '📦', color: 'from-violet-500 to-fuchsia-500' },
         { to: '/app/tickets', label: 'Tickets Asignados', icon: '✉', color: 'from-sky-400 to-blue-500' },
         { to: '/app/alertas', label: 'Alertas Preventivas', icon: '◔', color: 'from-rose-400 to-orange-500' },
@@ -124,7 +133,7 @@ function getNavigationForUser(user: Usuario): NavItem[] {
     return [
       { to: '/app', label: 'Resumen Empresa', icon: '▦', color: 'from-emerald-400 to-teal-500', end: true },
       { to: '/app/proyectos', label: 'Mis Proyectos Web/TI', icon: '🚀', color: 'from-emerald-400 to-cyan-500' },
-      { to: '/app/equipos', label: 'Mis equipos', icon: '▣', color: 'from-sky-400 to-blue-500' },
+      { to: '/app/equipos', label: 'Mis Equipos y Servicios', icon: '▣', color: 'from-sky-400 to-blue-500' },
       { to: '/app/tickets', label: 'Mis tickets', icon: '✉', color: 'from-violet-400 to-indigo-500' },
       { to: '/app/cotizaciones', label: 'Cotizaciones', icon: '$', color: 'from-amber-400 to-orange-500' },
       { to: '/app/ot', label: 'Mis trabajos', icon: '▤', color: 'from-cyan-400 to-sky-500' },
@@ -140,7 +149,7 @@ function getNavigationForUser(user: Usuario): NavItem[] {
   return [
     { to: '/app', label: 'Inicio', icon: '▦', color: 'from-emerald-400 to-teal-500', end: true },
     { to: '/app/proyectos', label: 'Mis Proyectos Web', icon: '🚀', color: 'from-emerald-400 to-cyan-500' },
-    { to: '/app/equipos', label: 'Mis equipos', icon: '▣', color: 'from-sky-400 to-blue-500' },
+    { to: '/app/equipos', label: 'Mis Equipos y Servicios', icon: '▣', color: 'from-sky-400 to-blue-500' },
     { to: '/app/tickets', label: 'Mis tickets', icon: '✉', color: 'from-violet-400 to-indigo-500' },
     { to: '/app/cotizaciones', label: 'Cotizaciones', icon: '$', color: 'from-amber-400 to-orange-500' },
     { to: '/app/ot', label: 'Mis trabajos', icon: '▤', color: 'from-cyan-400 to-sky-500' },
@@ -152,7 +161,7 @@ function getNavigationForUser(user: Usuario): NavItem[] {
 }
 
 export default function AppLayout() {
-  const { db, user, backendStatus, syncWithMySQL, loginAs, logout, reset, exportBackup, importBackup } = useStore()
+  const { user, backendStatus, syncWithMySQL, logout, reset, exportBackup, importBackup } = useStore()
   const loc = useLocation()
   const [open, setOpen] = useState(false)
 
@@ -224,8 +233,8 @@ export default function AppLayout() {
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold text-white">{user.nombre}</div>
               <div className="truncate text-xs text-emerald-400">{user.rolEtiqueta ?? ROL_LABEL[user.rol]}</div>
-              {user.rol === 'WORKER' && (
-                <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-violet-300">
+              {(user.rol === 'WORKER' || user.especialidad || user.id === 1) && (
+                <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
                   {ESPECIALIDAD_WORKER_META[getWorkerEspecialidad(user)].icon} {ESPECIALIDAD_WORKER_META[getWorkerEspecialidad(user)].label}
                 </div>
               )}
@@ -344,46 +353,12 @@ export default function AppLayout() {
           </div>
 
           <div className="flex items-center gap-2 text-xs">
-            <span className="hidden text-slate-500 sm:inline">Cambiar vista de rol:</span>
-            <select
-              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-none"
-              value={user.id}
-              onChange={(e) => loginAs(Number(e.target.value))}
-            >
-              {db.usuarios.filter((u) => u.activo).map((u) => {
-                const esp = u.rol === 'WORKER' ? getWorkerEspecialidad(u) : null
-                const espLabel = esp ? ` · ${ESPECIALIDAD_WORKER_META[esp].icon} ${ESPECIALIDAD_WORKER_META[esp].label}` : ''
-                return (
-                  <option key={u.id} value={u.id}>
-                    {u.nombre} — {u.rolEtiqueta ?? ROL_LABEL[u.rol]}{espLabel}
-                  </option>
-                )
-              })}
-            </select>
+            <span className="font-semibold text-slate-800">{user.nombre}</span>
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+              {user.rolEtiqueta ?? ROL_LABEL[user.rol]}
+            </span>
           </div>
         </header>
-
-        {/* Banner de Recordatorio de Seguridad si la contraseña es pcg123 */}
-        {Boolean(
-          user.esClavePorDefecto ??
-          (user.password === 'pcg123' ||
-            (typeof user.password === 'string' && !user.password.startsWith('$2y$') && user.password === 'pcg123'))
-        ) && (
-          <div className="border-b border-amber-300/80 bg-gradient-to-r from-amber-500/20 via-orange-500/15 to-amber-500/20 px-4 py-2.5 text-xs text-amber-950 sm:px-6 shadow-xs flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="text-lg">⚠️</span>
-              <span>
-                <strong>Seguridad de tu cuenta:</strong> Tu contraseña actual es la clave inicial temporal (<code className="font-mono font-bold text-amber-800 bg-amber-200/70 px-1 py-0.5 rounded">pcg123</code>). Por seguridad de tus datos, proyectos y boletas, te recomendamos cambiarla.
-              </span>
-            </div>
-            <Link
-              to="/app/seguridad"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-1 font-bold text-white transition shadow-xs text-xs"
-            >
-              🔑 Cambiar Contraseña Ahora
-            </Link>
-          </div>
-        )}
 
         <motion.main
           key={loc.pathname + String(user.id)}
