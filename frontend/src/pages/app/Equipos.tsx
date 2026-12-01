@@ -107,9 +107,38 @@ export function EquiposPage() {
         actions={
           <>
             {vistaPrincipal === 'EQUIPOS' && sel.length > 0 && (
-              <Btn variant="secondary" onClick={() => nav(`/app/tickets?nuevo=1&equipos=${sel.join(',')}`)}>
-                Solicitar ticket ({sel.length} seleccionado{sel.length > 1 ? 's' : ''})
-              </Btn>
+              <>
+                <Btn
+                  onClick={() => {
+                    const selectedEqs = db.equipos.filter((x) => sel.includes(x.id))
+                    const firstEmp = db.empresas.find((em) => em.id === selectedEqs[0]?.empresaId)
+                    const intervsCount = db.intervenciones.filter((it) => sel.includes(it.equipoId)).length
+                    let infId = 0
+                    mutate((d) => {
+                      const inf = crearInforme(d, {
+                        tipo: sel.length === 1 ? 'EQUIPO' : 'PARQUE_EMPRESA',
+                        equipoId: sel.length === 1 ? sel[0] : undefined,
+                        equipoIds: [...sel],
+                        empresaId: firstEmp?.id,
+                        titulo:
+                          sel.length === 1 && selectedEqs[0]
+                            ? `Informe técnico ${selectedEqs[0].codigo} · ${selectedEqs[0].area} (${selectedEqs[0].marca} ${selectedEqs[0].modelo})`
+                            : `Informe técnico de ${sel.length} equipos seleccionados${firstEmp ? ` — ${firstEmp.razonSocial}` : ''}`,
+                        resumen: `Se detallan las especificaciones técnicas y las ${intervsCount} intervención(es) realizadas a los ${sel.length} equipo(s) seleccionado(s). Garantía técnica vigente por ${d.config.condGarantiaDias} días.`,
+                        visibleCliente: true,
+                        generadoPor: user?.id ?? 1,
+                      })
+                      infId = inf.id
+                    })
+                    nav(`/app/informes/${infId}`)
+                  }}
+                >
+                  📄 Exportar informe ({sel.length} seleccionado{sel.length > 1 ? 's' : ''})
+                </Btn>
+                <Btn variant="secondary" onClick={() => nav(`/app/tickets?nuevo=1&equipos=${sel.join(',')}`)}>
+                  Solicitar ticket ({sel.length})
+                </Btn>
+              </>
             )}
             {vistaPrincipal === 'EQUIPOS' && (
               <Btn variant="secondary" onClick={() => downloadEquiposXlsx(db, list)}>

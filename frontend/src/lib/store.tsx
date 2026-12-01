@@ -82,6 +82,24 @@ function migrateOrSeed(rawDb?: Partial<DB> | null): DB {
     return seed
   }
 
+  // Actualizar automáticamente los 9 equipos de Cercotec si aún tienen el formato antiguo ("Torre" / sin nombre asignado)
+  const seedEqByCode = new Map(seed.equipos.map((e) => [e.codigo, e]))
+  const seedIntByEqId = new Map(seed.intervenciones.map((i) => [i.equipoId, i]))
+  const mergedEquipos = (rawDb.equipos?.length ? rawDb.equipos : seed.equipos).map((eq) => {
+    const fresh = seedEqByCode.get(eq.codigo)
+    if (fresh && eq.codigo.startsWith('CER-') && (eq.tipo === 'DESKTOP' || eq.modelo?.includes('Torre') || !eq.area?.startsWith('Equipo 0'))) {
+      return fresh
+    }
+    return eq
+  })
+  const mergedIntervs = (rawDb.intervenciones?.length ? rawDb.intervenciones : seed.intervenciones).map((it) => {
+    const fresh = seedIntByEqId.get(it.equipoId)
+    if (fresh && it.equipoId >= 11 && it.equipoId <= 19 && !it.titulo?.startsWith('Equipo 0')) {
+      return fresh
+    }
+    return it
+  })
+
   return {
     ...seed,
     ...rawDb,
@@ -89,8 +107,8 @@ function migrateOrSeed(rawDb?: Partial<DB> | null): DB {
     usuarios: mergeByKey(seed.usuarios, rawDb.usuarios ?? [], (u) => u.id),
     empresas: mergeByKey(seed.empresas, rawDb.empresas ?? [], (e) => e.id),
     correos: mergeByKey(rawDb.correos ?? [], seed.correos, (c) => c.id),
-    equipos: rawDb.equipos?.length ? rawDb.equipos : seed.equipos,
-    intervenciones: rawDb.intervenciones?.length ? rawDb.intervenciones : seed.intervenciones,
+    equipos: mergedEquipos,
+    intervenciones: mergedIntervs,
     ots: rawDb.ots?.length ? rawDb.ots : seed.ots,
     facturas: rawDb.facturas?.length ? rawDb.facturas : seed.facturas,
     movimientos: rawDb.movimientos?.length ? rawDb.movimientos : seed.movimientos,
@@ -183,6 +201,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return true
         }
 
+        const seedEqByCode = new Map(seed.equipos.map((e) => [e.codigo, e]))
+        const seedIntByEqId = new Map(seed.intervenciones.map((i) => [i.equipoId, i]))
+        const syncedEquipos = (data.db.equipos?.length ? data.db.equipos : seed.equipos).map((eq: any) => {
+          const fresh = seedEqByCode.get(eq.codigo)
+          if (fresh && eq.codigo?.startsWith('CER-') && (eq.tipo === 'DESKTOP' || eq.modelo?.includes('Torre') || !eq.area?.startsWith('Equipo 0'))) {
+            return fresh
+          }
+          return eq
+        })
+        const syncedIntervs = (data.db.intervenciones?.length ? data.db.intervenciones : seed.intervenciones).map((it: any) => {
+          const fresh = seedIntByEqId.get(it.equipoId)
+          if (fresh && it.equipoId >= 11 && it.equipoId <= 19 && !it.titulo?.startsWith('Equipo 0')) {
+            return fresh
+          }
+          return it
+        })
+
         const synced: DB = {
           ...seed,
           ...data.db,
@@ -190,8 +225,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           usuarios: mergeByKey(seed.usuarios, data.db.usuarios ?? [], (u) => u.id),
           empresas: mergeByKey(seed.empresas, data.db.empresas ?? [], (e) => e.id),
           correos: mergeByKey(data.db.correos ?? [], seed.correos, (c) => c.id),
-          equipos: data.db.equipos?.length ? data.db.equipos : seed.equipos,
-          intervenciones: data.db.intervenciones?.length ? data.db.intervenciones : seed.intervenciones,
+          equipos: syncedEquipos,
+          intervenciones: syncedIntervs,
           ots: data.db.ots?.length ? data.db.ots : seed.ots,
           facturas: data.db.facturas?.length ? data.db.facturas : seed.facturas,
           movimientos: data.db.movimientos?.length ? data.db.movimientos : seed.movimientos,
