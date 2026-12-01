@@ -15,7 +15,7 @@ define('DB_PROD_PASS', 'abc.1233.abc.123');
 define('DB_PROD_NAME', 'pcginfor_basededatos');
 
 class DB {
-    private static ?PDO $pdo = null;
+    private static $pdo = null;
 
     public static function connect(): PDO {
         if (self::$pdo !== null) {

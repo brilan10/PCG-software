@@ -454,7 +454,7 @@ function insertarMovimientoEnBd(PDO $pdo, array $s, int $tecnicoId, string $auto
     }
 
     $fields = array_keys($data);
-    $placeholders = array_map(fn($f) => ':' . $f, $fields);
+    $placeholders = array_map(function ($f) { return ':' . $f; }, $fields);
     $sql = 'INSERT INTO movimientos (' . implode(', ', $fields) . ') VALUES (' . implode(', ', $placeholders) . ')';
 
     $params = [];
@@ -495,7 +495,7 @@ function insertarEquipoEnBd(PDO $pdo, array $s, int $usuarioId): array
     }
 
     $fields = array_keys($filtered);
-    $placeholders = array_map(fn($f) => ':' . $f, $fields);
+    $placeholders = array_map(function ($f) { return ':' . $f; }, $fields);
     $sql = 'INSERT INTO equipos (' . implode(', ', $fields) . ') VALUES (' . implode(', ', $placeholders) . ')';
 
     $params = [];
@@ -554,7 +554,7 @@ function insertarOtEnBd(PDO $pdo, array $s, int $tecnicoId, string $autorNombre)
     }
 
     $fields = array_keys($filtered);
-    $placeholders = array_map(fn($f) => ':' . $f, $fields);
+    $placeholders = array_map(function ($f) { return ':' . $f; }, $fields);
     $sql = 'INSERT INTO ots (' . implode(', ', $fields) . ') VALUES (' . implode(', ', $placeholders) . ')';
 
     $params = [];

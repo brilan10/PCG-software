@@ -1,4 +1,4 @@
-﻿# prepare_deploy.ps1 - Script de Construccion y Empaquetado para Despliegue en WebHost Chile / cPanel
+# prepare_deploy.ps1 - Script de Construccion y Empaquetado para Despliegue en WebHost Chile / cPanel
 $ErrorActionPreference = "Stop"
 $Workspace = $PSScriptRoot
 $DeploydDir = "$Workspace\deployd"
@@ -91,6 +91,14 @@ AddDefaultCharset UTF-8
 # Escribir .htaccess SIN UTF-8 BOM (Apache en cPanel rechaza archivos .htaccess con BOM)
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText("$DeploydDir\.htaccess", ($htaccessContent -replace "`r`n", "`n"), $utf8NoBom)
+
+# Crear redirecciones físicas para /app, /login y /registro (evita 404 aunque Apache ignore .htaccess)
+foreach ($route in @('app', 'login', 'registro')) {
+    $routeDir = "$DeploydDir\$route"
+    New-Item -ItemType Directory -Force -Path $routeDir | Out-Null
+    $redirectHtml = "<!doctype html><html><head><meta charset=`"UTF-8`"><meta http-equiv=`"refresh`" content=`"0; url=/#/$route`"><script>location.replace('/#/$route' + location.search);</script></head><body></body></html>"
+    [System.IO.File]::WriteAllText("$routeDir\index.html", $redirectHtml, $utf8NoBom)
+}
 
 # Copiar respaldo oficial de base de datos SQL con contraseñas en bcrypt
 $sqlSource = "$Workspace\backend\database\database_pcg_software.sql"
