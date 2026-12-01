@@ -74,13 +74,12 @@ function NuevoInformeModal({
 }) {
   const { db } = useStore()
   const [tipo, setTipo] = useState<Informe['tipo']>('EQUIPO')
-  const [equipoId, setEquipoId] = useState(db.equipos[0]?.id ?? 1)
+  const [equipoIds, setEquipoIds] = useState<number[]>(db.equipos[0] ? [db.equipos[0].id] : [])
   const [otId, setOtId] = useState(db.ots[0]?.id ?? 1)
   const [empresaId, setEmpresaId] = useState(db.empresas[0]?.id ?? 1)
 
   // Buscadores escribibles para encontrar rápido PC/Equipo, OT o Empresa
   const [qEquipo, setQEquipo] = useState('')
-  const [openListaEquipo, setOpenListaEquipo] = useState(false)
   const [qOt, setQOt] = useState('')
   const [openListaOt, setOpenListaOt] = useState(false)
   const [qEmpresa, setQEmpresa] = useState('')
@@ -88,29 +87,39 @@ function NuevoInformeModal({
 
   const [titulo, setTitulo] = useState(
     db.equipos[0]
-      ? `Informe técnico ${db.equipos[0].codigo} · ${db.equipos[0].marca} ${db.equipos[0].modelo}`
+      ? `Informe técnico ${db.equipos[0].codigo} · ${db.equipos[0].area}`
       : 'Informe técnico de intervención de hardware',
   )
   const [resumen, setResumen] = useState(
-    'El equipo fue intervenido siguiendo el protocolo estándar de PCG SPA, registrando mejoras térmicas y estabilidad operativa.',
+    'Los equipos seleccionados fueron intervenidos siguiendo el protocolo estándar de PCG SPA, registrando mejoras térmicas, protección antivirus y estabilidad operativa.',
   )
   const [visible, setVisible] = useState(true)
 
-  const equipoSeleccionado = db.equipos.find((x) => x.id === equipoId)
   const otSeleccionada = db.ots.find((x) => x.id === otId)
   const empresaSeleccionada = db.empresas.find((x) => x.id === empresaId)
 
+  // Lista base de equipos disponibles según el tipo de informe
+  const equiposDisponibles = useMemo(() => {
+    if (tipo === 'OT' && otSeleccionada) {
+      return db.equipos.filter((e) => otSeleccionada.equipoIds.includes(e.id))
+    }
+    if (tipo === 'PARQUE_EMPRESA') {
+      return db.equipos.filter((e) => e.empresaId === empresaId)
+    }
+    return db.equipos
+  }, [db.equipos, tipo, otSeleccionada, empresaId])
+
   const equiposFiltrados = useMemo(() => {
     const q = qEquipo.trim().toLowerCase()
-    if (!q) return db.equipos
-    return db.equipos.filter((eq) => {
+    if (!q) return equiposDisponibles
+    return equiposDisponibles.filter((eq) => {
       const emp = db.empresas.find((e) => e.id === eq.empresaId)
       const usr = db.usuarios.find((u) => u.id === eq.usuarioId)
       const meta = TIPO_HW_META[eq.tipo]
       const hay = `${eq.codigo} ${eq.marca} ${eq.modelo} ${eq.serie} ${eq.area} ${meta?.label ?? ''} ${emp?.razonSocial ?? ''} ${usr?.nombre ?? ''}`.toLowerCase()
       return hay.includes(q)
     })
-  }, [db.equipos, db.empresas, db.usuarios, qEquipo])
+  }, [equiposDisponibles, db.empresas, db.usuarios, qEquipo])
 
   const otsFiltradas = useMemo(() => {
     const q = qOt.trim().toLowerCase()
@@ -131,13 +140,28 @@ function NuevoInformeModal({
     )
   }, [db.empresas, qEmpresa])
 
-  const handlePickEquipo = (id: number) => {
-    setEquipoId(id)
-    setOpenListaEquipo(false)
-    setQEquipo('')
-    const eq = db.equipos.find((x) => x.id === id)
-    if (eq) {
-      setTitulo(`Informe técnico ${eq.codigo} · ${eq.marca} ${eq.modelo} (${eq.area})`)
+  const toggleEquipo = (id: number) => {
+    setEquipoIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      if (next.length === 1) {
+        const eq = db.equipos.find((x) => x.id === next[0])
+        if (eq) setTitulo(`Informe técnico ${eq.codigo} · ${eq.area} (${eq.marca} ${eq.modelo})`)
+      } else if (next.length > 1) {
+        const firstEmpId = db.equipos.find((x) => x.id === next[0])?.empresaId
+        const emp = db.empresas.find((e) => e.id === firstEmpId)
+        setTitulo(`Informe técnico de ${next.length} equipos seleccionados${emp ? ` — ${emp.razonSocial}` : ''}`)
+      }
+      return next
+    })
+  }
+
+  const selectAllVisible = () => {
+    const ids = equiposFiltrados.map((e) => e.id)
+    setEquipoIds(ids)
+    if (ids.length > 1) {
+      const firstEmpId = equiposFiltrados[0]?.empresaId
+      const emp = db.empresas.find((e) => e.id === firstEmpId)
+      setTitulo(`Informe técnico (${ids.length} equipos)${emp ? ` — ${emp.razonSocial}` : ''}`)
     }
   }
 
@@ -147,6 +171,7 @@ function NuevoInformeModal({
     setQOt('')
     const o = db.ots.find((x) => x.id === id)
     if (o) {
+      setEquipoIds([...o.equipoIds])
       setTitulo(`Informe cierre de OT ${o.codigo} — ${o.titulo}`)
     }
   }
@@ -156,8 +181,10 @@ function NuevoInformeModal({
     setOpenListaEmpresa(false)
     setQEmpresa('')
     const em = db.empresas.find((x) => x.id === id)
+    const empEqs = db.equipos.filter((e) => e.empresaId === id).map((e) => e.id)
+    setEquipoIds(empEqs)
     if (em) {
-      setTitulo(`Auditoría preventiva Parque TI — ${em.razonSocial}`)
+      setTitulo(`Informe técnico Parque TI (${empEqs.length} equipos) — ${em.razonSocial}`)
     }
   }
 
@@ -167,13 +194,15 @@ function NuevoInformeModal({
         className="space-y-3.5"
         onSubmit={(e) => {
           e.preventDefault()
-          const eq = db.equipos.find((x) => x.id === equipoId)
+          const selectedIds = equipoIds.length > 0 ? equipoIds : equiposDisponibles.map((x) => x.id)
+          const firstEq = db.equipos.find((x) => x.id === selectedIds[0])
           const ot = db.ots.find((x) => x.id === otId)
           onCreate({
             tipo,
-            equipoId: tipo === 'EQUIPO' ? equipoId : undefined,
+            equipoId: selectedIds.length === 1 ? selectedIds[0] : undefined,
+            equipoIds: selectedIds,
             otId: tipo === 'OT' ? otId : undefined,
-            empresaId: tipo === 'PARQUE_EMPRESA' ? empresaId : tipo === 'EQUIPO' ? eq?.empresaId : ot?.empresaId,
+            empresaId: tipo === 'PARQUE_EMPRESA' ? empresaId : tipo === 'OT' ? ot?.empresaId : firstEq?.empresaId,
             titulo,
             resumen,
             visibleCliente: visible,
@@ -181,125 +210,111 @@ function NuevoInformeModal({
         }}
       >
         <Field label="Tipo de informe">
-          <select className={inputCls} value={tipo} onChange={(e) => setTipo(e.target.value as Informe['tipo'])}>
-            <option value="EQUIPO">Por equipo individual ("¿Qué se le hizo a este PC?")</option>
+          <select
+            className={inputCls}
+            value={tipo}
+            onChange={(e) => {
+              const nextTipo = e.target.value as Informe['tipo']
+              setTipo(nextTipo)
+              setQEquipo('')
+              if (nextTipo === 'OT') {
+                const o = db.ots.find((x) => x.id === otId)
+                if (o) setEquipoIds([...o.equipoIds])
+              } else if (nextTipo === 'PARQUE_EMPRESA') {
+                setEquipoIds(db.equipos.filter((x) => x.empresaId === empresaId).map((x) => x.id))
+              }
+            }}
+          >
+            <option value="EQUIPO">Seleccionar equipos específicos (elige 1 o varios PCs)</option>
+            <option value="PARQUE_EMPRESA">Por Empresa (elige qué equipos de la empresa incluir)</option>
             <option value="OT">Por Orden de Trabajo (OT)</option>
-            <option value="PARQUE_EMPRESA">Estado del parque completo de una empresa</option>
           </select>
         </Field>
 
-        {tipo === 'EQUIPO' && (
-          <div className="relative">
-            <Field label="Seleccionar PC / Equipo (Escribe código, marca, modelo, área o cliente para buscar rápido)">
-              <div className="relative">
-                <input
-                  type="text"
-                  className={`${inputCls} pr-24`}
-                  value={
-                    openListaEquipo
-                      ? qEquipo
-                      : equipoSeleccionado
-                        ? `${equipoSeleccionado.codigo} · ${equipoSeleccionado.marca} ${equipoSeleccionado.modelo} (${equipoSeleccionado.area})`
-                        : qEquipo
-                  }
-                  onFocus={() => {
-                    setQEquipo('')
-                    setOpenListaEquipo(true)
-                  }}
-                  onChange={(e) => {
-                    setQEquipo(e.target.value)
-                    setOpenListaEquipo(true)
-                  }}
-                  placeholder="Escribe ej: CAN-003, ThinkPad, Servidor, Impresora, Constructora, Pedro..."
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!openListaEquipo) setQEquipo('')
-                    setOpenListaEquipo(!openListaEquipo)
-                  }}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
-                >
-                  {openListaEquipo ? 'Cerrar ✕' : '🔎 Buscar PC'}
-                </button>
-              </div>
-            </Field>
+        {/* Selector múltiple de equipos con buscador y checkboxes */}
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-bold text-slate-800">
+                Seleccionar equipos a incluir en el informe ({equipoIds.length} seleccionado{equipoIds.length === 1 ? '' : 's'})
+              </span>
+              <p className="text-[11px] text-slate-500">
+                Marca los equipos exactos de los cuales quieres generar el informe técnico.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={selectAllVisible}
+                className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-200"
+              >
+                ✓ Marcar todos ({equiposFiltrados.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setEquipoIds([])}
+                className="rounded-lg bg-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-300"
+              >
+                Limpiar
+              </button>
+            </div>
+          </div>
 
-            {openListaEquipo && (
-              <div className="mt-1 max-h-60 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl">
-                <div className="mb-1 flex items-center justify-between px-2.5 py-1 text-[11px] font-bold text-slate-400">
-                  <span>Resultados en inventario ({equiposFiltrados.length} equipos)</span>
-                  <span>Haz clic para seleccionar</span>
-                </div>
-                {equiposFiltrados.length === 0 ? (
-                  <div className="p-3 text-center text-xs text-slate-500">
-                    No se encontraron equipos que coincidan con &ldquo;{qEquipo}&rdquo;.
-                  </div>
-                ) : (
-                  equiposFiltrados.map((eq) => {
-                    const meta = TIPO_HW_META[eq.tipo]
-                    const emp = db.empresas.find((e) => e.id === eq.empresaId)
-                    const usr = db.usuarios.find((u) => u.id === eq.usuarioId)
-                    const isSel = eq.id === equipoId
-                    return (
-                      <button
-                        key={eq.id}
-                        type="button"
-                        onClick={() => handlePickEquipo(eq.id)}
-                        className={cx(
-                          'flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition',
-                          isSel
-                            ? 'bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300'
-                            : 'hover:bg-slate-50',
-                        )}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 font-extrabold text-slate-900">
-                            <span>{meta?.icon ?? '💻'}</span>
-                            <span className="font-mono text-emerald-700">{eq.codigo}</span>
-                            <span>·</span>
-                            <span className="truncate">
-                              {eq.marca} {eq.modelo}
-                            </span>
-                            <Badge tone={meta?.tone ?? 'slate'}>{meta?.short ?? eq.tipo}</Badge>
-                          </div>
-                          <div className="mt-0.5 truncate text-[11px] text-slate-500">
-                            Área: <b>{eq.area}</b> · Cliente:{' '}
-                            <b>{emp ? `🏢 ${emp.razonSocial}` : usr ? `👤 ${usr.nombre}` : 'Particular'}</b> · Serie: {eq.serie}
-                          </div>
+          <input
+            type="text"
+            className={`${inputCls} mb-2 bg-white`}
+            value={qEquipo}
+            onChange={(e) => setQEquipo(e.target.value)}
+            placeholder="🔎 Filtrar por código, nombre (Valeska, Franco, Alvaro...), marca o empresa..."
+          />
+
+          <div className="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5">
+            {equiposFiltrados.length === 0 ? (
+              <div className="p-3 text-center text-xs text-slate-500">
+                No se encontraron equipos que coincidan con &ldquo;{qEquipo}&rdquo;.
+              </div>
+            ) : (
+              equiposFiltrados.map((eq) => {
+                const meta = TIPO_HW_META[eq.tipo]
+                const emp = db.empresas.find((e) => e.id === eq.empresaId)
+                const isSel = equipoIds.includes(eq.id)
+                const countInt = db.intervenciones.filter((i) => i.equipoId === eq.id).length
+                return (
+                  <label
+                    key={eq.id}
+                    className={cx(
+                      'flex cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition',
+                      isSel
+                        ? 'bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300'
+                        : 'hover:bg-slate-50',
+                    )}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={isSel}
+                        onChange={() => toggleEquipo(eq.id)}
+                        className="h-4 w-4 rounded border-slate-300 accent-emerald-600"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 font-extrabold text-slate-900">
+                          <span>{meta?.icon ?? '💻'}</span>
+                          <span className="font-mono text-emerald-700">{eq.codigo}</span>
+                          <span>·</span>
+                          <span className="truncate">{eq.area}</span>
+                          <Badge tone={meta?.tone ?? 'slate'}>{meta?.short ?? eq.tipo}</Badge>
                         </div>
-                        <span className="shrink-0 rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-bold text-white">
-                          Elegir
-                        </span>
-                      </button>
-                    )
-                  })
-                )}
-              </div>
-            )}
-
-            {equipoSeleccionado && !openListaEquipo && (
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs">
-                <div>
-                  <span className="font-extrabold text-emerald-900">
-                    ✓ Equipo seleccionado: {TIPO_HW_META[equipoSeleccionado.tipo]?.icon} {equipoSeleccionado.codigo}
-                  </span>{' '}
-                  · {equipoSeleccionado.marca} {equipoSeleccionado.modelo} ({equipoSeleccionado.area}) · CPU: {equipoSeleccionado.cpu} · RAM: {equipoSeleccionado.ramGb}GB
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQEquipo('')
-                    setOpenListaEquipo(true)
-                  }}
-                  className="font-bold text-emerald-700 hover:underline"
-                >
-                  Cambiar equipo
-                </button>
-              </div>
+                        <div className="mt-0.5 truncate text-[11px] text-slate-500">
+                          {eq.marca} {eq.modelo} · {emp ? `🏢 ${emp.razonSocial}` : 'Particular'} · {countInt} intervención(es)
+                        </div>
+                      </div>
+                    </div>
+                  </label>
+                )
+              })
             )}
           </div>
-        )}
+        </div>
 
         {tipo === 'OT' && (
           <div className="relative">
@@ -459,11 +474,13 @@ export function InformeDetailPage() {
   const autor = db.usuarios.find((u) => u.id === inf.generadoPor)
 
   const equiposIncluidos =
-    inf.tipo === 'EQUIPO' && eq
-      ? [eq]
-      : inf.tipo === 'OT' && ot
-        ? db.equipos.filter((e) => ot.equipoIds.includes(e.id))
-        : db.equipos.filter((e) => e.empresaId === inf.empresaId)
+    inf.equipoIds && inf.equipoIds.length > 0
+      ? db.equipos.filter((e) => inf.equipoIds!.includes(e.id))
+      : inf.tipo === 'EQUIPO' && eq
+        ? [eq]
+        : inf.tipo === 'OT' && ot
+          ? db.equipos.filter((e) => ot.equipoIds.includes(e.id))
+          : db.equipos.filter((e) => e.empresaId === inf.empresaId)
 
   const intervs = db.intervenciones.filter((i) =>
     equiposIncluidos.some((e) => e.id === i.equipoId),
@@ -545,6 +562,7 @@ export function InformeDetailPage() {
               <div className="font-semibold text-slate-900">{e.codigo} · {e.marca} {e.modelo} ({e.area})</div>
               <div className="mt-1 text-slate-600">CPU: {e.cpu} · RAM: {e.ramGb} GB · Disipación: {e.disipacion} · GPU: {e.gpu}</div>
               <div className="mt-0.5 text-slate-500">Últ. mantención: {fmtFecha(e.ultimaMantencion)} · Próxima: {fmtFecha(e.proximaMantencion)}</div>
+              {e.notas && <div className="mt-1 rounded bg-amber-50 px-2 py-1 text-[11px] text-amber-900">{e.notas}</div>}
             </div>
           ))}
         </div>

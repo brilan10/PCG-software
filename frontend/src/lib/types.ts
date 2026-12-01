@@ -466,6 +466,7 @@ export interface Informe {
   codigo: string
   tipo: 'EQUIPO' | 'OT' | 'PARQUE_EMPRESA' | 'PERIODO'
   equipoId?: number
+  equipoIds?: number[]
   otId?: number
   empresaId?: number
   desde?: string
