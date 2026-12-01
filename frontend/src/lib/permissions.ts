@@ -19,6 +19,7 @@ export type ModuloKey =
   | 'CORREOS'
   | 'TAREAS'
   | 'EQUIPO'
+  | 'TELEGRAM'
   | 'SEGURIDAD'
 
 export interface ModuloInfo {
@@ -150,6 +151,13 @@ export const MODULOS_CONFIG: Record<ModuloKey, ModuloInfo> = {
     label: 'Nuestro Equipo PCG',
     icon: '★',
     rolesPermitidos: ['ADMIN', 'DOC_PROCESS', 'WORKER', 'CLIENTE_EMPRESA', 'CLIENTE_PERSONA'],
+  },
+  TELEGRAM: {
+    key: 'TELEGRAM',
+    label: 'Bot de Telegram y Números Autorizados',
+    icon: '🤖',
+    rolesPermitidos: ['ADMIN'],
+    motivoBloqueo: 'La administración del Bot de Telegram y números autorizados es exclusiva de Gerencia (ADMIN).',
   },
   SEGURIDAD: {
     key: 'SEGURIDAD',

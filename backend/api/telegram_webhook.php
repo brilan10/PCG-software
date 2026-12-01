@@ -1,10 +1,14 @@
 <?php
 /**
- * PCG SPA - Bot Interactivo de Telegram para Finanzas y Servicios en Tiempo Real
+ * PCG SPA - Bot Interactivo de Telegram + Panel de Administración
  *
- * Permite registrar ingresos por servicios (ej. Mantención Consola a Domicilio),
- * gastos, consultar la caja actual y ver últimos movimientos mediante botones
- * interactivos (Inline Keyboard) o comandos rápidos directamente en Telegram.
+ * Funcionalidades con botones interactivos (Inline Keyboard):
+ * - 💰 Registrar Ingresos / Servicios en Finanzas
+ * - 💸 Registrar Gastos / Compras en Finanzas
+ * - 💻 Registrar Equipos nuevos (Consolas, Notebooks, PCs, etc.)
+ * - 🛠️ Crear Órdenes de Trabajo (OT) con opción de registrar el ingreso en Finanzas al mismo tiempo
+ * - 📋 Ver OTs Activas, 📊 Ver Caja Actual y 🧾 Últimos 5 Movimientos
+ * - 🔐 Control de números autorizados y asociación a cuentas PCG desde Admin -> Bot Telegram
  */
 
 declare(strict_types=1);
@@ -19,17 +23,39 @@ function tgGetConfig(): array
 {
     $defaults = [
         'botToken' => '',
-        'allowedChatIds' => [],
+        'botActivo' => true,
         'defaultTecnicoId' => 1,
         'webhookUrl' => 'https://pcginformatica.cl/backend/api/telegram_webhook.php',
+        'autorizados' => [],
     ];
     if (file_exists(PCG_TG_CONFIG_FILE)) {
         $parsed = json_decode((string)@file_get_contents(PCG_TG_CONFIG_FILE), true);
         if (is_array($parsed)) {
-            return array_merge($defaults, $parsed);
+            $cfg = array_merge($defaults, $parsed);
+            if (!is_array($cfg['autorizados'])) {
+                $cfg['autorizados'] = [];
+            }
+            return $cfg;
         }
     }
     return $defaults;
+}
+
+function tgSaveConfig(array $cfg): void
+{
+    @file_put_contents(
+        PCG_TG_CONFIG_FILE,
+        json_encode($cfg, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
+    );
+}
+
+function tgNormalizePhone(string $raw): string
+{
+    $digits = preg_replace('/[^\d]/', '', $raw) ?? '';
+    if (strlen($digits) >= 9) {
+        return substr($digits, -9);
+    }
+    return $digits;
 }
 
 function tgLoadSessions(): array
@@ -76,7 +102,7 @@ function tgApi(string $token, string $method, array $params = []): array
         ]);
         $res = curl_exec($ch);
         curl_close($ch);
-        return json_decode((string)$res, true) ?: ['ok' => false];
+        return json_decode((string)$res, true) ?: ['ok' => false, 'description' => 'Sin respuesta de Telegram'];
     }
 
     $ctx = stream_context_create([
@@ -88,18 +114,20 @@ function tgApi(string $token, string $method, array $params = []): array
         ],
     ]);
     $res = @file_get_contents($url, false, $ctx);
-    return json_decode((string)$res, true) ?: ['ok' => false];
+    return json_decode((string)$res, true) ?: ['ok' => false, 'description' => 'Sin respuesta de Telegram'];
 }
 
-function tgSend(string $token, string $chatId, string $text, ?array $keyboard = null): void
+function tgSend(string $token, string $chatId, string $text, ?array $inlineKeyboard = null, ?array $replyMarkupOverride = null): void
 {
     $params = [
         'chat_id' => $chatId,
         'text' => $text,
         'parse_mode' => 'HTML',
     ];
-    if ($keyboard !== null) {
-        $params['reply_markup'] = ['inline_keyboard' => $keyboard];
+    if ($replyMarkupOverride !== null) {
+        $params['reply_markup'] = $replyMarkupOverride;
+    } elseif ($inlineKeyboard !== null) {
+        $params['reply_markup'] = ['inline_keyboard' => $inlineKeyboard];
     }
     tgApi($token, 'sendMessage', $params);
 }
@@ -130,14 +158,29 @@ function fmtClp(int $amount): string
     return $prefix . number_format(abs($amount), 0, ',', '.');
 }
 
+function h(string $str): string
+{
+    return htmlspecialchars($str, ENT_QUOTES, 'UTF-8');
+}
+
+// ============================================================================
+// TECLADOS INTERACTIVOS (BOTONES)
+// ============================================================================
 function tgMainMenuKeyboard(): array
 {
     return [
-        [['text' => '💰 Registrar Ingreso / Servicio', 'callback_data' => 'menu:ingreso']],
-        [['text' => '💸 Registrar Gasto / Compra', 'callback_data' => 'menu:gasto']],
         [
-            ['text' => '📊 Ver Caja Actual', 'callback_data' => 'menu:caja'],
-            ['text' => '🧾 Últimos 5 Movs', 'callback_data' => 'menu:ultimos'],
+            ['text' => '💰 Ingreso / Servicio', 'callback_data' => 'menu:ingreso'],
+            ['text' => '💸 Gasto / Compra', 'callback_data' => 'menu:gasto'],
+        ],
+        [
+            ['text' => '💻 Registrar Equipo', 'callback_data' => 'menu:equipo'],
+            ['text' => '🛠️ Nueva Orden (OT)', 'callback_data' => 'menu:ot'],
+        ],
+        [
+            ['text' => '📊 Caja Actual', 'callback_data' => 'menu:caja'],
+            ['text' => '📋 OTs Activas', 'callback_data' => 'menu:ots'],
+            ['text' => '🧾 Últimos 5', 'callback_data' => 'menu:ultimos'],
         ],
     ];
 }
@@ -181,10 +224,23 @@ function tgMetodoKeyboard(): array
     ];
 }
 
-function tgMontoKeyboard(string $tipo): array
+function tgMontoKeyboard(string $tipo, bool $allowZero = false): array
 {
-    if ($tipo === 'INGRESO') {
-        return [
+    if ($tipo === 'EGRESO') {
+        $rows = [
+            [
+                ['text' => '$5.000', 'callback_data' => 'amt:5000'],
+                ['text' => '$10.000', 'callback_data' => 'amt:10000'],
+                ['text' => '$15.000', 'callback_data' => 'amt:15000'],
+            ],
+            [
+                ['text' => '$20.000', 'callback_data' => 'amt:20000'],
+                ['text' => '$30.000', 'callback_data' => 'amt:30000'],
+                ['text' => '$50.000', 'callback_data' => 'amt:50000'],
+            ],
+        ];
+    } else {
+        $rows = [
             [
                 ['text' => '$15.000', 'callback_data' => 'amt:15000'],
                 ['text' => '$25.000', 'callback_data' => 'amt:25000'],
@@ -195,22 +251,13 @@ function tgMontoKeyboard(string $tipo): array
                 ['text' => '$60.000', 'callback_data' => 'amt:60000'],
                 ['text' => '$80.000', 'callback_data' => 'amt:80000'],
             ],
-            [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']],
         ];
     }
-    return [
-        [
-            ['text' => '$5.000', 'callback_data' => 'amt:5000'],
-            ['text' => '$10.000', 'callback_data' => 'amt:10000'],
-            ['text' => '$15.000', 'callback_data' => 'amt:15000'],
-        ],
-        [
-            ['text' => '$20.000', 'callback_data' => 'amt:20000'],
-            ['text' => '$30.000', 'callback_data' => 'amt:30000'],
-            ['text' => '$50.000', 'callback_data' => 'amt:50000'],
-        ],
-        [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']],
-    ];
+    if ($allowZero) {
+        $rows[] = [['text' => '⏭️ Por definir ($0)', 'callback_data' => 'amt:0']];
+    }
+    $rows[] = [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']];
+    return $rows;
 }
 
 function tgContraparteKeyboard(): array
@@ -229,6 +276,138 @@ function tgConfirmKeyboard(): array
     ];
 }
 
+// --- Teclados para EQUIPOS ---
+function tgEquipoTipoKeyboard(): array
+{
+    return [
+        [
+            ['text' => '🎮 Consola', 'callback_data' => 'eq_tipo:CONSOLA'],
+            ['text' => '💻 Notebook', 'callback_data' => 'eq_tipo:NOTEBOOK'],
+        ],
+        [
+            ['text' => '🖥️ PC Escritorio / Gamer', 'callback_data' => 'eq_tipo:PC_ESCRITORIO'],
+            ['text' => '🖨️ Impresora', 'callback_data' => 'eq_tipo:IMPRESORA'],
+        ],
+        [
+            ['text' => '📱 Celular / Tablet / Otro', 'callback_data' => 'eq_tipo:OTRO'],
+        ],
+        [['text' => '⬅️ Volver al menú', 'callback_data' => 'menu:home']],
+    ];
+}
+
+function tgEquipoMarcaKeyboard(): array
+{
+    return [
+        [
+            ['text' => 'Sony / PlayStation', 'callback_data' => 'eq_marca:Sony PlayStation'],
+            ['text' => 'Microsoft / Xbox', 'callback_data' => 'eq_marca:Microsoft Xbox'],
+        ],
+        [
+            ['text' => 'Nintendo', 'callback_data' => 'eq_marca:Nintendo'],
+            ['text' => 'HP', 'callback_data' => 'eq_marca:HP'],
+            ['text' => 'Lenovo', 'callback_data' => 'eq_marca:Lenovo'],
+        ],
+        [
+            ['text' => 'ASUS', 'callback_data' => 'eq_marca:ASUS'],
+            ['text' => 'Acer', 'callback_data' => 'eq_marca:Acer'],
+            ['text' => 'Apple', 'callback_data' => 'eq_marca:Apple'],
+        ],
+        [
+            ['text' => 'PC Armado / Custom', 'callback_data' => 'eq_marca:PC Custom'],
+            ['text' => '✏️ Otra marca', 'callback_data' => 'eq_marca_custom'],
+        ],
+        [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']],
+    ];
+}
+
+function tgEquipoUbicacionKeyboard(): array
+{
+    return [
+        [['text' => '🔧 En Taller PCG', 'callback_data' => 'eq_ubi:EN_TALLER']],
+        [['text' => '🏠 En poder del cliente', 'callback_data' => 'eq_ubi:EN_PODER_CLIENTE']],
+        [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']],
+    ];
+}
+
+function tgEquipoConfirmKeyboard(): array
+{
+    return [
+        [['text' => '✅ Confirmar y Guardar Equipo', 'callback_data' => 'eq_confirm:save']],
+        [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']],
+    ];
+}
+
+// --- Teclados para ÓRDENES DE TRABAJO (OT) ---
+function tgOtTrabajoKeyboard(): array
+{
+    return [
+        [['text' => '🎮 Mantención Consola a Domicilio', 'callback_data' => 'ot_job:MANTENIMIENTO:Mantención Consola a Domicilio']],
+        [['text' => '💻 Mantención PC / Notebook', 'callback_data' => 'ot_job:MANTENIMIENTO:Mantención Preventiva PC / Notebook']],
+        [['text' => '🔧 Reparación Hardware / Taller', 'callback_data' => 'ot_job:REPARACION:Reparación de Hardware en Taller']],
+        [['text' => '⚡ Armado / Upgrade PC Gamer', 'callback_data' => 'ot_job:PROYECTO:Armado / Upgrade PC Gamer']],
+        [['text' => '🌐 Desarrollo Web / Diseño', 'callback_data' => 'ot_job:WEB:Desarrollo Web / Diseño Corporativo']],
+        [['text' => '✏️ Otro trabajo (escribir)', 'callback_data' => 'ot_job_custom']],
+        [['text' => '⬅️ Volver al menú', 'callback_data' => 'menu:home']],
+    ];
+}
+
+function tgOtModalidadKeyboard(): array
+{
+    return [
+        [
+            ['text' => '🏠 A Domicilio', 'callback_data' => 'ot_mod:DOMICILIO'],
+            ['text' => '🔧 En Taller', 'callback_data' => 'ot_mod:TALLER'],
+            ['text' => '🌐 Remoto', 'callback_data' => 'ot_mod:REMOTO'],
+        ],
+        [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']],
+    ];
+}
+
+function tgOtPrioridadKeyboard(): array
+{
+    return [
+        [
+            ['text' => '🟢 Baja', 'callback_data' => 'ot_prio:BAJA'],
+            ['text' => '🟡 Media', 'callback_data' => 'ot_prio:MEDIA'],
+        ],
+        [
+            ['text' => '🟠 Alta', 'callback_data' => 'ot_prio:ALTA'],
+            ['text' => '🔴 Urgente', 'callback_data' => 'ot_prio:URGENTE'],
+        ],
+        [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']],
+    ];
+}
+
+function tgOtEstadoKeyboard(): array
+{
+    return [
+        [
+            ['text' => '📥 Recibido', 'callback_data' => 'ot_est:RECIBIDO'],
+            ['text' => '🔍 En Revisión', 'callback_data' => 'ot_est:EN_REVISION'],
+        ],
+        [
+            ['text' => '🛠️ En Reparación', 'callback_data' => 'ot_est:EN_DESARROLLO'],
+            ['text' => '✅ Terminada / Entregada', 'callback_data' => 'ot_est:ENTREGADO'],
+        ],
+        [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']],
+    ];
+}
+
+function tgOtConfirmKeyboard(int $monto): array
+{
+    $rows = [
+        [['text' => '✅ Guardar Orden de Trabajo (OT)', 'callback_data' => 'ot_confirm:only']],
+    ];
+    if ($monto > 0) {
+        $rows[] = [['text' => '💰 Guardar OT + Sumar Ingreso a Finanzas', 'callback_data' => 'ot_confirm:with_finance']];
+    }
+    $rows[] = [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']];
+    return $rows;
+}
+
+// ============================================================================
+// OPERACIONES MYSQL (FINANZAS, EQUIPOS, OTs)
+// ============================================================================
 function calcularResumenCaja(PDO $pdo): array
 {
     $ing = (int)$pdo->query("SELECT COALESCE(SUM(monto), 0) FROM movimientos WHERE tipo = 'INGRESO'")->fetchColumn();
@@ -246,7 +425,7 @@ function calcularResumenCaja(PDO $pdo): array
     ];
 }
 
-function insertarMovimientoEnBd(PDO $pdo, array $s, int $defaultTecnicoId): int
+function insertarMovimientoEnBd(PDO $pdo, array $s, int $tecnicoId, string $autorNombre, ?int $otId = null): int
 {
     $nextId = ((int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM movimientos")->fetchColumn()) + 1;
     $cols = $pdo->query("SHOW COLUMNS FROM movimientos")->fetchAll(PDO::FETCH_COLUMN);
@@ -264,11 +443,14 @@ function insertarMovimientoEnBd(PDO $pdo, array $s, int $defaultTecnicoId): int
         'conciliado_banco' => 1,
     ];
 
+    if ($otId !== null && in_array('ot_id', $cols, true)) {
+        $data['ot_id'] = $otId;
+    }
     if (in_array('tecnico_id', $cols, true)) {
-        $data['tecnico_id'] = $defaultTecnicoId;
+        $data['tecnico_id'] = $tecnicoId;
     }
     if (in_array('notas', $cols, true)) {
-        $data['notas'] = 'Registrado desde Bot de Telegram PCG SPA';
+        $data['notas'] = "Registrado vía Bot Telegram por {$autorNombre}";
     }
 
     $fields = array_keys($data);
@@ -279,29 +461,171 @@ function insertarMovimientoEnBd(PDO $pdo, array $s, int $defaultTecnicoId): int
     foreach ($data as $k => $v) {
         $params[':' . $k] = $v;
     }
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
+    $pdo->prepare($sql)->execute($params);
 
     return $nextId;
 }
 
-function renderResumenConfirmacion(array $s): string
+function insertarEquipoEnBd(PDO $pdo, array $s, int $usuarioId): array
+{
+    $nextId = ((int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM equipos")->fetchColumn()) + 1;
+    $cols = $pdo->query("SHOW COLUMNS FROM equipos")->fetchAll(PDO::FETCH_COLUMN);
+    $codigo = 'EQ-' . date('Y') . '-' . str_pad((string)$nextId, 3, '0', STR_PAD_LEFT);
+    $hoy = date('Y-m-d');
+    $prox = date('Y-m-d', strtotime('+6 months'));
+
+    $data = [
+        'id' => $nextId,
+        'usuario_id' => $usuarioId,
+        'codigo' => $codigo,
+        'tipo' => $s['eqTipo'] ?? 'OTRO',
+        'marca' => $s['eqMarca'] ?? 'Genérico',
+        'modelo' => $s['eqModelo'] ?? 'Sin modelo',
+        'area' => $s['eqCliente'] ?: 'Cliente Particular',
+        'ubicacion' => $s['eqUbicacion'] ?? 'EN_TALLER',
+        'ultima_mantencion' => $hoy,
+        'proxima_mantencion' => $prox,
+    ];
+
+    $filtered = [];
+    foreach ($data as $k => $v) {
+        if (in_array($k, $cols, true)) {
+            $filtered[$k] = $v;
+        }
+    }
+
+    $fields = array_keys($filtered);
+    $placeholders = array_map(fn($f) => ':' . $f, $fields);
+    $sql = 'INSERT INTO equipos (' . implode(', ', $fields) . ') VALUES (' . implode(', ', $placeholders) . ')';
+
+    $params = [];
+    foreach ($filtered as $k => $v) {
+        $params[':' . $k] = $v;
+    }
+    $pdo->prepare($sql)->execute($params);
+
+    return ['id' => $nextId, 'codigo' => $codigo];
+}
+
+function insertarOtEnBd(PDO $pdo, array $s, int $tecnicoId, string $autorNombre): array
+{
+    $nextId = ((int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM ots")->fetchColumn()) + 1;
+    $cols = $pdo->query("SHOW COLUMNS FROM ots")->fetchAll(PDO::FETCH_COLUMN);
+    $codigo = 'PCG-' . date('Y') . '-' . str_pad((string)(8900 + $nextId), 4, '0', STR_PAD_LEFT);
+    $hoy = date('Y-m-d');
+    $ahora = date('Y-m-d H:i:s');
+    $equipoIds = !empty($s['otEquipoId']) ? [(int)$s['otEquipoId']] : [];
+
+    $historial = [
+        [
+            'fecha' => date('Y-m-d H:i'),
+            'estado' => $s['otEstado'] ?? 'RECIBIDO',
+            'nota' => "OT creada desde Bot de Telegram por {$autorNombre}",
+        ],
+    ];
+
+    $data = [
+        'id' => $nextId,
+        'codigo' => $codigo,
+        'origen' => 'TELEGRAM',
+        'usuario_id' => $tecnicoId,
+        'titulo' => $s['otTitulo'] ?? 'Trabajo Técnico PCG',
+        'descripcion' => ($s['otCliente'] ? "Cliente: {$s['otCliente']}. " : '') . ($s['otTitulo'] ?? ''),
+        'tipo' => $s['otTipo'] ?? 'MANTENIMIENTO',
+        'prioridad' => $s['otPrioridad'] ?? 'MEDIA',
+        'estado' => $s['otEstado'] ?? 'RECIBIDO',
+        'tecnico_id' => $tecnicoId,
+        'inicio' => $hoy,
+        'fin' => $hoy,
+        'modalidad_atencion' => $s['otModalidad'] ?? 'DOMICILIO',
+        'equipo_ids' => json_encode($equipoIds, JSON_UNESCAPED_UNICODE),
+        'total' => (int)($s['monto'] ?? 0),
+        'estado_pago' => !empty($s['pagado']) ? 'PAGADA' : 'PENDIENTE',
+        'historial' => json_encode($historial, JSON_UNESCAPED_UNICODE),
+        'comentarios' => json_encode([], JSON_UNESCAPED_UNICODE),
+        'creado' => $ahora,
+    ];
+
+    $filtered = [];
+    foreach ($data as $k => $v) {
+        if (in_array($k, $cols, true)) {
+            $filtered[$k] = $v;
+        }
+    }
+
+    $fields = array_keys($filtered);
+    $placeholders = array_map(fn($f) => ':' . $f, $fields);
+    $sql = 'INSERT INTO ots (' . implode(', ', $fields) . ') VALUES (' . implode(', ', $placeholders) . ')';
+
+    $params = [];
+    foreach ($filtered as $k => $v) {
+        $params[':' . $k] = $v;
+    }
+    $pdo->prepare($sql)->execute($params);
+
+    return ['id' => $nextId, 'codigo' => $codigo];
+}
+
+// ============================================================================
+// RENDERIZADO DE RESÚMENES
+// ============================================================================
+function renderResumenConfirmacion(array $s, string $autorNombre): string
 {
     $emoji = $s['tipo'] === 'INGRESO' ? '💰' : '💸';
     $signo = $s['tipo'] === 'INGRESO' ? '+' : '-';
     return
         "<b>{$emoji} Confirma el movimiento para Finanzas:</b>\n\n" .
         "• <b>Tipo:</b> {$s['tipo']}\n" .
-        "• <b>Concepto:</b> " . htmlspecialchars($s['concepto'], ENT_QUOTES, 'UTF-8') . "\n" .
-        "• <b>Cliente / Contraparte:</b> " . htmlspecialchars($s['contraparte'], ENT_QUOTES, 'UTF-8') . "\n" .
+        "• <b>Concepto:</b> " . h((string)$s['concepto']) . "\n" .
+        "• <b>Cliente / Contraparte:</b> " . h((string)$s['contraparte']) . "\n" .
         "• <b>Método de pago:</b> {$s['metodo']}\n" .
         "• <b>Monto:</b> <b>{$signo}" . fmtClp((int)$s['monto']) . "</b>\n" .
+        "• <b>Cuenta asociada:</b> " . h($autorNombre) . "\n" .
         "• <b>Fecha:</b> " . date('d/m/Y') . "\n\n" .
         "¿Lo guardamos ahora en tu base de datos?";
 }
 
+function renderResumenEquipo(array $s, string $autorNombre): string
+{
+    $ubiLabel = ($s['eqUbicacion'] ?? '') === 'EN_TALLER' ? '🔧 En Taller PCG' : '🏠 En poder del cliente';
+    return
+        "<b>💻 Confirma el registro del Equipo:</b>\n\n" .
+        "• <b>Tipo:</b> " . h((string)$s['eqTipo']) . "\n" .
+        "• <b>Marca:</b> " . h((string)$s['eqMarca']) . "\n" .
+        "• <b>Modelo:</b> " . h((string)$s['eqModelo']) . "\n" .
+        "• <b>Cliente / Dueño:</b> " . h((string)($s['eqCliente'] ?: 'Cliente Particular')) . "\n" .
+        "• <b>Ubicación:</b> {$ubiLabel}\n" .
+        "• <b>Registrado por:</b> " . h($autorNombre) . "\n\n" .
+        "¿Confirmas guardar este equipo?";
+}
+
+function renderResumenOt(array $s, string $autorNombre): string
+{
+    $montoStr = (int)($s['monto'] ?? 0) > 0 ? fmtClp((int)$s['monto']) : 'Por definir ($0)';
+    return
+        "<b>🛠️ Confirma la nueva Orden de Trabajo (OT):</b>\n\n" .
+        "• <b>Trabajo:</b> " . h((string)$s['otTitulo']) . "\n" .
+        "• <b>Modalidad:</b> " . h((string)$s['otModalidad']) . "\n" .
+        "• <b>Prioridad:</b> " . h((string)$s['otPrioridad']) . "\n" .
+        "• <b>Estado:</b> " . h((string)$s['otEstado']) . "\n" .
+        "• <b>Cliente / Nota:</b> " . h((string)($s['otCliente'] ?: 'Cliente Particular')) . "\n" .
+        "• <b>Valor:</b> <b>{$montoStr}</b>\n" .
+        "• <b>Técnico responsable:</b> " . h($autorNombre) . "\n\n" .
+        "Elige cómo deseas guardarla 👇:";
+}
+
+function buscarAutorizadoPorChatId(array $autorizados, string $chatId): ?array
+{
+    foreach ($autorizados as $a) {
+        if (!empty($a['chatId']) && (string)$a['chatId'] === $chatId) {
+            return $a;
+        }
+    }
+    return null;
+}
+
 // ============================================================================
-// GET: Diagnóstico y verificación de estado del Webhook
+// HANDLER HTTP: GET (Leer config) / PUT (Guardar config desde Panel Admin)
 // ============================================================================
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $cfg = tgGetConfig();
@@ -313,11 +637,62 @@ if ($method === 'GET') {
         'ok' => true,
         'servicio' => 'PCG SPA Telegram Bot Webhook',
         'tokenConfigurado' => $tokenConfigured,
-        'chatIdsAutorizados' => count((array)$cfg['allowedChatIds']),
-        'webhookUrl' => $cfg['webhookUrl'],
-        'instruccionSetWebhook' => $tokenConfigured
-            ? "https://api.telegram.org/bot{$token}/setWebhook?url=" . urlencode((string)$cfg['webhookUrl'])
-            : 'Configura tu botToken en backend/config/telegram_config.json primero.',
+        'config' => [
+            'botToken' => $cfg['botToken'],
+            'botActivo' => (bool)$cfg['botActivo'],
+            'defaultTecnicoId' => (int)$cfg['defaultTecnicoId'],
+            'webhookUrl' => $cfg['webhookUrl'],
+            'autorizados' => $cfg['autorizados'],
+        ],
+    ]);
+}
+
+if ($method === 'PUT') {
+    $raw = file_get_contents('php://input');
+    $input = json_decode($raw ?: '{}', true);
+    if (!is_array($input)) {
+        jsonError('JSON inválido', 400);
+    }
+
+    if (array_key_exists('botToken', $input)) {
+        $cfg['botToken'] = trim((string)$input['botToken']);
+    }
+    if (array_key_exists('botActivo', $input)) {
+        $cfg['botActivo'] = (bool)$input['botActivo'];
+    }
+    if (array_key_exists('webhookUrl', $input) && trim((string)$input['webhookUrl']) !== '') {
+        $cfg['webhookUrl'] = trim((string)$input['webhookUrl']);
+    }
+    if (array_key_exists('defaultTecnicoId', $input)) {
+        $cfg['defaultTecnicoId'] = (int)$input['defaultTecnicoId'];
+    }
+    if (array_key_exists('autorizados', $input) && is_array($input['autorizados'])) {
+        $cleanList = [];
+        foreach ($input['autorizados'] as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $cleanList[] = [
+                'id' => (string)($item['id'] ?? ('tg-' . bin2hex(random_bytes(4)))),
+                'telefono' => trim((string)($item['telefono'] ?? '')),
+                'chatId' => trim((string)($item['chatId'] ?? '')),
+                'telegramUser' => trim((string)($item['telegramUser'] ?? '')),
+                'usuarioId' => isset($item['usuarioId']) && $item['usuarioId'] !== '' ? (int)$item['usuarioId'] : 1,
+                'usuarioNombre' => trim((string)($item['usuarioNombre'] ?? '')),
+                'activo' => isset($item['activo']) ? (bool)$item['activo'] : true,
+                'notas' => trim((string)($item['notas'] ?? '')),
+                'creadoEn' => (string)($item['creadoEn'] ?? date('Y-m-d')),
+            ];
+        }
+        $cfg['autorizados'] = $cleanList;
+    }
+
+    tgSaveConfig($cfg);
+
+    jsonResponse([
+        'ok' => true,
+        'message' => 'Configuración del Bot de Telegram guardada',
+        'config' => $cfg,
     ]);
 }
 
@@ -325,29 +700,86 @@ if ($method !== 'POST') {
     jsonError('Método no permitido', 405);
 }
 
-// ============================================================================
-// POST: Webhook entrante desde Telegram
-// ============================================================================
 $raw = file_get_contents('php://input');
-$update = json_decode($raw ?: '{}', true);
-if (!is_array($update) || !$tokenConfigured) {
+$payload = json_decode($raw ?: '{}', true);
+if (!is_array($payload)) {
     jsonResponse(['ok' => true]);
 }
 
-$callback = $update['callback_query'] ?? null;
-$message = $update['message'] ?? null;
+// ============================================================================
+// ACCIONES ADMINISTRATIVAS DESDE EL PANEL WEB (set_webhook / test_message)
+// ============================================================================
+if (!empty($payload['adminAction'])) {
+    $act = (string)$payload['adminAction'];
+
+    if ($act === 'set_webhook') {
+        $tk = trim((string)($payload['botToken'] ?? $token));
+        $url = trim((string)($payload['webhookUrl'] ?? $cfg['webhookUrl']));
+        if ($tk === '' || str_contains($tk, 'PEGA_AQUI')) {
+            jsonError('Primero pega un Token válido de @BotFather.', 400);
+        }
+        $cfg['botToken'] = $tk;
+        $cfg['webhookUrl'] = $url;
+        tgSaveConfig($cfg);
+
+        $res = tgApi($tk, 'setWebhook', ['url' => $url]);
+        $me = tgApi($tk, 'getMe', []);
+        jsonResponse([
+            'ok' => !empty($res['ok']),
+            'description' => $res['description'] ?? 'Respuesta recibida de Telegram',
+            'botUsername' => $me['result']['username'] ?? null,
+            'botName' => $me['result']['first_name'] ?? null,
+        ]);
+    }
+
+    if ($act === 'test_message') {
+        $targetChatId = trim((string)($payload['chatId'] ?? ''));
+        $nombre = trim((string)($payload['nombre'] ?? 'Equipo PCG'));
+        if (!$tokenConfigured) {
+            jsonError('Configura el Token del bot primero.', 400);
+        }
+        if ($targetChatId === '') {
+            jsonError('Este número aún no tiene Chat ID vinculado. Pídele que escriba /start al bot y toque "Verificar mi número".', 400);
+        }
+        $res = tgApi($token, 'sendMessage', [
+            'chat_id' => $targetChatId,
+            'text' => "✅ <b>¡Conexión verificada, {$nombre}!</b>\nTu número está autorizado y conectado a <b>PCG SPA</b> (Finanzas, Equipos y OTs) 🚀.",
+            'parse_mode' => 'HTML',
+            'reply_markup' => ['inline_keyboard' => tgMainMenuKeyboard()],
+        ]);
+        jsonResponse([
+            'ok' => !empty($res['ok']),
+            'description' => !empty($res['ok']) ? 'Mensaje de prueba enviado con éxito' : ($res['description'] ?? 'No se pudo enviar el mensaje'),
+        ]);
+    }
+
+    jsonError('Acción administrativa desconocida', 400);
+}
+
+// ============================================================================
+// WEBHOOK ENTRANTE DE TELEGRAM
+// ============================================================================
+if (!$tokenConfigured) {
+    jsonResponse(['ok' => true]);
+}
+
+$callback = $payload['callback_query'] ?? null;
+$message = $payload['message'] ?? null;
 
 $chatId = '';
 $text = '';
 $callbackData = '';
 $messageId = null;
 $firstName = 'Usuario';
+$tgUsername = '';
+$sharedContactPhone = '';
 
 if (is_array($callback)) {
     $chatId = (string)($callback['message']['chat']['id'] ?? '');
     $messageId = isset($callback['message']['message_id']) ? (int)$callback['message']['message_id'] : null;
     $callbackData = (string)($callback['data'] ?? '');
     $firstName = (string)($callback['from']['first_name'] ?? 'Usuario');
+    $tgUsername = !empty($callback['from']['username']) ? '@' . $callback['from']['username'] : '';
     if (!empty($callback['id'])) {
         tgApi($token, 'answerCallbackQuery', ['callback_query_id' => $callback['id']]);
     }
@@ -355,40 +787,135 @@ if (is_array($callback)) {
     $chatId = (string)($message['chat']['id'] ?? '');
     $text = trim((string)($message['text'] ?? ''));
     $firstName = (string)($message['from']['first_name'] ?? 'Usuario');
+    $tgUsername = !empty($message['from']['username']) ? '@' . $message['from']['username'] : '';
+    if (!empty($message['contact']['phone_number'])) {
+        $sharedContactPhone = (string)$message['contact']['phone_number'];
+    }
 }
 
 if ($chatId === '') {
     jsonResponse(['ok' => true]);
 }
 
-// Comando /miid disponible siempre para conocer tu Chat ID y agregarlo a allowedChatIds
+if (empty($cfg['botActivo'])) {
+    tgSend($token, $chatId, "⏸️ <b>Bot temporalmente pausado</b> por el administrador de PCG SPA.");
+    jsonResponse(['ok' => true]);
+}
+
 if (strtolower($text) === '/miid') {
     tgSend(
         $token,
         $chatId,
-        "🆔 Tu <b>Chat ID</b> de Telegram es:\n<code>{$chatId}</code>\n\nAgrégate en <code>backend/config/telegram_config.json</code> dentro de <code>allowedChatIds</code> para activar tu acceso seguro 🔐."
+        "🆔 Tu <b>Chat ID</b> de Telegram es:\n<code>{$chatId}</code>\n\nPuedes copiarlo en el panel <b>Admin → Bot Telegram</b> para asociarlo a tu cuenta."
     );
     jsonResponse(['ok' => true]);
 }
 
-// Seguridad: validar Chat ID autorizado (si allowedChatIds no está vacío)
-$allowed = array_map('strval', (array)($cfg['allowedChatIds'] ?? []));
-if (!empty($allowed) && !in_array($chatId, $allowed, true)) {
-    tgSend(
-        $token,
-        $chatId,
-        "⛔ <b>Acceso restringido.</b>\nEste bot pertenece a <b>PCG SPA</b>.\nTu Chat ID es <code>{$chatId}</code>."
-    );
-    jsonResponse(['ok' => true]);
+// Vinculación automática por número de teléfono en 1 toque
+if ($sharedContactPhone !== '') {
+    $normIncoming = tgNormalizePhone($sharedContactPhone);
+    $matchedIndex = null;
+    foreach ($cfg['autorizados'] as $idx => $entry) {
+        $normEntry = tgNormalizePhone((string)($entry['telefono'] ?? ''));
+        if ($normEntry !== '' && $normEntry === $normIncoming) {
+            $matchedIndex = $idx;
+            break;
+        }
+    }
+
+    if ($matchedIndex !== null) {
+        $cfg['autorizados'][$matchedIndex]['chatId'] = $chatId;
+        if ($tgUsername !== '') {
+            $cfg['autorizados'][$matchedIndex]['telegramUser'] = $tgUsername;
+        }
+        tgSaveConfig($cfg);
+
+        $linked = $cfg['autorizados'][$matchedIndex];
+        if (empty($linked['activo'])) {
+            tgSend(
+                $token,
+                $chatId,
+                "⛔ Tu número fue encontrado pero está <b>desactivado</b> en el panel Admin de PCG SPA.",
+                null,
+                ['remove_keyboard' => true]
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        $linkedName = $linked['usuarioNombre'] ?: $firstName;
+        tgSend(
+            $token,
+            $chatId,
+            "🎉 <b>¡Número verificado y vinculado con éxito!</b>\n" .
+            "👤 Cuenta asociada: <b>{$linkedName}</b>\n" .
+            "📱 Teléfono: <code>{$sharedContactPhone}</code>",
+            null,
+            ['remove_keyboard' => true]
+        );
+        tgSend($token, $chatId, "🚀 <b>Menú Principal PCG SPA</b> — ¿Qué deseas registrar?", tgMainMenuKeyboard());
+        jsonResponse(['ok' => true]);
+    } else {
+        tgSend(
+            $token,
+            $chatId,
+            "⛔ El número <code>{$sharedContactPhone}</code> no está en la lista de números autorizados de <b>PCG SPA</b>.\n\n" .
+            "Pide al administrador que agregue tu número en <b>Admin → Bot Telegram</b> (Chat ID: <code>{$chatId}</code>).",
+            null,
+            ['remove_keyboard' => true]
+        );
+        jsonResponse(['ok' => true]);
+    }
 }
+
+$autorizados = (array)($cfg['autorizados'] ?? []);
+$autorizado = buscarAutorizadoPorChatId($autorizados, $chatId);
+
+if (!empty($autorizados)) {
+    if ($autorizado === null) {
+        tgSend(
+            $token,
+            $chatId,
+            "🔐 <b>Verificación requerida — PCG SPA</b>\n\n" .
+            "Toca el botón de abajo para verificar tu número autorizado en el panel Admin 👇\n\n" .
+            "<i>(Chat ID: <code>{$chatId}</code>)</i>",
+            null,
+            [
+                'keyboard' => [
+                    [['text' => '📱 Verificar mi número autorizado', 'request_contact' => true]],
+                ],
+                'resize_keyboard' => true,
+                'one_time_keyboard' => true,
+            ]
+        );
+        jsonResponse(['ok' => true]);
+    }
+
+    if (empty($autorizado['activo'])) {
+        tgSend(
+            $token,
+            $chatId,
+            "⛔ <b>Acceso desactivado.</b>\nTu número fue desactivado temporalmente desde el panel <b>Admin → Bot Telegram</b> de PCG SPA."
+        );
+        jsonResponse(['ok' => true]);
+    }
+}
+
+$linkedUserId = (int)($autorizado['usuarioId'] ?? $cfg['defaultTecnicoId'] ?? 1);
+$linkedUserName = !empty($autorizado['usuarioNombre']) ? (string)$autorizado['usuarioNombre'] : $firstName;
 
 try {
     $pdo = DB::connect();
-    $defaultTecnicoId = (int)($cfg['defaultTecnicoId'] ?? 1);
 
-    // ------------------------------------------------------------------------
+    $stmtU = $pdo->prepare('SELECT nombre FROM usuarios WHERE id = :id LIMIT 1');
+    $stmtU->execute([':id' => $linkedUserId]);
+    $uRow = $stmtU->fetch();
+    if ($uRow && !empty($uRow['nombre'])) {
+        $linkedUserName = (string)$uRow['nombre'];
+    }
+
+    // ========================================================================
     // 1. MANEJO DE BOTONES INTERACTIVOS (CALLBACKS)
-    // ------------------------------------------------------------------------
+    // ========================================================================
     if ($callbackData !== '') {
         if ($callbackData === 'menu:home' || $callbackData === 'menu:cancel') {
             tgSaveSession($chatId, null);
@@ -397,12 +924,13 @@ try {
                 $token,
                 $chatId,
                 $messageId,
-                "{$prefix}👋 <b>¡Hola {$firstName}! Panel Rápido PCG SPA 🚀</b>\n\nSelecciona qué deseas hacer hoy:",
+                "{$prefix}👋 <b>¡Hola {$linkedUserName}! Panel Rápido PCG SPA 🚀</b>\n\nElige qué deseas gestionar:",
                 tgMainMenuKeyboard()
             );
             jsonResponse(['ok' => true]);
         }
 
+        // --- MENÚS PRINCIPALES ---
         if ($callbackData === 'menu:ingreso') {
             tgSaveSession($chatId, null);
             tgEditOrSend(
@@ -427,6 +955,30 @@ try {
             jsonResponse(['ok' => true]);
         }
 
+        if ($callbackData === 'menu:equipo') {
+            tgSaveSession($chatId, null);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "💻 <b>Registrar Nuevo Equipo</b>\n\n<b>Paso 1/5:</b> Selecciona el tipo de equipo 👇:",
+                tgEquipoTipoKeyboard()
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if ($callbackData === 'menu:ot') {
+            tgSaveSession($chatId, null);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "🛠️ <b>Nueva Orden de Trabajo (OT)</b>\n\n<b>Paso 1/6:</b> ¿Qué trabajo o servicio vas a registrar? 👇",
+                tgOtTrabajoKeyboard()
+            );
+            jsonResponse(['ok' => true]);
+        }
+
         if ($callbackData === 'menu:caja') {
             $res = calcularResumenCaja($pdo);
             $msg =
@@ -447,7 +999,7 @@ try {
                 $lines = ["🧾 <b>Últimos 5 movimientos en Finanzas:</b>\n"];
                 foreach ($rows as $r) {
                     $ic = $r['tipo'] === 'INGRESO' ? '🟢 +' : '🔴 -';
-                    $lines[] = "{$ic}" . fmtClp((int)$r['monto']) . " · <b>" . htmlspecialchars((string)$r['concepto'], ENT_QUOTES, 'UTF-8') . "</b>\n    <i>{$r['fecha']} · {$r['metodo']}</i>";
+                    $lines[] = "{$ic}" . fmtClp((int)$r['monto']) . " · <b>" . h((string)$r['concepto']) . "</b>\n    <i>{$r['fecha']} · {$r['metodo']}</i>";
                 }
                 $msg = implode("\n", $lines);
             }
@@ -455,6 +1007,23 @@ try {
             jsonResponse(['ok' => true]);
         }
 
+        if ($callbackData === 'menu:ots') {
+            $rows = $pdo->query("SELECT codigo, titulo, estado, prioridad, total FROM ots WHERE estado NOT IN ('CANCELADA') ORDER BY id DESC LIMIT 6")->fetchAll();
+            if (empty($rows)) {
+                $msg = "📋 No hay órdenes de trabajo registradas aún.";
+            } else {
+                $lines = ["📋 <b>Últimas Órdenes de Trabajo (OT):</b>\n"];
+                foreach ($rows as $r) {
+                    $val = (int)($r['total'] ?? 0) > 0 ? ' · ' . fmtClp((int)$r['total']) : '';
+                    $lines[] = "🛠️ <b>{$r['codigo']}</b> — " . h((string)$r['titulo']) . "\n    <i>Estado: {$r['estado']} · Prioridad: {$r['prioridad']}{$val}</i>";
+                }
+                $msg = implode("\n", $lines);
+            }
+            tgEditOrSend($token, $chatId, $messageId, $msg, tgMainMenuKeyboard());
+            jsonResponse(['ok' => true]);
+        }
+
+        // --- FLUJO FINANZAS (INGRESOS / GASTOS) ---
         if (str_starts_with($callbackData, 'cat:')) {
             $parts = explode(':', $callbackData, 4);
             $tipo = $parts[1] ?? 'INGRESO';
@@ -462,6 +1031,7 @@ try {
             $concepto = $parts[3] ?? 'Servicio Técnico';
 
             tgSaveSession($chatId, [
+                'flow' => 'finance',
                 'step' => 'metodo',
                 'tipo' => $tipo,
                 'rubro' => $rubro,
@@ -485,6 +1055,7 @@ try {
         if (str_starts_with($callbackData, 'cat_custom:')) {
             $tipo = substr($callbackData, 11) === 'EGRESO' ? 'EGRESO' : 'INGRESO';
             tgSaveSession($chatId, [
+                'flow' => 'finance',
                 'step' => 'custom_concepto',
                 'tipo' => $tipo,
                 'rubro' => $tipo === 'INGRESO' ? 'INGRESO_OT' : 'OPERACION',
@@ -530,9 +1101,22 @@ try {
                 jsonResponse(['ok' => true]);
             }
             $session['monto'] = (int)substr($callbackData, 4);
+
+            if (($session['flow'] ?? 'finance') === 'ot') {
+                $session['step'] = 'ot_cliente';
+                tgSaveSession($chatId, $session);
+                tgEditOrSend(
+                    $token,
+                    $chatId,
+                    $messageId,
+                    "👤 <b>Paso 6/6:</b> Escribe el nombre del cliente o detalle del trabajo (o toca Omitir 👇):",
+                    tgContraparteKeyboard()
+                );
+                jsonResponse(['ok' => true]);
+            }
+
             $session['step'] = 'contraparte';
             tgSaveSession($chatId, $session);
-
             tgEditOrSend(
                 $token,
                 $chatId,
@@ -549,11 +1133,41 @@ try {
                 tgEditOrSend($token, $chatId, $messageId, "⚠️ Sesión expirada. Elige una opción:", tgMainMenuKeyboard());
                 jsonResponse(['ok' => true]);
             }
-            $session['contraparte'] = substr($callbackData, 4);
+            $cliente = substr($callbackData, 4);
+            $flow = $session['flow'] ?? 'finance';
+
+            if ($flow === 'equipo') {
+                $session['eqCliente'] = $cliente;
+                $session['step'] = 'eq_ubicacion';
+                tgSaveSession($chatId, $session);
+                tgEditOrSend(
+                    $token,
+                    $chatId,
+                    $messageId,
+                    "📍 <b>Paso 5/5:</b> ¿Dónde se encuentra este equipo?",
+                    tgEquipoUbicacionKeyboard()
+                );
+                jsonResponse(['ok' => true]);
+            }
+
+            if ($flow === 'ot') {
+                $session['otCliente'] = $cliente;
+                $session['step'] = 'ot_confirm';
+                tgSaveSession($chatId, $session);
+                tgEditOrSend(
+                    $token,
+                    $chatId,
+                    $messageId,
+                    renderResumenOt($session, $linkedUserName),
+                    tgOtConfirmKeyboard((int)$session['monto'])
+                );
+                jsonResponse(['ok' => true]);
+            }
+
+            $session['contraparte'] = $cliente;
             $session['step'] = 'confirm';
             tgSaveSession($chatId, $session);
-
-            tgEditOrSend($token, $chatId, $messageId, renderResumenConfirmacion($session), tgConfirmKeyboard());
+            tgEditOrSend($token, $chatId, $messageId, renderResumenConfirmacion($session, $linkedUserName), tgConfirmKeyboard());
             jsonResponse(['ok' => true]);
         }
 
@@ -564,25 +1178,282 @@ try {
                 jsonResponse(['ok' => true]);
             }
 
-            $movId = insertarMovimientoEnBd($pdo, $session, $defaultTecnicoId);
+            $movId = insertarMovimientoEnBd($pdo, $session, $linkedUserId, $linkedUserName);
             tgSaveSession($chatId, null);
             $res = calcularResumenCaja($pdo);
             $signo = $session['tipo'] === 'INGRESO' ? '+' : '-';
 
             $msg =
                 "🎉 <b>¡Guardado en Finanzas PCG SPA!</b> (#{$movId})\n\n" .
-                "✅ {$session['concepto']} ({$session['contraparte']})\n" .
-                "💰 Monto: <b>{$signo}" . fmtClp((int)$session['monto']) . "</b> ({$session['metodo']})\n\n" .
+                "✅ " . h((string)$session['concepto']) . " (" . h((string)$session['contraparte']) . ")\n" .
+                "💰 Monto: <b>{$signo}" . fmtClp((int)$session['monto']) . "</b> ({$session['metodo']})\n" .
+                "👤 Registrado por: <b>{$linkedUserName}</b>\n\n" .
                 "📊 <b>Nueva Caja Actual:</b> <b>" . fmtClp($res['caja']) . "</b> 🚀";
 
             tgEditOrSend($token, $chatId, $messageId, $msg, tgMainMenuKeyboard());
             jsonResponse(['ok' => true]);
         }
+
+        // --- FLUJO REGISTRAR EQUIPO ---
+        if (str_starts_with($callbackData, 'eq_tipo:')) {
+            $eqTipo = substr($callbackData, 8);
+            tgSaveSession($chatId, [
+                'flow' => 'equipo',
+                'step' => 'eq_marca',
+                'eqTipo' => $eqTipo,
+                'eqMarca' => '',
+                'eqModelo' => '',
+                'eqCliente' => '',
+                'eqUbicacion' => 'EN_TALLER',
+            ]);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "💻 Tipo: <b>{$eqTipo}</b>\n\n🏷️ <b>Paso 2/5:</b> Selecciona la marca del equipo 👇:",
+                tgEquipoMarcaKeyboard()
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if (str_starts_with($callbackData, 'eq_marca:')) {
+            $session = tgGetSession($chatId);
+            if (!$session) {
+                tgEditOrSend($token, $chatId, $messageId, "⚠️ Sesión expirada.", tgMainMenuKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+            $session['eqMarca'] = substr($callbackData, 9);
+            $session['step'] = 'eq_modelo';
+            tgSaveSession($chatId, $session);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "🏷️ Marca: <b>{$session['eqMarca']}</b>\n\n✏️ <b>Paso 3/5:</b> Escribe el <b>modelo o referencia</b> del equipo (ej: <i>PS5 Slim</i>, <i>ThinkPad T14</i>, <i>PC RTX 4060</i>):"
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if ($callbackData === 'eq_marca_custom') {
+            $session = tgGetSession($chatId);
+            if (!$session) {
+                tgEditOrSend($token, $chatId, $messageId, "⚠️ Sesión expirada.", tgMainMenuKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+            $session['step'] = 'eq_marca_custom';
+            tgSaveSession($chatId, $session);
+            tgEditOrSend($token, $chatId, $messageId, "✏️ Escribe la <b>marca</b> del equipo (ej: <i>MSI</i>, <i>Dell</i>, <i>Gigabyte</i>):");
+            jsonResponse(['ok' => true]);
+        }
+
+        if (str_starts_with($callbackData, 'eq_ubi:')) {
+            $session = tgGetSession($chatId);
+            if (!$session) {
+                tgEditOrSend($token, $chatId, $messageId, "⚠️ Sesión expirada.", tgMainMenuKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+            $session['eqUbicacion'] = substr($callbackData, 7);
+            $session['step'] = 'eq_confirm';
+            tgSaveSession($chatId, $session);
+            tgEditOrSend($token, $chatId, $messageId, renderResumenEquipo($session, $linkedUserName), tgEquipoConfirmKeyboard());
+            jsonResponse(['ok' => true]);
+        }
+
+        if ($callbackData === 'eq_confirm:save') {
+            $session = tgGetSession($chatId);
+            if (!$session) {
+                tgEditOrSend($token, $chatId, $messageId, "⚠️ No hay equipo pendiente.", tgMainMenuKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+            $saved = insertarEquipoEnBd($pdo, $session, $linkedUserId);
+            tgSaveSession($chatId, null);
+
+            $kb = [
+                [['text' => "🛠️ Crear OT para {$saved['codigo']}", 'callback_data' => "ot_from_eq:{$saved['id']}"]],
+                [['text' => '⬅️ Menú Principal', 'callback_data' => 'menu:home']],
+            ];
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "🎉 <b>¡Equipo registrado en PCG SPA!</b>\n\n" .
+                "🆔 Código: <b>{$saved['codigo']}</b>\n" .
+                "💻 {$session['eqTipo']} · " . h((string)$session['eqMarca']) . " " . h((string)$session['eqModelo']) . "\n" .
+                "👤 Cliente: " . h((string)($session['eqCliente'] ?: 'Cliente Particular')) . "\n\n" .
+                "¿Quieres abrirle una Orden de Trabajo (OT) ahora mismo?",
+                $kb
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        // --- FLUJO ÓRDENES DE TRABAJO (OT) ---
+        if (str_starts_with($callbackData, 'ot_from_eq:')) {
+            $eqId = (int)substr($callbackData, 11);
+            tgSaveSession($chatId, [
+                'flow' => 'ot',
+                'step' => 'ot_job',
+                'otEquipoId' => $eqId,
+            ]);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "🛠️ <b>Nueva Orden de Trabajo (vinculada al Equipo #{$eqId})</b>\n\n<b>Paso 1/6:</b> ¿Qué trabajo vas a realizar? 👇",
+                tgOtTrabajoKeyboard()
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if (str_starts_with($callbackData, 'ot_job:')) {
+            $parts = explode(':', $callbackData, 3);
+            $prev = tgGetSession($chatId);
+            $eqId = ($prev && ($prev['flow'] ?? '') === 'ot' && !empty($prev['otEquipoId'])) ? (int)$prev['otEquipoId'] : null;
+
+            tgSaveSession($chatId, [
+                'flow' => 'ot',
+                'step' => 'ot_modalidad',
+                'otEquipoId' => $eqId,
+                'otTipo' => $parts[1] ?? 'MANTENIMIENTO',
+                'otTitulo' => $parts[2] ?? 'Servicio Técnico PCG',
+                'otModalidad' => 'DOMICILIO',
+                'otPrioridad' => 'MEDIA',
+                'otEstado' => 'RECIBIDO',
+                'otCliente' => '',
+                'monto' => 0,
+            ]);
+
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "🛠️ Trabajo: <b>" . h((string)($parts[2] ?? '')) . "</b>\n\n📍 <b>Paso 2/6:</b> ¿Cuál es la modalidad de atención?",
+                tgOtModalidadKeyboard()
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if ($callbackData === 'ot_job_custom') {
+            $prev = tgGetSession($chatId);
+            $eqId = ($prev && ($prev['flow'] ?? '') === 'ot' && !empty($prev['otEquipoId'])) ? (int)$prev['otEquipoId'] : null;
+            tgSaveSession($chatId, [
+                'flow' => 'ot',
+                'step' => 'ot_job_custom',
+                'otEquipoId' => $eqId,
+                'otTipo' => 'MANTENIMIENTO',
+                'otTitulo' => '',
+                'otModalidad' => 'DOMICILIO',
+                'otPrioridad' => 'MEDIA',
+                'otEstado' => 'RECIBIDO',
+                'otCliente' => '',
+                'monto' => 0,
+            ]);
+            tgEditOrSend($token, $chatId, $messageId, "✏️ Escribe el título o trabajo de la Orden de Trabajo (ej: <i>Cambio de pantalla Notebook HP</i>):");
+            jsonResponse(['ok' => true]);
+        }
+
+        if (str_starts_with($callbackData, 'ot_mod:')) {
+            $session = tgGetSession($chatId);
+            if (!$session) {
+                tgEditOrSend($token, $chatId, $messageId, "⚠️ Sesión expirada.", tgMainMenuKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+            $session['otModalidad'] = substr($callbackData, 7);
+            $session['step'] = 'ot_prioridad';
+            tgSaveSession($chatId, $session);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "⚡ <b>Paso 3/6:</b> Selecciona la prioridad de la OT:",
+                tgOtPrioridadKeyboard()
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if (str_starts_with($callbackData, 'ot_prio:')) {
+            $session = tgGetSession($chatId);
+            if (!$session) {
+                tgEditOrSend($token, $chatId, $messageId, "⚠️ Sesión expirada.", tgMainMenuKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+            $session['otPrioridad'] = substr($callbackData, 8);
+            $session['step'] = 'ot_estado';
+            tgSaveSession($chatId, $session);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "📌 <b>Paso 4/6:</b> ¿En qué estado queda esta Orden de Trabajo?",
+                tgOtEstadoKeyboard()
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if (str_starts_with($callbackData, 'ot_est:')) {
+            $session = tgGetSession($chatId);
+            if (!$session) {
+                tgEditOrSend($token, $chatId, $messageId, "⚠️ Sesión expirada.", tgMainMenuKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+            $session['otEstado'] = substr($callbackData, 7);
+            $session['step'] = 'monto';
+            tgSaveSession($chatId, $session);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "💵 <b>Paso 5/6:</b> Selecciona el valor del trabajo o <b>escribe el monto</b> (ej: <code>35000</code>):",
+                tgMontoKeyboard('INGRESO', true)
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if ($callbackData === 'ot_confirm:only' || $callbackData === 'ot_confirm:with_finance') {
+            $session = tgGetSession($chatId);
+            if (!$session) {
+                tgEditOrSend($token, $chatId, $messageId, "⚠️ No hay OT pendiente.", tgMainMenuKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+            $withFinance = ($callbackData === 'ot_confirm:with_finance');
+            $session['pagado'] = $withFinance;
+            $savedOt = insertarOtEnBd($pdo, $session, $linkedUserId, $linkedUserName);
+
+            $extraMsg = '';
+            if ($withFinance && (int)($session['monto'] ?? 0) > 0) {
+                $movId = insertarMovimientoEnBd($pdo, [
+                    'tipo' => 'INGRESO',
+                    'rubro' => 'INGRESO_OT',
+                    'categoria' => 'Servicios TI',
+                    'concepto' => "{$savedOt['codigo']} · {$session['otTitulo']}",
+                    'contraparte' => $session['otCliente'] ?: 'Cliente Particular',
+                    'monto' => (int)$session['monto'],
+                    'metodo' => 'TRANSFERENCIA',
+                ], $linkedUserId, $linkedUserName, $savedOt['id']);
+                $res = calcularResumenCaja($pdo);
+                $extraMsg =
+                    "\n💰 <b>Ingreso registrado en Finanzas (#{$movId}):</b> +" . fmtClp((int)$session['monto']) .
+                    "\n📊 <b>Nueva Caja Actual:</b> <b>" . fmtClp($res['caja']) . "</b>";
+            }
+
+            tgSaveSession($chatId, null);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "🎉 <b>¡Orden de Trabajo creada con éxito!</b>\n\n" .
+                "🆔 Código: <b>{$savedOt['codigo']}</b>\n" .
+                "🛠️ " . h((string)$session['otTitulo']) . "\n" .
+                "📌 Estado: <b>{$session['otEstado']}</b> · Prioridad: <b>{$session['otPrioridad']}</b>\n" .
+                "👤 Responsable: <b>{$linkedUserName}</b>" . $extraMsg . "\n\n🚀 Ya está visible en tu Planner de Órdenes de Trabajo.",
+                tgMainMenuKeyboard()
+            );
+            jsonResponse(['ok' => true]);
+        }
     }
 
-    // ------------------------------------------------------------------------
+    // ========================================================================
     // 2. COMANDOS RÁPIDOS DE TEXTO
-    // ------------------------------------------------------------------------
+    // ========================================================================
     if ($text !== '') {
         $lower = strtolower($text);
 
@@ -591,11 +1462,8 @@ try {
             tgSend(
                 $token,
                 $chatId,
-                "👋 <b>¡Hola {$firstName}! Bienvenido al Bot de Finanzas PCG SPA 🚀</b>\n\n" .
-                "Elige una opción con los botones de abajo 👇\n" .
-                "<i>Tip: también puedes escribir directo:</i>\n" .
-                "<code>/ingreso 35000 Mantención consola domicilio</code>\n" .
-                "<code>/gasto 12000 Pasta térmica</code>",
+                "👋 <b>¡Hola {$linkedUserName}! Panel Rápido PCG SPA 🚀</b>\n\n" .
+                "Puedes registrar <b>Ingresos, Gastos, Equipos y Órdenes de Trabajo (OT)</b> tocando los botones de abajo 👇",
                 tgMainMenuKeyboard()
             );
             jsonResponse(['ok' => true]);
@@ -632,7 +1500,7 @@ try {
                 'contraparte' => 'Cliente Particular',
                 'monto' => $monto,
                 'metodo' => 'TRANSFERENCIA',
-            ], $defaultTecnicoId);
+            ], $linkedUserId, $linkedUserName);
 
             $res = calcularResumenCaja($pdo);
             $signo = $tipo === 'INGRESO' ? '+' : '-';
@@ -640,63 +1508,109 @@ try {
                 $token,
                 $chatId,
                 "🎉 <b>¡Movimiento #{$movId} guardado en Finanzas!</b>\n" .
-                "✅ {$concepto}: <b>{$signo}" . fmtClp($monto) . "</b>\n" .
+                "✅ " . h($concepto) . ": <b>{$signo}" . fmtClp($monto) . "</b>\n" .
+                "👤 Cuenta: <b>{$linkedUserName}</b>\n" .
                 "📊 <b>Caja Actual:</b> <b>" . fmtClp($res['caja']) . "</b>",
                 tgMainMenuKeyboard()
             );
             jsonResponse(['ok' => true]);
         }
 
-        // --------------------------------------------------------------------
-        // 3. RESPUESTAS DE TEXTO DENTRO DE UN FLUJO GUIADO
-        // --------------------------------------------------------------------
+        // ====================================================================
+        // 3. RESPUESTAS DE TEXTO DENTRO DE FLUJOS GUIADOS
+        // ====================================================================
         $session = tgGetSession($chatId);
         if ($session) {
-            if ($session['step'] === 'custom_concepto') {
+            $step = (string)($session['step'] ?? '');
+
+            // Flujo Finanzas
+            if ($step === 'custom_concepto') {
                 $session['concepto'] = $text;
                 $session['step'] = 'metodo';
                 tgSaveSession($chatId, $session);
                 tgSend(
                     $token,
                     $chatId,
-                    "✅ Concepto: <b>" . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . "</b>\n\n💳 <b>Paso 2/4:</b> ¿Cuál fue el método de pago?",
+                    "✅ Concepto: <b>" . h($text) . "</b>\n\n💳 <b>Paso 2/4:</b> ¿Cuál fue el método de pago?",
                     tgMetodoKeyboard()
                 );
                 jsonResponse(['ok' => true]);
             }
 
-            if ($session['step'] === 'monto') {
+            if ($step === 'monto') {
                 $monto = (int)preg_replace('/[^\d]/', '', $text);
-                if ($monto <= 0) {
-                    tgSend($token, $chatId, "⚠️ Ingresa un monto válido en números (ej: <code>35000</code>):", tgMontoKeyboard($session['tipo']));
+                if ($monto <= 0 && ($session['flow'] ?? 'finance') !== 'ot') {
+                    tgSend($token, $chatId, "⚠️ Ingresa un monto válido en números (ej: <code>35000</code>):", tgMontoKeyboard($session['tipo'] ?? 'INGRESO'));
                     jsonResponse(['ok' => true]);
                 }
                 $session['monto'] = $monto;
+                if (($session['flow'] ?? 'finance') === 'ot') {
+                    $session['step'] = 'ot_cliente';
+                    tgSaveSession($chatId, $session);
+                    tgSend($token, $chatId, "👤 <b>Paso 6/6:</b> Escribe el nombre del cliente o detalle del trabajo (o toca Omitir 👇):", tgContraparteKeyboard());
+                    jsonResponse(['ok' => true]);
+                }
                 $session['step'] = 'contraparte';
                 tgSaveSession($chatId, $session);
-                tgSend(
-                    $token,
-                    $chatId,
-                    "👤 <b>Paso 4/4:</b> Escribe el nombre del cliente o proveedor, o toca Omitir 👇:",
-                    tgContraparteKeyboard()
-                );
+                tgSend($token, $chatId, "👤 <b>Paso 4/4:</b> Escribe el nombre del cliente o proveedor, o toca Omitir 👇:", tgContraparteKeyboard());
                 jsonResponse(['ok' => true]);
             }
 
-            if ($session['step'] === 'contraparte') {
+            if ($step === 'contraparte') {
                 $session['contraparte'] = $text;
                 $session['step'] = 'confirm';
                 tgSaveSession($chatId, $session);
-                tgSend($token, $chatId, renderResumenConfirmacion($session), tgConfirmKeyboard());
+                tgSend($token, $chatId, renderResumenConfirmacion($session, $linkedUserName), tgConfirmKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+
+            // Flujo Equipo
+            if ($step === 'eq_marca_custom') {
+                $session['eqMarca'] = $text;
+                $session['step'] = 'eq_modelo';
+                tgSaveSession($chatId, $session);
+                tgSend($token, $chatId, "🏷️ Marca: <b>" . h($text) . "</b>\n\n✏️ <b>Paso 3/5:</b> Escribe el <b>modelo o referencia</b> del equipo:");
+                jsonResponse(['ok' => true]);
+            }
+
+            if ($step === 'eq_modelo') {
+                $session['eqModelo'] = $text;
+                $session['step'] = 'eq_cliente';
+                tgSaveSession($chatId, $session);
+                tgSend($token, $chatId, "👤 <b>Paso 4/5:</b> Escribe el nombre del dueño / cliente del equipo (o toca Omitir 👇):", tgContraparteKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+
+            if ($step === 'eq_cliente') {
+                $session['eqCliente'] = $text;
+                $session['step'] = 'eq_ubicacion';
+                tgSaveSession($chatId, $session);
+                tgSend($token, $chatId, "📍 <b>Paso 5/5:</b> ¿Dónde se encuentra este equipo?", tgEquipoUbicacionKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+
+            // Flujo OT
+            if ($step === 'ot_job_custom') {
+                $session['otTitulo'] = $text;
+                $session['step'] = 'ot_modalidad';
+                tgSaveSession($chatId, $session);
+                tgSend($token, $chatId, "🛠️ Trabajo: <b>" . h($text) . "</b>\n\n📍 <b>Paso 2/6:</b> ¿Cuál es la modalidad de atención?", tgOtModalidadKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+
+            if ($step === 'ot_cliente') {
+                $session['otCliente'] = $text;
+                $session['step'] = 'ot_confirm';
+                tgSaveSession($chatId, $session);
+                tgSend($token, $chatId, renderResumenOt($session, $linkedUserName), tgOtConfirmKeyboard((int)$session['monto']));
                 jsonResponse(['ok' => true]);
             }
         }
 
-        // Cualquier otro mensaje muestra el menú principal
         tgSend(
             $token,
             $chatId,
-            "👋 Elige una opción para actualizar tus finanzas en PCG SPA 👇:",
+            "👋 <b>¡Hola {$linkedUserName}!</b> Elige una opción para actualizar PCG SPA 👇:",
             tgMainMenuKeyboard()
         );
     }

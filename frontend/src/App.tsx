@@ -17,6 +17,7 @@ import ProyectosPage from '@/pages/app/Proyectos'
 import AnaliticaPage from '@/pages/app/Analitica'
 import TeamCards from '@/components/TeamCards'
 import SeguridadPage from '@/pages/app/SeguridadPage'
+import TelegramBotPage from '@/pages/app/TelegramBotPage'
 import {
   EmpresasPage,
   PersonalPage,
@@ -209,6 +210,16 @@ export default function App() {
           element={
             <AccessGuard modulo="CORREOS">
               <CorreosPage />
+            </AccessGuard>
+          }
+        />
+
+        {/* Bot Interactivo de Telegram (Exclusivo ADMIN - CEO) */}
+        <Route
+          path="telegram"
+          element={
+            <AccessGuard modulo="TELEGRAM">
+              <TelegramBotPage />
             </AccessGuard>
           }
         />
