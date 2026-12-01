@@ -1,4 +1,4 @@
-# prepare_deploy.ps1 - Script de Construccion y Empaquetado para Despliegue en WebHost Chile / cPanel
+﻿# prepare_deploy.ps1 - Script de Construccion y Empaquetado para Despliegue en WebHost Chile / cPanel
 $ErrorActionPreference = "Stop"
 $Workspace = $PSScriptRoot
 $DeploydDir = "$Workspace\deployd"
@@ -72,11 +72,6 @@ $htaccessContent = @'
 # Enrutamiento de contingencia para rutas SPA virtuales (/app, /ots, /login, etc.)
 ErrorDocument 404 /index.html
 
-<IfModule mod_dir.c>
-  DirectoryIndex index.html
-  FallbackResource /index.html
-</IfModule>
-
 # Seguridad, tipos MIME y prevención de caché antigua en navegadores / móviles
 AddDefaultCharset UTF-8
 <IfModule mod_headers.c>
@@ -93,7 +88,9 @@ AddDefaultCharset UTF-8
 </IfModule>
 '@
 
-Set-Content -Path "$DeploydDir\.htaccess" -Value $htaccessContent -Encoding UTF8
+# Escribir .htaccess SIN UTF-8 BOM (Apache en cPanel rechaza archivos .htaccess con BOM)
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText("$DeploydDir\.htaccess", ($htaccessContent -replace "`r`n", "`n"), $utf8NoBom)
 
 # Copiar respaldo oficial de base de datos SQL con contraseñas en bcrypt
 $sqlSource = "$Workspace\backend\database\database_pcg_software.sql"

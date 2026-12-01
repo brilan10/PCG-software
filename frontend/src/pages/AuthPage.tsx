@@ -353,8 +353,13 @@ export default function AuthPage({ mode }: { mode: 'login' | 'registro' }) {
               <Button
                 type="button"
                 onClick={() => {
-                  const url = new URL(registroExitoso.verifyLink)
-                  nav(`${url.pathname}${url.search}`)
+                  const hashPart = registroExitoso.verifyLink.split('#')[1]
+                  if (hashPart) {
+                    nav(hashPart)
+                  } else {
+                    const url = new URL(registroExitoso.verifyLink)
+                    nav(`${url.pathname}${url.search}`)
+                  }
                 }}
                 className="w-full rounded-xl bg-pcg-green py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-pcg-green/90"
               >
@@ -531,7 +536,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'registro' }) {
                     })
                   }
 
-                  const verifyLink = `${window.location.origin}/login?verify=${encodeURIComponent(verifyToken)}`
+                  const verifyLink = `${window.location.origin}/#/login?verify=${encodeURIComponent(verifyToken)}`
                   const mailStatus = await enviarCorreoVerificacion(cleanNombre, cleanEmail, verifyLink)
 
                   setRegistroExitoso({

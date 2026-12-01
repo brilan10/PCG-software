@@ -17,13 +17,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit();
 }
 
-function jsonResponse(mixed $data, int $status = 200): void {
+if (!function_exists('str_starts_with')) {
+    function str_starts_with(string $haystack, string $needle): bool {
+        return $needle === '' || strpos($haystack, $needle) === 0;
+    }
+}
+
+if (!function_exists('str_contains')) {
+    function str_contains(string $haystack, string $needle): bool {
+        return $needle === '' || strpos($haystack, $needle) !== false;
+    }
+}
+
+function jsonResponse($data, int $status = 200): void {
     http_response_code($status);
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     exit();
 }
 
-function jsonError(string $message, int $status = 400, mixed $details = null): void {
+function jsonError(string $message, int $status = 400, $details = null): void {
     http_response_code($status);
     echo json_encode([
         'ok' => false,
