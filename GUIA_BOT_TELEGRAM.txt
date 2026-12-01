@@ -1,0 +1,47 @@
+================================================================================
+  GUÍA RÁPIDA: ACTIVAR BOT INTERACTIVO DE TELEGRAM PARA FINANZAS PCG SPA
+================================================================================
+
+PASO 1: CREAR EL BOT EN TELEGRAM (2 minutos)
+--------------------------------------------
+1. Abre Telegram y busca a @BotFather (tiene check azul oficial).
+2. Envía el comando: /newbot
+3. Elige un nombre (ej: PCG Finanzas Bot).
+4. Elige un usuario terminado en "bot" (ej: pcg_finanzas_bot).
+5. BotFather te entregará un TOKEN parecido a:
+   1234567890:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+PASO 2: PEGAR EL TOKEN EN TU PROYECTO
+-------------------------------------
+1. Abre el archivo: backend/config/telegram_config.json
+2. Reemplaza "PEGA_AQUI_EL_TOKEN_DE_BOTFATHER" por tu TOKEN real.
+3. Sube el deploy actualizado a WebHost Chile (public_html/backend/).
+
+PASO 3: CONECTAR TELEGRAM CON TU SERVIDOR (1 clic)
+--------------------------------------------------
+Abre esta URL en tu navegador (reemplazando TU_TOKEN por tu token real):
+
+https://api.telegram.org/botTU_TOKEN/setWebhook?url=https://pcginformatica.cl/backend/api/telegram_webhook.php
+
+Debe responder: {"ok":true,"result":true,"description":"Webhook was set"}
+
+PASO 4: PROTEGER EL BOT SOLO PARA TI (OPCIONAL PERO RECOMENDADO)
+----------------------------------------------------------------
+1. Abre tu nuevo bot en Telegram y envíale: /miid
+2. Te responderá tu Chat ID numérico (ej: 987654321).
+3. Pon ese número dentro de "allowedChatIds" en backend/config/telegram_config.json:
+   "allowedChatIds": [987654321]
+   (Si quieres que Yovylin también lo use, que envíe /miid y agregas ambos IDs: [987654321, 123123123]).
+
+LISTO! COMO USARLO:
+-------------------
+- Escribe /start o /menu para ver los botones interactivos:
+  * 💰 Registrar Ingreso / Servicio (ej. Mantención Consola a Domicilio)
+  * 💸 Registrar Gasto / Compra
+  * 📊 Ver Caja Actual
+  * 🧾 Últimos 5 Movimientos
+- También puedes usar comandos directos de una línea:
+  * /ingreso 35000 Mantención consola a domicilio
+  * /gasto 12000 Pasta térmica y repuestos
+  * /caja
+================================================================================

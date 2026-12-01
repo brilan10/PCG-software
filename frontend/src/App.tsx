@@ -32,6 +32,7 @@ export default function App() {
       <Route path="/" element={<Landing />} />
       <Route path="/login" element={<AuthPage mode="login" />} />
       <Route path="/registro" element={<AuthPage mode="registro" />} />
+      <Route path="/verificar" element={<AuthPage mode="login" />} />
       <Route path="/estado" element={<EstadoPublico />} />
       <Route path="/tickets/nuevo" element={<Navigate to="/app/tickets?nuevo=1" replace />} />
 

@@ -92,7 +92,8 @@ function intentarEnvioSmtp(
     string $para,
     string $cc,
     string $asunto,
-    string $cuerpo
+    string $cuerpo,
+    string $html = ''
 ): array {
     $destinatarios = parseEmailList($para);
     $copias = parseEmailList($cc);
@@ -125,7 +126,7 @@ function intentarEnvioSmtp(
         $prefix . $host . ':' . $port,
         $errno,
         $errstr,
-        3.0,
+        8.0,
         STREAM_CLIENT_CONNECT,
         $ctx
     );
@@ -139,7 +140,7 @@ function intentarEnvioSmtp(
         ];
     }
 
-    @stream_set_timeout($fp, 3);
+    @stream_set_timeout($fp, 10);
     $greeting = smtpReadLine($fp);
     if (!str_starts_with($greeting, '220')) {
         @fclose($fp);
@@ -214,15 +215,31 @@ function intentarEnvioSmtp(
         'To: ' . ($destinatarios ? implode(', ', $destinatarios) : $fromEmail),
         "Subject: $encodedSubject",
         'MIME-Version: 1.0',
-        'Content-Type: text/plain; charset=UTF-8; format=flowed',
-        'Content-Transfer-Encoding: base64',
-        'X-Mailer: PCG SPA Mail Engine 2.0',
+        'X-Mailer: PCG SPA Mail Engine 2.1',
     ];
     if (!empty($copias)) {
         $headers[] = 'Cc: ' . implode(', ', $copias);
     }
 
-    $mimeBody = chunk_split(base64_encode($cuerpo));
+    if (trim($html) !== '') {
+        $boundary = 'PCG_ALT_' . bin2hex(random_bytes(8));
+        $headers[] = "Content-Type: multipart/alternative; boundary=\"$boundary\"";
+        $mimeBody =
+            "--$boundary\r\n" .
+            "Content-Type: text/plain; charset=UTF-8\r\n" .
+            "Content-Transfer-Encoding: base64\r\n\r\n" .
+            chunk_split(base64_encode($cuerpo)) . "\r\n" .
+            "--$boundary\r\n" .
+            "Content-Type: text/html; charset=UTF-8\r\n" .
+            "Content-Transfer-Encoding: base64\r\n\r\n" .
+            chunk_split(base64_encode($html)) . "\r\n" .
+            "--$boundary--";
+    } else {
+        $headers[] = 'Content-Type: text/plain; charset=UTF-8; format=flowed';
+        $headers[] = 'Content-Transfer-Encoding: base64';
+        $mimeBody = chunk_split(base64_encode($cuerpo));
+    }
+
     $payload = implode("\r\n", $headers) . "\r\n\r\n" . $mimeBody . "\r\n.";
     $sendResp = smtpCmd($fp, $payload);
     @fwrite($fp, "QUIT\r\n");
@@ -245,7 +262,7 @@ function intentarEnvioSmtp(
     ];
 }
 
-function intentarEnvioPhpMail(string $fromEmail, string $fromName, string $para, string $cc, string $asunto, string $cuerpo): array
+function intentarEnvioPhpMail(string $fromEmail, string $fromName, string $para, string $cc, string $asunto, string $cuerpo, string $html = ''): array
 {
     if (!function_exists('mail')) {
         return [
@@ -264,15 +281,33 @@ function intentarEnvioPhpMail(string $fromEmail, string $fromName, string $para,
         "From: $encodedFromName <$fromEmail>",
         "Reply-To: $fromEmail",
         'MIME-Version: 1.0',
-        'Content-Type: text/plain; charset=UTF-8; format=flowed',
         'X-Mailer: PCG SPA WebHost Mailer',
     ];
     if (!empty($cc)) {
         $headers[] = 'Cc: ' . $cc;
     }
 
+    if (trim($html) !== '') {
+        $boundary = 'PCG_ALT_' . bin2hex(random_bytes(8));
+        $headers[] = "Content-Type: multipart/alternative; boundary=\"$boundary\"";
+        $bodyToSend =
+            "--$boundary\r\n" .
+            "Content-Type: text/plain; charset=UTF-8\r\n" .
+            "Content-Transfer-Encoding: base64\r\n\r\n" .
+            chunk_split(base64_encode($cuerpo)) . "\r\n" .
+            "--$boundary\r\n" .
+            "Content-Type: text/html; charset=UTF-8\r\n" .
+            "Content-Transfer-Encoding: base64\r\n\r\n" .
+            chunk_split(base64_encode($html)) . "\r\n" .
+            "--$boundary--";
+    } else {
+        $headers[] = 'Content-Type: text/plain; charset=UTF-8; format=flowed';
+        $headers[] = 'Content-Transfer-Encoding: base64';
+        $bodyToSend = chunk_split(base64_encode($cuerpo));
+    }
+
     $headerStr = implode("\r\n", $headers);
-    $ok = @mail($toStr, $encodedSubject, $cuerpo, $headerStr);
+    $ok = @mail($toStr, $encodedSubject, $bodyToSend, $headerStr);
 
     if ($ok) {
         return [
@@ -351,6 +386,7 @@ $para = (string)($input['para'] ?? $fromEmail);
 $cc = (string)($input['cc'] ?? '');
 $asunto = (string)($input['asunto'] ?? 'Aviso Oficial PCG SPA');
 $cuerpo = (string)($input['cuerpo'] ?? '');
+$html = (string)($input['html'] ?? '');
 $tipo = (string)($input['tipo'] ?? 'ALERTA_PREVENTIVA');
 
 // Contraseña para SMTP (prioriza appPassword configurado)
@@ -361,7 +397,7 @@ $resultado = ['sent' => false, 'mode' => 'NO_ATTEMPT', 'note' => ''];
 
 // Si está en WebHost Chile cPanel o configurado en 'mail'
 if ($cfg['method'] === 'mail') {
-    $resultado = intentarEnvioPhpMail($fromEmail, $fromName, $para, $cc, $asunto, $cuerpo);
+    $resultado = intentarEnvioPhpMail($fromEmail, $fromName, $para, $cc, $asunto, $cuerpo, $html);
 } else {
     // Intentar SMTP
     $resultado = intentarEnvioSmtp(
@@ -374,12 +410,13 @@ if ($cfg['method'] === 'mail') {
         $para,
         $cc,
         $asunto,
-        $cuerpo
+        $cuerpo,
+        $html
     );
 
     // Si falló SMTP, intentar fallback con PHP mail() si está habilitado
     if (!$resultado['sent']) {
-        $mailFallback = intentarEnvioPhpMail($fromEmail, $fromName, $para, $cc, $asunto, $cuerpo);
+        $mailFallback = intentarEnvioPhpMail($fromEmail, $fromName, $para, $cc, $asunto, $cuerpo, $html);
         if ($mailFallback['sent']) {
             $resultado = $mailFallback;
             $resultado['note'] .= ' (Fallback tras falla SMTP)';

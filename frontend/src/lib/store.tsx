@@ -72,13 +72,13 @@ function migrateOrSeed(rawDb?: Partial<DB> | null): DB {
     javier.photo = '/img/javier.jpeg'
   }
 
-  // Si rawDb tiene usuarios/facturas/movimientos no limpios, garantizar el reemplazo con los datos limpios
-  const isClean =
-    (rawDb.facturas ?? []).length === 2 &&
-    (rawDb.usuarios ?? []).length === 3 &&
-    !(rawDb.empresas ?? []).some((e) => e.razonSocial?.toLowerCase().includes('constructora'))
+  // Solo detectar datos antiguos de demostración (Constructora Andes / RUT ficticio),
+  // pero SIEMPRE preservar usuarios/empresas nuevos registrados por el usuario.
+  const hasLegacyDemo = (rawDb.empresas ?? []).some(
+    (e) => e.razonSocial?.toLowerCase().includes('constructora') || e.rut === '76.123.456-7',
+  )
 
-  if (!isClean) {
+  if (hasLegacyDemo) {
     return seed
   }
 
@@ -86,22 +86,23 @@ function migrateOrSeed(rawDb?: Partial<DB> | null): DB {
     ...seed,
     ...rawDb,
     version: DB_VERSION,
-    usuarios: seed.usuarios,
-    empresas: seed.empresas,
-    equipos: seed.equipos,
-    intervenciones: seed.intervenciones,
-    ots: seed.ots,
-    facturas: seed.facturas,
-    movimientos: seed.movimientos,
-    bancoConexion: seed.bancoConexion,
-    proyectosWeb: seed.proyectosWeb,
-    contratosServicio: seed.contratosServicio,
-    cotizaciones: seed.cotizaciones,
-    informes: seed.informes,
-    paquetes: seed.paquetes,
-    servicios: seed.servicios,
-    tickets: seed.tickets,
-    tareas: seed.tareas,
+    usuarios: mergeByKey(seed.usuarios, rawDb.usuarios ?? [], (u) => u.id),
+    empresas: mergeByKey(seed.empresas, rawDb.empresas ?? [], (e) => e.id),
+    correos: mergeByKey(rawDb.correos ?? [], seed.correos, (c) => c.id),
+    equipos: rawDb.equipos?.length ? rawDb.equipos : seed.equipos,
+    intervenciones: rawDb.intervenciones?.length ? rawDb.intervenciones : seed.intervenciones,
+    ots: rawDb.ots?.length ? rawDb.ots : seed.ots,
+    facturas: rawDb.facturas?.length ? rawDb.facturas : seed.facturas,
+    movimientos: rawDb.movimientos?.length ? rawDb.movimientos : seed.movimientos,
+    bancoConexion: rawDb.bancoConexion ?? seed.bancoConexion,
+    proyectosWeb: rawDb.proyectosWeb?.length ? rawDb.proyectosWeb : seed.proyectosWeb,
+    contratosServicio: rawDb.contratosServicio?.length ? rawDb.contratosServicio : seed.contratosServicio,
+    cotizaciones: rawDb.cotizaciones?.length ? rawDb.cotizaciones : seed.cotizaciones,
+    informes: rawDb.informes?.length ? rawDb.informes : seed.informes,
+    paquetes: rawDb.paquetes?.length ? rawDb.paquetes : seed.paquetes,
+    servicios: mergeByKey(seed.servicios, rawDb.servicios ?? [], (s) => s.codigo),
+    tickets: rawDb.tickets?.length ? rawDb.tickets : seed.tickets,
+    tareas: rawDb.tareas?.length ? rawDb.tareas : seed.tareas,
   }
 }
 
@@ -169,10 +170,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const data = await res.json()
       if (data && data.ok && data.db) {
         const seed = buildSeed()
-        const hasLegacy =
-          (data.db.usuarios ?? []).length > 3 ||
-          (data.db.facturas ?? []).length !== 2 ||
-          (data.db.empresas ?? []).some((e: any) => e.razonSocial?.toLowerCase().includes('constructora') || e.rut === '76.123.456-7')
+        const hasLegacy = (data.db.empresas ?? []).some(
+          (e: any) => e.razonSocial?.toLowerCase().includes('constructora') || e.rut === '76.123.456-7',
+        )
 
         if (hasLegacy) {
           persistToMySQL(seed)
@@ -184,24 +184,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
 
         const synced: DB = {
+          ...seed,
           ...data.db,
           version: DB_VERSION,
-          usuarios: seed.usuarios,
-          empresas: seed.empresas,
-          equipos: seed.equipos,
-          intervenciones: seed.intervenciones,
-          ots: seed.ots,
-          facturas: seed.facturas,
-          movimientos: seed.movimientos,
-          bancoConexion: seed.bancoConexion,
-          proyectosWeb: seed.proyectosWeb,
-          contratosServicio: seed.contratosServicio,
-          cotizaciones: seed.cotizaciones,
-          informes: seed.informes,
+          usuarios: mergeByKey(seed.usuarios, data.db.usuarios ?? [], (u) => u.id),
+          empresas: mergeByKey(seed.empresas, data.db.empresas ?? [], (e) => e.id),
+          correos: mergeByKey(data.db.correos ?? [], seed.correos, (c) => c.id),
+          equipos: data.db.equipos?.length ? data.db.equipos : seed.equipos,
+          intervenciones: data.db.intervenciones?.length ? data.db.intervenciones : seed.intervenciones,
+          ots: data.db.ots?.length ? data.db.ots : seed.ots,
+          facturas: data.db.facturas?.length ? data.db.facturas : seed.facturas,
+          movimientos: data.db.movimientos?.length ? data.db.movimientos : seed.movimientos,
+          bancoConexion: data.db.bancoConexion ?? seed.bancoConexion,
+          proyectosWeb: data.db.proyectosWeb?.length ? data.db.proyectosWeb : seed.proyectosWeb,
+          contratosServicio: data.db.contratosServicio?.length ? data.db.contratosServicio : seed.contratosServicio,
+          cotizaciones: data.db.cotizaciones?.length ? data.db.cotizaciones : seed.cotizaciones,
+          informes: data.db.informes?.length ? data.db.informes : seed.informes,
           servicios: mergeByKey(seed.servicios, data.db.servicios ?? [], (s) => s.codigo),
-          paquetes: seed.paquetes,
-          tickets: seed.tickets,
-          tareas: seed.tareas,
+          paquetes: data.db.paquetes?.length ? data.db.paquetes : seed.paquetes,
+          tickets: data.db.tickets?.length ? data.db.tickets : seed.tickets,
+          tareas: data.db.tareas?.length ? data.db.tareas : seed.tareas,
         }
         setDb(synced)
         localStorage.setItem(KEY, JSON.stringify(synced))
@@ -292,6 +294,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (res.ok) {
           const data = await res.json()
           if (data && data.ok && data.user) {
+            setDb((prev) => {
+              if (prev.usuarios.some((u) => u.id === data.user.id)) return prev
+              const next = structuredClone(prev)
+              next.usuarios.push({
+                id: Number(data.user.id),
+                nombre: data.user.nombre,
+                email: data.user.email,
+                password: '',
+                rol: data.user.rol,
+                rolEtiqueta: data.user.rolEtiqueta ?? undefined,
+                rut: data.user.rut ?? undefined,
+                empresaId: data.user.empresaId ?? undefined,
+                color: data.user.color ?? '#10b981',
+                activo: true,
+              })
+              localStorage.setItem(KEY, JSON.stringify(next))
+              return next
+            })
             loginAs(data.user.id)
             return data.user
           }

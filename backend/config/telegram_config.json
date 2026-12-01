@@ -1,0 +1,6 @@
+{
+  "botToken": "PEGA_AQUI_EL_TOKEN_DE_BOTFATHER",
+  "allowedChatIds": [],
+  "defaultTecnicoId": 1,
+  "webhookUrl": "https://pcginformatica.cl/backend/api/telegram_webhook.php"
+}
