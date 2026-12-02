@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '@/lib/store'
 import { useScope } from '@/lib/scope'
 import { crearInforme, enviarCorreo } from '@/lib/actions'
-import { exportElementToPdf } from '@/lib/pdf'
+import { downloadInformePdf } from '@/lib/pdf'
 import { TIPO_HW_META } from '@/lib/types'
 import type { Informe } from '@/lib/types'
 import { fmtFecha } from '@/lib/util'
@@ -466,7 +466,6 @@ export function InformeDetailPage() {
   const sc = useScope()
   const [enviado, setEnviado] = useState(false)
   const [descargandoPdf, setDescargandoPdf] = useState(false)
-  const reportRef = useRef<HTMLDivElement>(null)
 
   const inf = sc.informes.find((i) => i.id === Number(id))
   if (!inf) return <Empty>Informe no encontrado.</Empty>
@@ -498,14 +497,57 @@ export function InformeDetailPage() {
           <>
             <Btn
               disabled={descargandoPdf}
-              onClick={async () => {
-                if (!reportRef.current) return
+              onClick={() => {
                 setDescargandoPdf(true)
                 try {
                   const safeName = `${inf.codigo}-${(emp?.razonSocial || 'PCG').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 32)}.pdf`
-                  await exportElementToPdf(reportRef.current, safeName, {
-                    title: `${inf.codigo} - ${inf.titulo}`,
-                  })
+                  downloadInformePdf(
+                    {
+                      codigo: inf.codigo,
+                      titulo: inf.titulo,
+                      fecha: fmtFecha(inf.fecha),
+                      cliente: emp?.razonSocial ?? 'Particular',
+                      razonSocialEmpresa: db.config.razonSocial,
+                      giroEmpresa: db.config.giro,
+                      autor: autor?.nombre ?? 'PCG SPA',
+                      resumen: inf.resumen,
+                      garantiaDias: db.config.condGarantiaDias,
+                      equipos: equiposIncluidos.map((e) => ({
+                        codigo: e.codigo,
+                        marca: e.marca,
+                        modelo: e.modelo,
+                        area: e.area,
+                        cpu: e.cpu,
+                        ramGb: e.ramGb,
+                        disipacion: e.disipacion,
+                        gpu: e.gpu,
+                        ultimaMantencion: fmtFecha(e.ultimaMantencion),
+                        proximaMantencion: fmtFecha(e.proximaMantencion),
+                        notas: e.notas,
+                      })),
+                      intervenciones: intervs.map((i) => {
+                        const eqRef = db.equipos.find((x) => x.id === i.equipoId)
+                        const tecRef = db.usuarios.find((u) => u.id === i.tecnicoId)
+                        return {
+                          equipoCodigo: eqRef?.codigo ?? '',
+                          tipo: i.tipo,
+                          titulo: i.titulo,
+                          fecha: fmtFecha(i.fecha),
+                          tecnico: tecRef?.nombre ?? 'PCG SPA',
+                          detalle: i.detalle,
+                          tempAntes: i.tempAntes,
+                          tempDespues: i.tempDespues,
+                          checklist: i.checklist,
+                          insumos: i.insumos,
+                          garantiaDias: i.garantiaDias,
+                        }
+                      }),
+                    },
+                    safeName,
+                  )
+                } catch (err) {
+                  console.error('Error generando PDF:', err)
+                  window.print()
                 } finally {
                   setDescargandoPdf(false)
                 }
@@ -552,10 +594,7 @@ export function InformeDetailPage() {
         </div>
       )}
 
-      <div
-        ref={reportRef}
-        className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm print:border-0 print:p-0 print:shadow-none"
-      >
+      <div className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm print:border-0 print:p-0 print:shadow-none">
         <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
           <div className="flex items-center gap-4">
             <img src="/img/logo-pcg.png" alt="PCG SPA" className="h-12" />
