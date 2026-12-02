@@ -203,8 +203,8 @@ function buscarClientesSimilares(PDO $pdo, string $input): array
         ];
     }
 
-    // 2. Usuarios / Clientes registrados
-    $usrs = $pdo->query("SELECT id, nombre, empresa_id, rol FROM usuarios WHERE activo = 1 ORDER BY id ASC")->fetchAll();
+    // 2. Solo Usuarios Clientes registrados (nunca sugerir staff/admin como cliente)
+    $usrs = $pdo->query("SELECT id, nombre, empresa_id, rol FROM usuarios WHERE activo = 1 AND rol IN ('CLIENTE_PERSONA', 'CLIENTE_EMPRESA') ORDER BY id ASC")->fetchAll();
     foreach ($usrs as $u) {
         $candidates[] = [
             'label' => '👤 ' . $u['nombre'],
@@ -615,6 +615,69 @@ function insertarMovimientoEnBd(PDO $pdo, array $s, int $tecnicoId, string $auto
     return $nextId;
 }
 
+/**
+ * Obtiene o crea automáticamente un usuario CLIENTE_PERSONA en MySQL para que
+ * la OT y el Equipo muestren el nombre real del cliente (ej. Jaime Bugueño)
+ * y nunca el nombre del técnico/admin que la registró.
+ */
+function resolverOCrearClienteUsuario(PDO $pdo, string $nombreCliente, ?int $empresaId, ?int $clienteUsuarioId, int $fallbackId): int
+{
+    if ($clienteUsuarioId !== null && $clienteUsuarioId > 0) {
+        return $clienteUsuarioId;
+    }
+
+    $cleanName = trim($nombreCliente);
+    if ($cleanName === '' || strtolower($cleanName) === 'cliente particular') {
+        $cleanName = 'Cliente Particular';
+    }
+
+    // 1. Si hay empresa asociada, intentar usar su contacto_id si es cliente
+    if ($empresaId !== null && $empresaId > 0) {
+        $stEmp = $pdo->prepare("SELECT u.id FROM usuarios u WHERE u.empresa_id = :eid AND u.rol IN ('CLIENTE_EMPRESA', 'CLIENTE_PERSONA') ORDER BY u.id ASC LIMIT 1");
+        $stEmp->execute([':eid' => $empresaId]);
+        $rowEmp = $stEmp->fetch();
+        if ($rowEmp) {
+            return (int)$rowEmp['id'];
+        }
+    }
+
+    // 2. Buscar si ya existe un cliente con el mismo nombre normalizado
+    $normTarget = tgNormalizeText($cleanName);
+    $allClients = $pdo->query("SELECT id, nombre FROM usuarios WHERE rol IN ('CLIENTE_PERSONA', 'CLIENTE_EMPRESA') ORDER BY id ASC")->fetchAll();
+    foreach ($allClients as $c) {
+        if (tgNormalizeText((string)$c['nombre']) === $normTarget) {
+            return (int)$c['id'];
+        }
+    }
+
+    // 3. Crear automáticamente el cliente en `usuarios` para que aparezca con su nombre real
+    $slug = preg_replace('/[^a-z0-9]+/', '.', $normTarget) ?? 'cliente';
+    $slug = trim($slug, '.') ?: 'cliente';
+    $nextId = ((int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM usuarios")->fetchColumn()) + 1;
+    $email = "{$slug}.{$nextId}@cliente.pcg.cl";
+    $rol = ($empresaId !== null && $empresaId > 0) ? 'CLIENTE_EMPRESA' : 'CLIENTE_PERSONA';
+    $rolEt = $rol === 'CLIENTE_EMPRESA' ? '🏢 Cliente Empresa (B2B)' : '👤 Cliente Particular (B2C)';
+
+    try {
+        $stmt = $pdo->prepare(
+            "INSERT INTO usuarios (id, nombre, email, password, rol, rol_etiqueta, empresa_id, color, activo)
+             VALUES (:id, :nombre, :email, :pass, :rol, :rol_et, :emp_id, '#10b981', 1)"
+        );
+        $stmt->execute([
+            ':id' => $nextId,
+            ':nombre' => $cleanName,
+            ':email' => $email,
+            ':pass' => password_hash('pcg123', PASSWORD_BCRYPT),
+            ':rol' => $rol,
+            ':rol_et' => $rolEt,
+            ':emp_id' => $empresaId,
+        ]);
+        return $nextId;
+    } catch (Throwable $e) {
+        return $fallbackId;
+    }
+}
+
 function insertarEquipoEnBd(PDO $pdo, array $s, int $usuarioId): array
 {
     $nextId = ((int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM equipos")->fetchColumn()) + 1;
@@ -623,10 +686,14 @@ function insertarEquipoEnBd(PDO $pdo, array $s, int $usuarioId): array
     $hoy = date('Y-m-d');
     $prox = date('Y-m-d', strtotime('+6 months'));
 
+    $empresaId = !empty($s['empresaId']) ? (int)$s['empresaId'] : null;
+    $clienteUid = !empty($s['clienteUsuarioId']) ? (int)$s['clienteUsuarioId'] : null;
+    $ownerUserId = resolverOCrearClienteUsuario($pdo, (string)($s['eqCliente'] ?? 'Cliente Particular'), $empresaId, $clienteUid, $usuarioId);
+
     $data = [
         'id' => $nextId,
-        'usuario_id' => $usuarioId,
-        'empresa_id' => !empty($s['empresaId']) ? (int)$s['empresaId'] : null,
+        'usuario_id' => $ownerUserId,
+        'empresa_id' => $empresaId,
         'codigo' => $codigo,
         'tipo' => $s['eqTipo'] ?? 'OTRO',
         'marca' => $s['eqMarca'] ?? 'Genérico',
@@ -674,12 +741,16 @@ function insertarOtEnBd(PDO $pdo, array $s, int $tecnicoId, string $autorNombre)
         ],
     ];
 
+    $empresaId = !empty($s['empresaId']) ? (int)$s['empresaId'] : null;
+    $clienteUid = !empty($s['clienteUsuarioId']) ? (int)$s['clienteUsuarioId'] : null;
+    $otOwnerUserId = resolverOCrearClienteUsuario($pdo, (string)($s['otCliente'] ?? 'Cliente Particular'), $empresaId, $clienteUid, $tecnicoId);
+
     $data = [
         'id' => $nextId,
         'codigo' => $codigo,
         'origen' => 'TELEGRAM',
-        'usuario_id' => $tecnicoId,
-        'empresa_id' => !empty($s['empresaId']) ? (int)$s['empresaId'] : null,
+        'usuario_id' => $otOwnerUserId,
+        'empresa_id' => $empresaId,
         'titulo' => $s['otTitulo'] ?? 'Trabajo Técnico PCG',
         'descripcion' => ($s['otCliente'] ? "Cliente: {$s['otCliente']}. " : '') . ($s['otTitulo'] ?? ''),
         'tipo' => $s['otTipo'] ?? 'MANTENIMIENTO',
@@ -1288,6 +1359,7 @@ try {
 
             $chosenName = (string)($session['pendingClientText'] ?? 'Cliente Particular');
             $chosenEmpresaId = null;
+            $chosenClienteUid = null;
 
             if (str_starts_with($callbackData, 'cli_pick:')) {
                 $idx = (int)substr($callbackData, 9);
@@ -1295,11 +1367,13 @@ try {
                 if (isset($matches[$idx])) {
                     $chosenName = (string)$matches[$idx]['name'];
                     $chosenEmpresaId = $matches[$idx]['empresaId'] ?? null;
+                    $chosenClienteUid = $matches[$idx]['usuarioId'] ?? null;
                 }
             }
 
             unset($session['pendingClientText'], $session['clientMatches']);
             $session['empresaId'] = $chosenEmpresaId;
+            $session['clienteUsuarioId'] = $chosenClienteUid;
             $flow = $session['flow'] ?? 'finance';
 
             if ($flow === 'equipo') {
