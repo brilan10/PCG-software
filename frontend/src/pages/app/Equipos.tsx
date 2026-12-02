@@ -341,6 +341,34 @@ export function EquiposPage() {
                 Limpiar filtros ✕
               </Btn>
             )}
+            {list.length > 0 && (() => {
+              const filteredIds = list.map((x) => x.id)
+              const allFilteredSelected = filteredIds.every((id) => sel.includes(id))
+              return (
+                <div className="flex items-center gap-1.5">
+                  <Btn
+                    size="sm"
+                    variant={allFilteredSelected ? 'secondary' : 'primary'}
+                    onClick={() => {
+                      if (allFilteredSelected) {
+                        setSel(sel.filter((id) => !filteredIds.includes(id)))
+                      } else {
+                        setSel(Array.from(new Set([...sel, ...filteredIds])))
+                      }
+                    }}
+                  >
+                    {allFilteredSelected
+                      ? `✕ Desmarcar filtrados (${filteredIds.length})`
+                      : `☑️ Seleccionar todos los filtrados (${filteredIds.length})`}
+                  </Btn>
+                  {sel.length > 0 && (
+                    <Btn size="sm" variant="ghost" onClick={() => setSel([])}>
+                      Limpiar ({sel.length})
+                    </Btn>
+                  )}
+                </div>
+              )
+            })()}
             <span className="ml-auto text-xs font-semibold text-slate-500">
               Mostrando {list.length} de {baseEmpresa.length} activo(s)
             </span>

@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '@/lib/store'
 import { useScope } from '@/lib/scope'
 import { crearInforme, enviarCorreo } from '@/lib/actions'
+import { exportElementToPdf } from '@/lib/pdf'
 import { TIPO_HW_META } from '@/lib/types'
 import type { Informe } from '@/lib/types'
 import { fmtFecha } from '@/lib/util'
@@ -464,6 +465,8 @@ export function InformeDetailPage() {
   const { db, mutate } = useStore()
   const sc = useScope()
   const [enviado, setEnviado] = useState(false)
+  const [descargandoPdf, setDescargandoPdf] = useState(false)
+  const reportRef = useRef<HTMLDivElement>(null)
 
   const inf = sc.informes.find((i) => i.id === Number(id))
   if (!inf) return <Empty>Informe no encontrado.</Empty>
@@ -493,8 +496,25 @@ export function InformeDetailPage() {
         subtitle={`Emitido el ${fmtFecha(inf.fecha)} por ${autor?.nombre ?? 'PCG SPA'}`}
         actions={
           <>
+            <Btn
+              disabled={descargandoPdf}
+              onClick={async () => {
+                if (!reportRef.current) return
+                setDescargandoPdf(true)
+                try {
+                  const safeName = `${inf.codigo}-${(emp?.razonSocial || 'PCG').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 32)}.pdf`
+                  await exportElementToPdf(reportRef.current, safeName, {
+                    title: `${inf.codigo} - ${inf.titulo}`,
+                  })
+                } finally {
+                  setDescargandoPdf(false)
+                }
+              }}
+            >
+              {descargandoPdf ? 'Generando PDF...' : '⬇️ Descargar PDF'}
+            </Btn>
             <Btn variant="secondary" onClick={() => window.print()}>
-              Imprimir / Guardar PDF
+              🖨️ Imprimir
             </Btn>
             {sc.staff && (
               <>
@@ -532,7 +552,10 @@ export function InformeDetailPage() {
         </div>
       )}
 
-      <div className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm print:border-0 print:p-0 print:shadow-none">
+      <div
+        ref={reportRef}
+        className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm print:border-0 print:p-0 print:shadow-none"
+      >
         <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
           <div className="flex items-center gap-4">
             <img src="/img/logo-pcg.png" alt="PCG SPA" className="h-12" />
