@@ -163,6 +163,116 @@ function h(string $str): string
     return htmlspecialchars($str, ENT_QUOTES, 'UTF-8');
 }
 
+function tgNormalizeText(string $str): string
+{
+    $s = mb_strtolower(trim($str), 'UTF-8');
+    $map = [
+        'á' => 'a', 'à' => 'a', 'ä' => 'a', 'â' => 'a',
+        'é' => 'e', 'è' => 'e', 'ë' => 'e', 'ê' => 'e',
+        'í' => 'i', 'ì' => 'i', 'ï' => 'i', 'î' => 'i',
+        'ó' => 'o', 'ò' => 'o', 'ö' => 'o', 'ô' => 'o',
+        'ú' => 'u', 'ù' => 'u', 'ü' => 'u', 'û' => 'u',
+        'ñ' => 'n',
+    ];
+    $s = strtr($s, $map);
+    $s = preg_replace('/[^a-z0-9\s]/', ' ', $s) ?? $s;
+    return trim(preg_replace('/\s+/', ' ', $s) ?? $s);
+}
+
+/**
+ * Busca empresas y clientes registrados en MySQL tolerando errores de tipeo
+ * (1 o 2 letras equivocadas, faltantes o cambiadas).
+ */
+function buscarClientesSimilares(PDO $pdo, string $input): array
+{
+    $needle = tgNormalizeText($input);
+    if (strlen($needle) < 2) {
+        return [];
+    }
+
+    $candidates = [];
+
+    // 1. Empresas registradas
+    $emps = $pdo->query("SELECT id, razon_social FROM empresas ORDER BY id ASC")->fetchAll();
+    foreach ($emps as $e) {
+        $candidates[] = [
+            'label' => '🏢 ' . $e['razon_social'],
+            'name' => (string)$e['razon_social'],
+            'empresaId' => (int)$e['id'],
+            'usuarioId' => null,
+        ];
+    }
+
+    // 2. Usuarios / Clientes registrados
+    $usrs = $pdo->query("SELECT id, nombre, empresa_id, rol FROM usuarios WHERE activo = 1 ORDER BY id ASC")->fetchAll();
+    foreach ($usrs as $u) {
+        $candidates[] = [
+            'label' => '👤 ' . $u['nombre'],
+            'name' => (string)$u['nombre'],
+            'empresaId' => $u['empresa_id'] !== null ? (int)$u['empresa_id'] : null,
+            'usuarioId' => (int)$u['id'],
+        ];
+    }
+
+    $needleWords = explode(' ', $needle);
+    $scored = [];
+
+    foreach ($candidates as $c) {
+        $hay = tgNormalizeText($c['name']);
+        if ($hay === '') {
+            continue;
+        }
+
+        $score = 0.0;
+        if ($hay === $needle) {
+            $score = 100.0;
+        } elseif (strpos($hay, $needle) !== false || strpos($needle, $hay) !== false) {
+            $score = 92.0;
+        } else {
+            $hayWords = explode(' ', $hay);
+            $bestWordScore = 0.0;
+
+            foreach ($needleWords as $nw) {
+                if (strlen($nw) < 3) {
+                    continue;
+                }
+                foreach ($hayWords as $hw) {
+                    if (strlen($hw) < 3) {
+                        continue;
+                    }
+                    if ($nw === $hw) {
+                        $bestWordScore = max($bestWordScore, 90.0);
+                    } elseif (strpos($hw, $nw) !== false || strpos($nw, $hw) !== false) {
+                        $bestWordScore = max($bestWordScore, 84.0);
+                    } else {
+                        $lev = levenshtein($nw, $hw);
+                        $maxLen = max(strlen($nw), strlen($hw));
+                        $sim = (1.0 - ($lev / $maxLen)) * 100.0;
+                        if ($lev <= 2 && $sim >= 58.0) {
+                            $bestWordScore = max($bestWordScore, $sim);
+                        }
+                    }
+                }
+            }
+
+            $pct = 0.0;
+            similar_text($needle, $hay, $pct);
+            $score = max($bestWordScore, $pct);
+        }
+
+        if ($score >= 60.0) {
+            $c['score'] = $score;
+            $scored[] = $c;
+        }
+    }
+
+    usort($scored, function ($a, $b) {
+        return $b['score'] <=> $a['score'];
+    });
+
+    return array_slice($scored, 0, 4);
+}
+
 // ============================================================================
 // TECLADOS INTERACTIVOS (BOTONES)
 // ============================================================================
@@ -477,6 +587,7 @@ function insertarEquipoEnBd(PDO $pdo, array $s, int $usuarioId): array
     $data = [
         'id' => $nextId,
         'usuario_id' => $usuarioId,
+        'empresa_id' => !empty($s['empresaId']) ? (int)$s['empresaId'] : null,
         'codigo' => $codigo,
         'tipo' => $s['eqTipo'] ?? 'OTRO',
         'marca' => $s['eqMarca'] ?? 'Genérico',
@@ -529,6 +640,7 @@ function insertarOtEnBd(PDO $pdo, array $s, int $tecnicoId, string $autorNombre)
         'codigo' => $codigo,
         'origen' => 'TELEGRAM',
         'usuario_id' => $tecnicoId,
+        'empresa_id' => !empty($s['empresaId']) ? (int)$s['empresaId'] : null,
         'titulo' => $s['otTitulo'] ?? 'Trabajo Técnico PCG',
         'descripcion' => ($s['otCliente'] ? "Cliente: {$s['otCliente']}. " : '') . ($s['otTitulo'] ?? ''),
         'tipo' => $s['otTipo'] ?? 'MANTENIMIENTO',
@@ -1127,6 +1239,64 @@ try {
             jsonResponse(['ok' => true]);
         }
 
+        if (str_starts_with($callbackData, 'cli_pick:') || $callbackData === 'cli_raw') {
+            $session = tgGetSession($chatId);
+            if (!$session) {
+                tgEditOrSend($token, $chatId, $messageId, "⚠️ Sesión expirada. Elige una opción:", tgMainMenuKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+
+            $chosenName = (string)($session['pendingClientText'] ?? 'Cliente Particular');
+            $chosenEmpresaId = null;
+
+            if (str_starts_with($callbackData, 'cli_pick:')) {
+                $idx = (int)substr($callbackData, 9);
+                $matches = (array)($session['clientMatches'] ?? []);
+                if (isset($matches[$idx])) {
+                    $chosenName = (string)$matches[$idx]['name'];
+                    $chosenEmpresaId = $matches[$idx]['empresaId'] ?? null;
+                }
+            }
+
+            unset($session['pendingClientText'], $session['clientMatches']);
+            $session['empresaId'] = $chosenEmpresaId;
+            $flow = $session['flow'] ?? 'finance';
+
+            if ($flow === 'equipo') {
+                $session['eqCliente'] = $chosenName;
+                $session['step'] = 'eq_ubicacion';
+                tgSaveSession($chatId, $session);
+                tgEditOrSend(
+                    $token,
+                    $chatId,
+                    $messageId,
+                    "✅ Cliente seleccionado: <b>" . h($chosenName) . "</b>\n\n📍 <b>Paso 5/5:</b> ¿Dónde se encuentra este equipo?",
+                    tgEquipoUbicacionKeyboard()
+                );
+                jsonResponse(['ok' => true]);
+            }
+
+            if ($flow === 'ot') {
+                $session['otCliente'] = $chosenName;
+                $session['step'] = 'ot_confirm';
+                tgSaveSession($chatId, $session);
+                tgEditOrSend(
+                    $token,
+                    $chatId,
+                    $messageId,
+                    renderResumenOt($session, $linkedUserName),
+                    tgOtConfirmKeyboard((int)$session['monto'])
+                );
+                jsonResponse(['ok' => true]);
+            }
+
+            $session['contraparte'] = $chosenName;
+            $session['step'] = 'confirm';
+            tgSaveSession($chatId, $session);
+            tgEditOrSend($token, $chatId, $messageId, renderResumenConfirmacion($session, $linkedUserName), tgConfirmKeyboard());
+            jsonResponse(['ok' => true]);
+        }
+
         if (str_starts_with($callbackData, 'cli:')) {
             $session = tgGetSession($chatId);
             if (!$session) {
@@ -1556,12 +1726,53 @@ try {
                 jsonResponse(['ok' => true]);
             }
 
-            if ($step === 'contraparte') {
-                $session['contraparte'] = $text;
-                $session['step'] = 'confirm';
-                tgSaveSession($chatId, $session);
-                tgSend($token, $chatId, renderResumenConfirmacion($session, $linkedUserName), tgConfirmKeyboard());
-                jsonResponse(['ok' => true]);
+            if ($step === 'contraparte' || $step === 'eq_cliente' || $step === 'ot_cliente') {
+                $matches = buscarClientesSimilares($pdo, $text);
+                // Si hay coincidencias similares (incluso con 1-2 letras de error), preguntar para validar
+                if (!empty($matches)) {
+                    $session['pendingClientText'] = $text;
+                    $session['clientMatches'] = $matches;
+                    tgSaveSession($chatId, $session);
+
+                    $kb = [];
+                    foreach ($matches as $idx => $m) {
+                        $kb[] = [['text' => $m['label'], 'callback_data' => "cli_pick:{$idx}"]];
+                    }
+                    $kb[] = [['text' => '✅ Usar tal cual: "' . mb_substr($text, 0, 28, 'UTF-8') . '"', 'callback_data' => 'cli_raw']];
+                    $kb[] = [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']];
+
+                    tgSend(
+                        $token,
+                        $chatId,
+                        "🔎 Escribiste <b>\"" . h($text) . "\"</b>.\n¿Te refieres a alguno de estos clientes registrados? (Valida tocando una opción 👇):",
+                        $kb
+                    );
+                    jsonResponse(['ok' => true]);
+                }
+
+                if ($step === 'contraparte') {
+                    $session['contraparte'] = $text;
+                    $session['step'] = 'confirm';
+                    tgSaveSession($chatId, $session);
+                    tgSend($token, $chatId, renderResumenConfirmacion($session, $linkedUserName), tgConfirmKeyboard());
+                    jsonResponse(['ok' => true]);
+                }
+
+                if ($step === 'eq_cliente') {
+                    $session['eqCliente'] = $text;
+                    $session['step'] = 'eq_ubicacion';
+                    tgSaveSession($chatId, $session);
+                    tgSend($token, $chatId, "📍 <b>Paso 5/5:</b> ¿Dónde se encuentra este equipo?", tgEquipoUbicacionKeyboard());
+                    jsonResponse(['ok' => true]);
+                }
+
+                if ($step === 'ot_cliente') {
+                    $session['otCliente'] = $text;
+                    $session['step'] = 'ot_confirm';
+                    tgSaveSession($chatId, $session);
+                    tgSend($token, $chatId, renderResumenOt($session, $linkedUserName), tgOtConfirmKeyboard((int)$session['monto']));
+                    jsonResponse(['ok' => true]);
+                }
             }
 
             // Flujo Equipo
@@ -1581,28 +1792,12 @@ try {
                 jsonResponse(['ok' => true]);
             }
 
-            if ($step === 'eq_cliente') {
-                $session['eqCliente'] = $text;
-                $session['step'] = 'eq_ubicacion';
-                tgSaveSession($chatId, $session);
-                tgSend($token, $chatId, "📍 <b>Paso 5/5:</b> ¿Dónde se encuentra este equipo?", tgEquipoUbicacionKeyboard());
-                jsonResponse(['ok' => true]);
-            }
-
             // Flujo OT
             if ($step === 'ot_job_custom') {
                 $session['otTitulo'] = $text;
                 $session['step'] = 'ot_modalidad';
                 tgSaveSession($chatId, $session);
                 tgSend($token, $chatId, "🛠️ Trabajo: <b>" . h($text) . "</b>\n\n📍 <b>Paso 2/6:</b> ¿Cuál es la modalidad de atención?", tgOtModalidadKeyboard());
-                jsonResponse(['ok' => true]);
-            }
-
-            if ($step === 'ot_cliente') {
-                $session['otCliente'] = $text;
-                $session['step'] = 'ot_confirm';
-                tgSaveSession($chatId, $session);
-                tgSend($token, $chatId, renderResumenOt($session, $linkedUserName), tgOtConfirmKeyboard((int)$session['monto']));
                 jsonResponse(['ok' => true]);
             }
         }
