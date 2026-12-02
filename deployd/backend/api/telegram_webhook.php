@@ -300,8 +300,10 @@ function tgIngresoCategoriesKeyboard(): array
     return [
         [['text' => '🎮 Mantención Consola a Domicilio', 'callback_data' => 'cat:INGRESO:INGRESO_OT:Mantención Consola a Domicilio']],
         [['text' => '💻 Mantención PC / Notebook', 'callback_data' => 'cat:INGRESO:INGRESO_OT:Mantención PC / Notebook']],
+        [['text' => '🎨 Diseño Logo / Tarjetas / Branding', 'callback_data' => 'cat:INGRESO:INGRESO_OT:Diseño Gráfico / Tarjetas / Branding']],
+        [['text' => '🎬 Foto / Video / Redes Sociales', 'callback_data' => 'cat:INGRESO:INGRESO_OT:Edición Foto / Video / Redes Sociales']],
         [['text' => '🛠️ Reparación / Diagnóstico Taller', 'callback_data' => 'cat:INGRESO:INGRESO_OT:Reparación / Diagnóstico Taller']],
-        [['text' => '🌐 Desarrollo Web / Diseño', 'callback_data' => 'cat:INGRESO:INGRESO_OT:Desarrollo Web / Diseño']],
+        [['text' => '🌐 Desarrollo Web / Software', 'callback_data' => 'cat:INGRESO:INGRESO_OT:Desarrollo Web / Software']],
         [['text' => '🏢 Convenio / Mensualidad Empresa', 'callback_data' => 'cat:INGRESO:INGRESO_CONVENIO:Convenio Mensual Empresa']],
         [['text' => '✏️ Otro servicio (escribir)', 'callback_data' => 'cat_custom:INGRESO']],
         [['text' => '⬅️ Volver al menú', 'callback_data' => 'menu:home']],
@@ -453,12 +455,48 @@ function tgOtTrabajoKeyboard(): array
     return [
         [['text' => '🎮 Mantención Consola a Domicilio', 'callback_data' => 'ot_job:MANTENIMIENTO:Mantención Consola a Domicilio']],
         [['text' => '💻 Mantención PC / Notebook', 'callback_data' => 'ot_job:MANTENIMIENTO:Mantención Preventiva PC / Notebook']],
+        [['text' => '🎨 Diseño Tarjetas / Logo / Branding', 'callback_data' => 'ot_job:DISENO:Diseño de Tarjetas / Logo / Branding']],
+        [['text' => '🎬 Edición Foto / Video / Redes Sociales', 'callback_data' => 'ot_job:DISENO:Edición Foto / Video / Redes Sociales']],
         [['text' => '🔧 Reparación Hardware / Taller', 'callback_data' => 'ot_job:REPARACION:Reparación de Hardware en Taller']],
         [['text' => '⚡ Armado / Upgrade PC Gamer', 'callback_data' => 'ot_job:PROYECTO:Armado / Upgrade PC Gamer']],
-        [['text' => '🌐 Desarrollo Web / Diseño', 'callback_data' => 'ot_job:WEB:Desarrollo Web / Diseño Corporativo']],
+        [['text' => '🌐 Desarrollo Web / Software', 'callback_data' => 'ot_job:WEB:Desarrollo Web / Software']],
         [['text' => '✏️ Otro trabajo (escribir)', 'callback_data' => 'ot_job_custom']],
         [['text' => '⬅️ Volver al menú', 'callback_data' => 'menu:home']],
     ];
+}
+
+function tgStaffPickerKeyboard(PDO $pdo): array
+{
+    $rows = $pdo->query("SELECT id, nombre, rol, rol_etiqueta FROM usuarios WHERE activo = 1 AND rol IN ('ADMIN', 'DOC_PROCESS', 'WORKER') ORDER BY id ASC")->fetchAll();
+    $kb = [];
+    foreach ($rows as $u) {
+        $et = !empty($u['rol_etiqueta']) ? ' · ' . $u['rol_etiqueta'] : '';
+        $label = mb_substr($u['nombre'] . $et, 0, 48, 'UTF-8');
+        $kb[] = [['text' => $label, 'callback_data' => 'ot_resp:' . (int)$u['id']]];
+    }
+    $kb[] = [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']];
+    return $kb;
+}
+
+function detectarResponsableDiseno(PDO $pdo, string $titulo, int $fallbackId, string $fallbackName): array
+{
+    $norm = tgNormalizeText($titulo);
+    $designKeywords = ['diseno', 'disen', 'logo', 'tarjeta', 'branding', 'flyer', 'afiche', 'video', 'foto', 'redes', 'instagram', 'spot', 'pendon', 'volante'];
+    $isDesign = false;
+    foreach ($designKeywords as $kw) {
+        if (strpos($norm, $kw) !== false) {
+            $isDesign = true;
+            break;
+        }
+    }
+    if ($isDesign) {
+        $stmt = $pdo->query("SELECT id, nombre FROM usuarios WHERE activo = 1 AND (LOWER(nombre) LIKE '%javier%' OR LOWER(especialidad) = 'disenador' OR LOWER(cargo) LIKE '%dise%') ORDER BY id ASC LIMIT 1");
+        $row = $stmt ? $stmt->fetch() : false;
+        if ($row) {
+            return ['id' => (int)$row['id'], 'nombre' => (string)$row['nombre']];
+        }
+    }
+    return ['id' => $fallbackId, 'nombre' => $fallbackName];
 }
 
 function tgOtModalidadKeyboard(): array
@@ -511,6 +549,7 @@ function tgOtConfirmKeyboard(int $monto): array
     if ($monto > 0) {
         $rows[] = [['text' => '💰 Guardar OT + Sumar Ingreso a Finanzas', 'callback_data' => 'ot_confirm:with_finance']];
     }
+    $rows[] = [['text' => '👤 Cambiar responsable (Brilan / Javier / ...)', 'callback_data' => 'ot_pick_resp']];
     $rows[] = [['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']];
     return $rows;
 }
@@ -714,6 +753,7 @@ function renderResumenEquipo(array $s, string $autorNombre): string
 function renderResumenOt(array $s, string $autorNombre): string
 {
     $montoStr = (int)($s['monto'] ?? 0) > 0 ? fmtClp((int)$s['monto']) : 'Por definir ($0)';
+    $respName = !empty($s['otTecnicoNombre']) ? (string)$s['otTecnicoNombre'] : $autorNombre;
     return
         "<b>🛠️ Confirma la nueva Orden de Trabajo (OT):</b>\n\n" .
         "• <b>Trabajo:</b> " . h((string)$s['otTitulo']) . "\n" .
@@ -722,7 +762,7 @@ function renderResumenOt(array $s, string $autorNombre): string
         "• <b>Estado:</b> " . h((string)$s['otEstado']) . "\n" .
         "• <b>Cliente / Nota:</b> " . h((string)($s['otCliente'] ?: 'Cliente Particular')) . "\n" .
         "• <b>Valor:</b> <b>{$montoStr}</b>\n" .
-        "• <b>Técnico responsable:</b> " . h($autorNombre) . "\n\n" .
+        "• <b>Responsable asignado:</b> " . h($respName) . "\n\n" .
         "Elige cómo deseas guardarla 👇:";
 }
 
@@ -1478,17 +1518,21 @@ try {
             $parts = explode(':', $callbackData, 3);
             $prev = tgGetSession($chatId);
             $eqId = ($prev && ($prev['flow'] ?? '') === 'ot' && !empty($prev['otEquipoId'])) ? (int)$prev['otEquipoId'] : null;
+            $otTitulo = $parts[2] ?? 'Servicio Técnico PCG';
+            $autoResp = detectarResponsableDiseno($pdo, $otTitulo, $linkedUserId, $linkedUserName);
 
             tgSaveSession($chatId, [
                 'flow' => 'ot',
                 'step' => 'ot_modalidad',
                 'otEquipoId' => $eqId,
                 'otTipo' => $parts[1] ?? 'MANTENIMIENTO',
-                'otTitulo' => $parts[2] ?? 'Servicio Técnico PCG',
+                'otTitulo' => $otTitulo,
                 'otModalidad' => 'DOMICILIO',
                 'otPrioridad' => 'MEDIA',
                 'otEstado' => 'RECIBIDO',
                 'otCliente' => '',
+                'otTecnicoId' => $autoResp['id'],
+                'otTecnicoNombre' => $autoResp['nombre'],
                 'monto' => 0,
             ]);
 
@@ -1578,6 +1622,47 @@ try {
             jsonResponse(['ok' => true]);
         }
 
+        if ($callbackData === 'ot_pick_resp') {
+            $session = tgGetSession($chatId);
+            if (!$session) {
+                tgEditOrSend($token, $chatId, $messageId, "⚠️ Sesión expirada.", tgMainMenuKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "👤 <b>Selecciona el responsable del equipo PCG para esta OT</b> (ej. Brilan, Javier, Yovylin):",
+                tgStaffPickerKeyboard($pdo)
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if (str_starts_with($callbackData, 'ot_resp:')) {
+            $session = tgGetSession($chatId);
+            if (!$session) {
+                tgEditOrSend($token, $chatId, $messageId, "⚠️ Sesión expirada.", tgMainMenuKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+            $respId = (int)substr($callbackData, 8);
+            $stmtR = $pdo->prepare('SELECT id, nombre FROM usuarios WHERE id = :id LIMIT 1');
+            $stmtR->execute([':id' => $respId]);
+            $rRow = $stmtR->fetch();
+            if ($rRow) {
+                $session['otTecnicoId'] = (int)$rRow['id'];
+                $session['otTecnicoNombre'] = (string)$rRow['nombre'];
+            }
+            tgSaveSession($chatId, $session);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                renderResumenOt($session, $linkedUserName),
+                tgOtConfirmKeyboard((int)($session['monto'] ?? 0))
+            );
+            jsonResponse(['ok' => true]);
+        }
+
         if ($callbackData === 'ot_confirm:only' || $callbackData === 'ot_confirm:with_finance') {
             $session = tgGetSession($chatId);
             if (!$session) {
@@ -1586,19 +1671,21 @@ try {
             }
             $withFinance = ($callbackData === 'ot_confirm:with_finance');
             $session['pagado'] = $withFinance;
-            $savedOt = insertarOtEnBd($pdo, $session, $linkedUserId, $linkedUserName);
+            $otTecId = !empty($session['otTecnicoId']) ? (int)$session['otTecnicoId'] : $linkedUserId;
+            $otTecName = !empty($session['otTecnicoNombre']) ? (string)$session['otTecnicoNombre'] : $linkedUserName;
+            $savedOt = insertarOtEnBd($pdo, $session, $otTecId, $otTecName);
 
             $extraMsg = '';
             if ($withFinance && (int)($session['monto'] ?? 0) > 0) {
                 $movId = insertarMovimientoEnBd($pdo, [
                     'tipo' => 'INGRESO',
                     'rubro' => 'INGRESO_OT',
-                    'categoria' => 'Servicios TI',
+                    'categoria' => ($session['otTipo'] ?? '') === 'DISENO' ? 'Diseño y Branding' : 'Servicios TI',
                     'concepto' => "{$savedOt['codigo']} · {$session['otTitulo']}",
                     'contraparte' => $session['otCliente'] ?: 'Cliente Particular',
                     'monto' => (int)$session['monto'],
                     'metodo' => 'TRANSFERENCIA',
-                ], $linkedUserId, $linkedUserName, $savedOt['id']);
+                ], $otTecId, $otTecName, $savedOt['id']);
                 $res = calcularResumenCaja($pdo);
                 $extraMsg =
                     "\n💰 <b>Ingreso registrado en Finanzas (#{$movId}):</b> +" . fmtClp((int)$session['monto']) .
@@ -1614,7 +1701,7 @@ try {
                 "🆔 Código: <b>{$savedOt['codigo']}</b>\n" .
                 "🛠️ " . h((string)$session['otTitulo']) . "\n" .
                 "📌 Estado: <b>{$session['otEstado']}</b> · Prioridad: <b>{$session['otPrioridad']}</b>\n" .
-                "👤 Responsable: <b>{$linkedUserName}</b>" . $extraMsg . "\n\n🚀 Ya está visible en tu Planner de Órdenes de Trabajo.",
+                "👤 Responsable: <b>{$otTecName}</b>" . $extraMsg . "\n\n🚀 Ya está visible en tu Planner de Órdenes de Trabajo.",
                 tgMainMenuKeyboard()
             );
             jsonResponse(['ok' => true]);
@@ -1794,10 +1881,13 @@ try {
 
             // Flujo OT
             if ($step === 'ot_job_custom') {
+                $autoResp = detectarResponsableDiseno($pdo, $text, $linkedUserId, $linkedUserName);
                 $session['otTitulo'] = $text;
+                $session['otTecnicoId'] = $autoResp['id'];
+                $session['otTecnicoNombre'] = $autoResp['nombre'];
                 $session['step'] = 'ot_modalidad';
                 tgSaveSession($chatId, $session);
-                tgSend($token, $chatId, "🛠️ Trabajo: <b>" . h($text) . "</b>\n\n📍 <b>Paso 2/6:</b> ¿Cuál es la modalidad de atención?", tgOtModalidadKeyboard());
+                tgSend($token, $chatId, "🛠️ Trabajo: <b>" . h($text) . "</b>\n👤 Responsable sugerido: <b>" . h($autoResp['nombre']) . "</b>\n\n📍 <b>Paso 2/6:</b> ¿Cuál es la modalidad de atención?", tgOtModalidadKeyboard());
                 jsonResponse(['ok' => true]);
             }
         }
