@@ -1,4 +1,4 @@
-# prepare_deploy.ps1 - Script de Construccion y Empaquetado para Despliegue en WebHost Chile / cPanel
+﻿# prepare_deploy.ps1 - Script de Construccion y Empaquetado para Despliegue en WebHost Chile / cPanel
 $ErrorActionPreference = "Stop"
 $Workspace = $PSScriptRoot
 $DeploydDir = "$Workspace\deployd"
@@ -117,7 +117,7 @@ $dbProdContent = @'
 declare(strict_types=1);
 
 class DB {
-    private static ?PDO $pdo = null;
+    private static $pdo = null;
 
     public static function connect(): PDO {
         if (self::$pdo !== null) {
@@ -232,7 +232,8 @@ class DB {
 }
 '@
 
-Set-Content -Path "$DeploydDir\backend\config\db.php" -Value $dbProdContent -Encoding UTF8
+# Escribir db.php SIN UTF-8 BOM (BOM antes de <?php rompe declare(strict_types=1) en PHP!)
+[System.IO.File]::WriteAllText("$DeploydDir\backend\config\db.php", ($dbProdContent -replace "`r`n", "`n"), $utf8NoBom)
 
 # Manual de Despliegue para WebHost Chile
 $instrucciones = @"
