@@ -118,6 +118,15 @@
 }
 
 @layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
   html, body {
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
@@ -140,16 +149,6 @@
 
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-  * {
-    @apply border-border outline-ring/50;
-    }
-  body {
-    @apply bg-background text-foreground;
-    }
-  html {
-    @apply font-sans;
-    }
 }
 @theme {
   --color-pcg-green: #1fb04a;
