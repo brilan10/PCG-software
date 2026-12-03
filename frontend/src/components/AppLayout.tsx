@@ -125,12 +125,12 @@ function getNavigationGroupsForUser(user: Usuario): NavGroup[] {
       { to: '/app/ot', label: 'Planner de OT', icon: '▤', color: 'from-violet-400 to-indigo-500' },
       ...(aptoTec
         ? [
-            { to: '/app/equipos', label: 'Equipos y Servicios', icon: '▣', color: 'from-amber-400 to-orange-500' },
-            { to: '/app/tickets', label: 'Tickets Asignados', icon: '✉', color: 'from-sky-400 to-blue-500' },
-            { to: '/app/informes', label: 'Informes Técnicos', icon: '▥', color: 'from-teal-400 to-emerald-500' },
-            { to: '/app/alertas', label: 'Alertas Preventivas', icon: '◔', color: 'from-rose-400 to-orange-500' },
-            { to: '/app/inventario', label: 'Herramientas de Taller', icon: '📦', color: 'from-violet-500 to-fuchsia-500' },
-          ]
+          { to: '/app/equipos', label: 'Equipos y Servicios', icon: '▣', color: 'from-amber-400 to-orange-500' },
+          { to: '/app/tickets', label: 'Tickets Asignados', icon: '✉', color: 'from-sky-400 to-blue-500' },
+          { to: '/app/informes', label: 'Informes Técnicos', icon: '▥', color: 'from-teal-400 to-emerald-500' },
+          { to: '/app/alertas', label: 'Alertas Preventivas', icon: '◔', color: 'from-rose-400 to-orange-500' },
+          { to: '/app/inventario', label: 'Herramientas de Taller', icon: '📦', color: 'from-violet-500 to-fuchsia-500' },
+        ]
         : []),
     ]
 

@@ -25,6 +25,7 @@ import {
 
 import { CATEGORIA_INV_META, ESTADO_PROYECTO_WEB_META, TIPO_PROYECTO_WEB_META, getCategoriaMeta } from '@/lib/inventarioMeta'
 import ModalCobrarMensualidad from '@/components/ModalCobrarMensualidad'
+import ModalProgramaPreventivo from '@/components/ModalProgramaPreventivo'
 
 
 const ESTADO_HERRAMIENTA_LABEL: Record<
@@ -54,7 +55,7 @@ export default function InventarioPage() {
     [db.usuarios],
   )
 
-  const [tabCat, setTabCat] = useState<'TODOS' | 'PROYECTOS_WEB' | CategoriaInventario>('TODOS')
+  const [tabCat, setTabCat] = useState<'TODOS' | 'PROYECTOS_WEB' | 'PROGRAMAS_PREVENTIVOS' | CategoriaInventario>('TODOS')
   const [filtroAlerta, setFiltroAlerta] = useState<'TODOS' | 'STOCK_BAJO' | 'LIC_POR_VENCER' | 'EN_TERRENO'>('TODOS')
   const [filtroResponsable, setFiltroResponsable] = useState<string>('TODOS')
   const [q, setQ] = useState('')
@@ -75,6 +76,7 @@ export default function InventarioPage() {
     empresaIdInicial?: number
   } | null>(null)
   const [modalCobrarMensualidad, setModalCobrarMensualidad] = useState<ProyectoWebSoftware | null>(null)
+  const [modalPrograma, setModalPrograma] = useState<{ empresaId?: number; tab?: 'programa' | 'equipos' } | null>(null)
   const [avisoMensualidad, setAvisoMensualidad] = useState<string | null>(null)
 
   const hoy = today()
@@ -137,9 +139,20 @@ export default function InventarioPage() {
     })
   }, [proyectosWeb, filtroResponsable, q])
 
+  const empresasPreventivasFiltradas = useMemo(() => {
+    return db.empresas.filter((em) => {
+      if (!q.trim()) return true
+      const term = q.toLowerCase()
+      const eqs = db.equipos.filter((e) => e.empresaId === em.id)
+      const prog = db.programas.find((p) => p.empresaId === em.id)
+      const hay = `${em.razonSocial} ${em.rut} ${em.ciudad} ${prog?.emails ?? ''} ${eqs.map((e) => `${e.codigo} ${e.marca} ${e.modelo} ${e.area}`).join(' ')}`.toLowerCase()
+      return hay.includes(term)
+    })
+  }, [db.empresas, db.equipos, db.programas, q])
+
   // Filtrado de ítems
   const itemsFiltrados = useMemo(() => {
-    if (tabCat === 'PROYECTOS_WEB') return []
+    if (tabCat === 'PROYECTOS_WEB' || tabCat === 'PROGRAMAS_PREVENTIVOS') return []
     return items.filter((it) => {
       if (tabCat !== 'TODOS' && it.categoria !== tabCat) return false
       if (filtroResponsable !== 'TODOS' && String(it.responsableId ?? '') !== filtroResponsable) return false
@@ -216,6 +229,12 @@ export default function InventarioPage() {
             </MovingBorderBtn>
             <Btn
               variant="primary"
+              onClick={() => setModalPrograma({ tab: 'programa' })}
+            >
+              🔔 + Programa Preventivo / Equipos
+            </Btn>
+            <Btn
+              variant="secondary"
               onClick={() => setModalForm({ categoriaInicial: 'HERRAMIENTA' })}
             >
               🛠️ + Herramienta / Destornillador
@@ -391,6 +410,11 @@ export default function InventarioPage() {
                 badge: proyectosWeb.length,
               },
               {
+                id: 'PROGRAMAS_PREVENTIVOS',
+                label: '🔔 Programas Preventivos & Equipos B2B',
+                badge: db.programas.filter((p) => p.activo).length,
+              },
+              {
                 id: 'HERRAMIENTA',
                 label: '🛠️ Herramientas y Destornilladores',
                 badge: items.filter((i) => i.categoria === 'HERRAMIENTA').length,
@@ -459,6 +483,36 @@ export default function InventarioPage() {
         </div>
       </Card>
 
+      {avisoMensualidad && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 via-teal-50 to-white p-3.5 shadow-sm text-xs font-bold text-emerald-950">
+          <div className="flex items-center gap-2">
+            <span className="text-xl">✅</span>
+            <span>{avisoMensualidad}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/app/alertas"
+              className="rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-50 transition"
+            >
+              🔔 Alertas Preventivas
+            </Link>
+            <Link
+              to="/app/finanzas"
+              className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white hover:bg-emerald-700 transition shadow-2xs"
+            >
+              Ver en Caja PCG →
+            </Link>
+            <button
+              type="button"
+              onClick={() => setAvisoMensualidad(null)}
+              className="text-slate-400 hover:text-slate-600 font-black px-1"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* =====================================================================
           SECCIÓN DESTACADA 1: PROYECTOS DE PÁGINAS WEB, MANTENCIÓN WEB Y SOFTWARE CON CLIENTES
          ===================================================================== */}
@@ -477,35 +531,14 @@ export default function InventarioPage() {
               <Link to="/app/empresas">
                 <Btn variant="secondary">🏢 Ver en Cartera de Clientes</Btn>
               </Link>
+              <Btn variant="secondary" onClick={() => setModalPrograma({ tab: 'programa' })}>
+                🔔 + Programa Preventivo / Equipos
+              </Btn>
               <Btn variant="primary" onClick={() => setModalProyectoWeb({})}>
                 🌐 + Registrar Venta de Página Web / Software
               </Btn>
             </div>
           </div>
-
-          {avisoMensualidad && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 via-teal-50 to-white p-3.5 shadow-sm text-xs font-bold text-emerald-950">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">💰</span>
-                <span>{avisoMensualidad}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Link
-                  to="/app/finanzas"
-                  className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white hover:bg-emerald-700 transition shadow-2xs"
-                >
-                  Ver en Caja PCG →
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setAvisoMensualidad(null)}
-                  className="text-slate-400 hover:text-slate-600 font-black px-1"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          )}
 
           {proyectosWebFiltrados.length === 0 ? (
             <Empty>
@@ -685,6 +718,21 @@ export default function InventarioPage() {
                         >
                           ✎ Editar Web/Software
                         </button>
+                        {(() => {
+                          const empRel =
+                            (pw.empresaId ? db.empresas.find((e) => e.id === pw.empresaId) : undefined) ??
+                            db.empresas.find((e) => e.razonSocial.toLowerCase().includes(pw.clienteNombre.trim().toLowerCase().split(' ')[0] ?? ''))
+                          return empRel ? (
+                            <button
+                              type="button"
+                              onClick={() => setModalPrograma({ empresaId: empRel.id, tab: 'equipos' })}
+                              className="rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 transition shadow-2xs"
+                              title="Configurar Programa de Mantenimiento Preventivo y Equipos de esta empresa"
+                            >
+                              🔔 Preventivo / Equipos
+                            </button>
+                          ) : null
+                        })()}
                       </div>
 
                       <div className="flex items-center gap-1.5">
@@ -707,6 +755,176 @@ export default function InventarioPage() {
                           ✕
                         </button>
                       </div>
+                    </div>
+                  </Tilt3DCard>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* =====================================================================
+          SECCIÓN DESTACADA 1B: PROGRAMAS DE MANTENIMIENTO PREVENTIVO & EQUIPOS B2B
+         ===================================================================== */}
+      {(tabCat === 'PROGRAMAS_PREVENTIVOS' || tabCat === 'TODOS') && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">
+                🔔 Empresas con Programa de Mantenimiento Preventivo & Equipos TI
+              </h2>
+              <p className="text-xs text-slate-500">
+                Convenios de mantenimiento preventivo y parque de equipos por empresa (separado de proyectos Web/Software). Configura reglas, fechas y equipos directamente aquí.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/app/alertas">
+                <Btn variant="secondary">🔔 Ver Panel de Alertas</Btn>
+              </Link>
+              <Link to="/app/empresas">
+                <Btn variant="secondary">🏢 Cartera de Empresas</Btn>
+              </Link>
+              <Btn variant="primary" onClick={() => setModalPrograma({ tab: 'programa' })}>
+                ⚙️ + Configurar Programa Preventivo
+              </Btn>
+            </div>
+          </div>
+
+          {empresasPreventivasFiltradas.length === 0 ? (
+            <Empty>No hay empresas que coincidan con el filtro actual.</Empty>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {empresasPreventivasFiltradas.map((em) => {
+                const prog = db.programas.find((p) => p.empresaId === em.id)
+                const activo = prog?.activo ?? false
+                const eqs = db.equipos.filter((e) => e.empresaId === em.id)
+                const montoMensual = prog?.montoCobroMensual ?? 0
+
+                return (
+                  <Tilt3DCard
+                    key={em.id}
+                    spotlightColor={activo ? 'rgba(99, 102, 241, 0.16)' : 'rgba(148, 163, 184, 0.14)'}
+                    className="flex flex-col justify-between p-4"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[11px] font-bold text-indigo-700">{em.rut}</span>
+                            <Badge tone={activo ? 'green' : 'slate'}>
+                              {activo ? `🤖 Automático (-${prog?.diasAviso ?? 7}d)` : '⚪ Sin programa'}
+                            </Badge>
+                          </div>
+                          <h3 className="mt-1 truncate text-sm font-extrabold text-slate-900">{em.razonSocial}</h3>
+                          <div className="text-xs text-slate-500">
+                            📍 {em.ciudad} · {em.giro}
+                          </div>
+                        </div>
+                        <Badge tone={eqs.length > 0 ? 'blue' : 'slate'}>💻 {eqs.length} eq.</Badge>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2.5 text-xs">
+                        <div>
+                          <div className="text-[10px] font-bold uppercase text-slate-400">Ciclo Preventivo</div>
+                          <div className="font-extrabold text-slate-900">
+                            {prog ? `Cada ${prog.periodicidadMeses} meses` : 'Sin configurar'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] font-bold uppercase text-slate-400">Cobro / Mensualidad</div>
+                          <div className="font-extrabold text-emerald-700">
+                            {montoMensual > 0
+                              ? `${fmtCLP(montoMensual)}/mes (día ${prog?.diaCobro ?? 15})`
+                              : prog?.diaCobro
+                                ? `Día ${prog.diaCobro} · Por evento`
+                                : 'Sin tarifa mensual'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Vista rápida de equipos registrados */}
+                      <div className="mt-2.5 rounded-xl border border-slate-200/80 bg-white/80 p-2.5 text-xs">
+                        {eqs.length === 0 ? (
+                          <div className="flex items-center justify-between gap-2 text-slate-500">
+                            <span>Sin equipos configurados aún</span>
+                            <button
+                              type="button"
+                              onClick={() => setModalPrograma({ empresaId: em.id, tab: 'equipos' })}
+                              className="font-bold text-emerald-700 hover:underline"
+                            >
+                              + Agregar
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-1">
+                            {eqs.slice(0, 4).map((eq) => (
+                              <button
+                                key={eq.id}
+                                type="button"
+                                onClick={() => setModalPrograma({ empresaId: em.id, tab: 'equipos' })}
+                                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-emerald-100 hover:text-emerald-900"
+                              >
+                                <span className="font-mono font-bold text-emerald-700">{eq.codigo}</span>
+                                <span className="max-w-[95px] truncate">{eq.area}</span>
+                              </button>
+                            ))}
+                            {eqs.length > 4 && (
+                              <button
+                                type="button"
+                                onClick={() => setModalPrograma({ empresaId: em.id, tab: 'equipos' })}
+                                className="rounded-lg bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                              >
+                                +{eqs.length - 4} más
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setModalPrograma({ empresaId: em.id, tab: 'programa' })}
+                          className="rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 transition"
+                        >
+                          ⚙️ {activo ? 'Configurar Programa' : 'Crear Programa'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setModalPrograma({ empresaId: em.id, tab: 'equipos' })}
+                          className="rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition"
+                        >
+                          💻 Equipos ({eqs.length})
+                        </button>
+                      </div>
+                      {activo && montoMensual > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setModalCobrarMensualidad({
+                              id: 1000 + em.id,
+                              codigo: `CNV-${em.id}`,
+                              empresaId: em.id,
+                              clienteNombre: em.razonSocial,
+                              tipo: 'PAGINA_WEB_CORPORATIVA',
+                              nombreProyecto: `Programa Preventivo · ${em.razonSocial}`,
+                              valorProyecto: 0,
+                              incluyeMantencionWeb: true,
+                              planMantencion: 'MENSUAL',
+                              valorMantencion: montoMensual,
+                              fechaInicio: today(),
+                              estado: 'MANTENCION_ACTIVA',
+                              responsableId: 1,
+                            })
+                          }
+                          className="rounded-xl bg-emerald-600 px-2.5 py-1.5 text-xs font-black text-white hover:bg-emerald-700 transition"
+                        >
+                          💰 Cobrar
+                        </button>
+                      )}
                     </div>
                   </Tilt3DCard>
                 )
@@ -919,7 +1137,7 @@ export default function InventarioPage() {
       {/* =====================================================================
           TABLA MAESTRA DE INVENTARIO (DESTORNILLADORES, HERRAMIENTAS, LICENCIAS, REPUESTOS)
          ===================================================================== */}
-      {tabCat !== 'PROYECTOS_WEB' && (
+      {tabCat !== 'PROYECTOS_WEB' && tabCat !== 'PROGRAMAS_PREVENTIVOS' && (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-extrabold text-slate-900">
@@ -1194,6 +1412,16 @@ export default function InventarioPage() {
           proyecto={modalCobrarMensualidad}
           onClose={() => setModalCobrarMensualidad(null)}
           onSuccess={(msg) => setAvisoMensualidad(msg)}
+        />
+      )}
+
+      {/* MODAL PROGRAMA DE MANTENIMIENTO PREVENTIVO & EQUIPOS */}
+      {modalPrograma && (
+        <ModalProgramaPreventivo
+          initialEmpresaId={modalPrograma.empresaId}
+          initialTab={modalPrograma.tab}
+          onClose={() => setModalPrograma(null)}
+          onSaved={(msg) => setAvisoMensualidad(msg)}
         />
       )}
     </div>

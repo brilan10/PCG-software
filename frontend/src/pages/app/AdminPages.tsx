@@ -18,6 +18,7 @@ import {
 } from '@/components/aceternity'
 import { NuevoEquipoModal } from './Equipos'
 import { ModalProyectoWebSoftware } from './Inventario'
+import ModalProgramaPreventivo from '@/components/ModalProgramaPreventivo'
 import { TIPO_PROYECTO_WEB_META, proyectosDeEmpresa, recurrenteWeb } from '@/lib/inventarioMeta'
 
 const TIPOS_RESUMEN: TipoHw[] = ['DESKTOP', 'LAPTOP', 'SERVIDOR', 'IMPRESORA', 'CAMARA', 'RED', 'UPS']
@@ -32,6 +33,8 @@ export function EmpresasPage() {
   const [editandoEmpresa, setEditandoEmpresa] = useState<typeof db.empresas[number] | null>(null)
   const [addEquipoEmpresaId, setAddEquipoEmpresaId] = useState<number | null>(null)
   const [webModal, setWebModal] = useState<{ empresaId?: number } | null>(null)
+  const [programaModal, setProgramaModal] = useState<{ empresaId?: number; tab?: 'programa' | 'equipos' } | null>(null)
+  const [toastPrograma, setToastPrograma] = useState<string | null>(null)
   const [confirmDeleteEmpresa, setConfirmDeleteEmpresa] = useState<typeof db.empresas[number] | null>(null)
   const [confirmDeleteCliente, setConfirmDeleteCliente] = useState<typeof db.usuarios[number] | null>(null)
 
@@ -112,6 +115,9 @@ export function EmpresasPage() {
             <MovingBorderBtn onClick={() => setOpen(true)}>
               + Registrar Cliente en Cartera
             </MovingBorderBtn>
+            <Btn variant="secondary" onClick={() => setProgramaModal({ tab: 'programa' })}>
+              🔔 + Programa Preventivo
+            </Btn>
             <Btn variant="secondary" onClick={() => setWebModal({})}>
               🌐 + Web / Software
             </Btn>
@@ -124,6 +130,27 @@ export function EmpresasPage() {
           </>
         }
       />
+
+      {toastPrograma && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-950 shadow-xs">
+          <span>🔔 {toastPrograma}</span>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/app/alertas"
+              className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+            >
+              Ver en Alertas Preventivas →
+            </Link>
+            <button
+              type="button"
+              onClick={() => setToastPrograma(null)}
+              className="px-1 text-slate-400 hover:text-slate-700"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Resumen de Cartera + Parque B2B con Aceternity Spotlight + Motion Spring Counters */}
       <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
@@ -335,6 +362,47 @@ export function EmpresasPage() {
                       )
                     })()}
 
+                    {/* Programa de Mantenimiento Preventivo de la empresa */}
+                    {prog ? (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-indigo-950">
+                            🔔 Programa Preventivo Activo · Cada {prog.periodicidadMeses}m
+                          </div>
+                          <div className="text-[11px] text-indigo-700">
+                            Aviso -{prog.diasAviso}d
+                            {prog.diaCobro ? ` · Cobro día ${prog.diaCobro}` : ''}
+                            {prog.montoCobroMensual ? ` (${fmtCLP(prog.montoCobroMensual)}/mes)` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setProgramaModal({ empresaId: em.id, tab: 'programa' })}
+                            className="rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-indigo-800 ring-1 ring-indigo-200 hover:bg-indigo-100"
+                          >
+                            ⚙️ Reglas
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setProgramaModal({ empresaId: em.id, tab: 'equipos' })}
+                            className="rounded-lg bg-indigo-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-indigo-700"
+                          >
+                            💻 Equipos ({eqs.length})
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setProgramaModal({ empresaId: em.id, tab: 'programa' })}
+                        className="mt-2.5 flex w-full items-center justify-between rounded-2xl border border-dashed border-indigo-300 bg-indigo-50/40 px-3 py-2 text-left text-xs text-indigo-800 transition hover:border-indigo-500 hover:bg-indigo-50"
+                      >
+                        <span>🔔 Sin Programa de Mantenimiento Preventivo</span>
+                        <span className="font-extrabold">+ Crear Programa</span>
+                      </button>
+                    )}
+
                     {/* KPIs mini inside 3D card */}
                     <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-2.5 text-center">
                       <div>
@@ -420,6 +488,13 @@ export function EmpresasPage() {
                     {/* Action buttons */}
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                       <div className="flex flex-wrap gap-1.5 items-center">
+                        <Btn
+                          size="sm"
+                          variant={prog ? 'primary' : 'secondary'}
+                          onClick={() => setProgramaModal({ empresaId: em.id, tab: 'programa' })}
+                        >
+                          {prog ? '🔔 Preventivo' : '+ Prog. Preventivo'}
+                        </Btn>
                         <Btn size="sm" variant="secondary" onClick={() => setAddEquipoEmpresaId(em.id)}>
                           + Equipo
                         </Btn>
@@ -438,14 +513,6 @@ export function EmpresasPage() {
                           title="Editar datos de la empresa"
                         >
                           ✏️
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteEmpresa(em)}
-                          className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 p-1.5 text-xs font-bold text-rose-700 transition shadow-2xs"
-                          title="Eliminar empresa de la cartera"
-                        >
-                          🗑️
                         </button>
                         <button
                           type="button"
@@ -547,12 +614,22 @@ export function EmpresasPage() {
                           + Cotizar
                         </Link>
                         {emp && (
-                          <Link
-                            to={`/app/equipos?empresa=${emp.id}`}
-                            className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-                          >
-                            Parque ({eqs.length})
-                          </Link>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setProgramaModal({ empresaId: emp.id, tab: 'programa' })}
+                              className="inline-flex items-center rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-800 transition hover:bg-indigo-100"
+                              title="Crear o configurar Programa de Mantenimiento Preventivo y Equipos"
+                            >
+                              🔔 Prog. Preventivo
+                            </button>
+                            <Link
+                              to={`/app/equipos?empresa=${emp.id}`}
+                              className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                            >
+                              Parque ({eqs.length})
+                            </Link>
+                          </>
                         )}
                         <button
                           type="button"
@@ -631,6 +708,13 @@ export function EmpresasPage() {
                     </td>
                     <td className={`${td} text-right`}>
                       <div className="flex flex-wrap justify-end gap-1.5 items-center">
+                        <Btn
+                          size="sm"
+                          variant={prog ? 'primary' : 'secondary'}
+                          onClick={() => setProgramaModal({ empresaId: em.id, tab: 'programa' })}
+                        >
+                          🔔 Prog. Preventivo
+                        </Btn>
                         <Btn size="sm" variant="secondary" onClick={() => setAddEquipoEmpresaId(em.id)}>
                           + Equipo
                         </Btn>
@@ -662,14 +746,6 @@ export function EmpresasPage() {
                         >
                           🗑️
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteEmpresa(em)}
-                          className="inline-flex items-center rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 p-1.5 text-xs font-bold text-rose-700 transition shadow-2xs"
-                          title="Eliminar empresa"
-                        >
-                          🗑️
-                        </button>
                       </div>
                     </td>
                   </tr>
@@ -691,6 +767,15 @@ export function EmpresasPage() {
         <ModalProyectoWebSoftware
           empresaIdInicial={webModal.empresaId}
           onClose={() => setWebModal(null)}
+        />
+      )}
+
+      {programaModal && (
+        <ModalProgramaPreventivo
+          initialEmpresaId={programaModal.empresaId}
+          initialTab={programaModal.tab}
+          onClose={() => setProgramaModal(null)}
+          onSaved={(msg) => setToastPrograma(msg)}
         />
       )}
 

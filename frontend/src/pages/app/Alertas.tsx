@@ -9,6 +9,7 @@ import { TIPO_HW_META } from '@/lib/types'
 import { addDays, addMonths, calcAlertas, diffDays, fmtCLP, fmtFecha, today } from '@/lib/util'
 import { Badge, Btn, Card, Empty, Field, Kpi, Modal, PageHeader, Table, cx, inputCls, td } from '@/components/kit'
 import ModalCobrarMensualidad from '@/components/ModalCobrarMensualidad'
+import ModalProgramaPreventivo from '@/components/ModalProgramaPreventivo'
 
 export default function AlertasPage() {
   const { user } = useStore()
@@ -23,6 +24,7 @@ function StaffAlertas() {
   const [modalEditarEmpresa, setModalEditarEmpresa] = useState<Empresa | null>(null)
   const [modalEliminarEmpresa, setModalEliminarEmpresa] = useState<Empresa | null>(null)
   const [modalCobrarMensualidad, setModalCobrarMensualidad] = useState<ProyectoWebSoftware | null>(null)
+  const [modalPrograma, setModalPrograma] = useState<{ empresaId?: number; tab?: 'programa' | 'equipos' } | null>(null)
 
   // Filtros del semáforo de alertas
   const [fEmpresa, setFEmpresa] = useState<string>('')
@@ -288,6 +290,12 @@ function StaffAlertas() {
               <span>{soloAutomaticas ? '👁️ Mostrando solo Automáticas' : '👁️ Ver solo Automáticas'}</span>
             </motion.button>
 
+            <Btn
+              variant="secondary"
+              onClick={() => setModalPrograma({ tab: 'programa' })}
+            >
+              ⚙️ + Programa / Equipos
+            </Btn>
             <Btn
               variant="secondary"
               onClick={() =>
@@ -694,6 +702,19 @@ function StaffAlertas() {
       <Card
         title="2. Empresas B2B inscritas y configuración del programa preventivo"
         accent="emerald"
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/app/empresas"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              🏢 Cartera de Empresas ({db.empresas.length})
+            </Link>
+            <Btn size="sm" onClick={() => setModalPrograma({ tab: 'programa' })}>
+              ⚙️ + Configurar Programa / Equipos
+            </Btn>
+          </div>
+        }
       >
         <div className="grid gap-4 lg:grid-cols-2">
           {db.empresas.map((em) => {
@@ -749,6 +770,14 @@ function StaffAlertas() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => setModalPrograma({ empresaId: em.id, tab: 'equipos' })}
+                      className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 hover:border-emerald-400 transition shadow-2xs"
+                      title="Ver, editar o agregar equipos al programa preventivo de esta empresa"
+                    >
+                      💻 Equipos ({eqs.length})
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setModalEditarEmpresa(em)}
                       className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100 hover:border-sky-400 transition shadow-2xs"
                       title="Modificar datos de la empresa y configuración de alertas"
@@ -765,6 +794,60 @@ function StaffAlertas() {
                     </button>
                   </div>
                 </div>
+
+                {/* Equipos registrados en este programa preventivo */}
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2 text-xs">
+                  {eqs.length === 0 ? (
+                    <span className="text-slate-500">
+                      Sin equipos configurados aún en este programa preventivo.
+                    </span>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold text-slate-600">💻 Equipos:</span>
+                      {eqs.slice(0, 4).map((eq) => (
+                        <button
+                          key={eq.id}
+                          type="button"
+                          onClick={() => setModalPrograma({ empresaId: em.id, tab: 'equipos' })}
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-emerald-100 hover:text-emerald-900 transition"
+                          title={`${eq.marca} ${eq.modelo} · ${eq.area} · Próx: ${eq.proximaMantencion ? fmtFecha(eq.proximaMantencion) : 'Sin fecha'}`}
+                        >
+                          <span className="font-mono font-bold text-emerald-700">{eq.codigo}</span>
+                          <span className="max-w-[110px] truncate">{eq.area}</span>
+                        </button>
+                      ))}
+                      {eqs.length > 4 && (
+                        <button
+                          type="button"
+                          onClick={() => setModalPrograma({ empresaId: em.id, tab: 'equipos' })}
+                          className="rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          +{eqs.length - 4} más
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setModalPrograma({ empresaId: em.id, tab: 'equipos' })}
+                    className="shrink-0 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-800 hover:bg-emerald-100 transition"
+                  >
+                    {eqs.length === 0 ? '+ Agregar equipo' : '⚙️ Configurar equipos'}
+                  </button>
+                </div>
+
+                {!activo && (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-white/70 px-3 py-2 text-xs text-slate-600">
+                    <span>Programa preventivo pausado o pendiente de configuración.</span>
+                    <button
+                      type="button"
+                      onClick={() => setModalPrograma({ empresaId: em.id, tab: 'programa' })}
+                      className="rounded-lg bg-slate-900 px-3 py-1 text-[11px] font-bold text-white hover:bg-slate-800"
+                    >
+                      ⚙️ Configurar programa
+                    </button>
+                  </div>
+                )}
 
                 {activo && prog && (() => {
                   const proyEmpresa = db.proyectosWeb?.find((p) => p.empresaId === em.id && p.incluyeMantencionWeb)
@@ -1026,6 +1109,22 @@ function StaffAlertas() {
             setToast({
               title: '💰 Cobro de Mensualidad Registrado',
               sub: msg,
+              tone: 'emerald',
+            })
+          }
+        />
+      )}
+
+      {/* Modal para Crear / Configurar Programa Preventivo y Equipos */}
+      {modalPrograma && (
+        <ModalProgramaPreventivo
+          initialEmpresaId={modalPrograma.empresaId}
+          initialTab={modalPrograma.tab}
+          onClose={() => setModalPrograma(null)}
+          onSaved={(msg) =>
+            setToast({
+              title: msg,
+              sub: 'Cambios sincronizados automáticamente con Alertas Preventivas, Cartera e Inventario.',
               tone: 'emerald',
             })
           }
