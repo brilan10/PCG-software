@@ -296,15 +296,15 @@ export function Modal({
   if (!open) return null
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-slate-950/60 p-2 backdrop-blur-sm sm:items-start sm:p-4 print:hidden"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 px-3 pt-4 pb-8 backdrop-blur-sm sm:px-4 sm:pt-8 print:hidden"
       onMouseDown={onClose}
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 16 }}
+        initial={{ opacity: 0, scale: 0.95, y: -16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.2 }}
+        transition={{ type: 'spring', stiffness: 360, damping: 28 }}
         className={cx(
-          'my-1 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:my-8',
+          'flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl',
           wide ? 'max-w-3xl' : 'max-w-lg',
         )}
         onMouseDown={(e) => e.stopPropagation()}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useStore } from '@/lib/store'
 import { ESPECIALIDAD_WORKER_META, getWorkerEspecialidad, isAptoDesarrollador, isAptoTecnico, ROL_LABEL } from '@/lib/types'
 import type { Usuario } from '@/lib/types'
@@ -391,7 +391,18 @@ export default function AppLayout() {
           </div>
         </div>
       </aside>
-      {open && <div className="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-xs lg:hidden" onClick={() => setOpen(false)} />}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-xs lg:hidden"
+            onClick={() => setOpen(false)}
+          />
+        )}
+      </AnimatePresence>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/85 px-3 backdrop-blur-md print:hidden sm:h-16 sm:px-5 lg:px-6">
@@ -463,32 +474,54 @@ export default function AppLayout() {
           <Outlet />
         </motion.main>
 
-        {/* Barra de navegación inferior táctil exclusiva para celulares (< 768px) */}
-        <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200/90 bg-white/95 px-1 pt-1.5 pb-safe shadow-[0_-6px_20px_rgba(15,23,42,0.08)] backdrop-blur-md md:hidden print:hidden">
+        {/* Barra de navegación inferior táctil animada exclusiva para celulares (< 768px) */}
+        <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200/90 bg-white/95 px-1.5 pt-1.5 pb-safe shadow-[0_-8px_24px_rgba(15,23,42,0.10)] backdrop-blur-xl md:hidden print:hidden">
           {quickMobileNav.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
               end={item.end}
-              className={({ isActive }) =>
-                cx(
-                  'flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold transition',
-                  isActive ? 'text-emerald-700' : 'text-slate-500',
-                )
-              }
+              className="relative flex min-h-[50px] flex-1 flex-col items-center justify-center rounded-xl px-1 py-1"
             >
-              <span className="text-base leading-none">{item.icon}</span>
-              <span className="max-w-[68px] truncate">{item.label.split(' ')[0]}</span>
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <motion.span
+                      layoutId="mobile-bottom-active-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                      className="pointer-events-none absolute inset-1 rounded-xl bg-emerald-500/12 ring-1 ring-emerald-500/30"
+                    />
+                  )}
+                  <motion.span
+                    whileTap={{ scale: 0.85 }}
+                    className={cx(
+                      'relative z-10 text-base leading-none transition-transform',
+                      isActive ? 'scale-110 text-emerald-600' : 'text-slate-500',
+                    )}
+                  >
+                    {item.icon}
+                  </motion.span>
+                  <span
+                    className={cx(
+                      'relative z-10 mt-0.5 max-w-[68px] truncate text-[10px] font-bold',
+                      isActive ? 'text-emerald-700' : 'text-slate-500',
+                    )}
+                  >
+                    {item.label.split(' ')[0]}
+                  </span>
+                </>
+              )}
             </NavLink>
           ))}
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.88 }}
             onClick={() => setOpen(true)}
-            className="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold text-slate-600"
+            className="flex min-h-[50px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-bold text-slate-600"
           >
             <span className="text-base leading-none">☰</span>
-            <span>Más</span>
-          </button>
+            <span>Menú</span>
+          </motion.button>
         </nav>
       </div>
     </div>

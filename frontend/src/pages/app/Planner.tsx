@@ -677,13 +677,13 @@ function Planner() {
             </button>
           ))}
         </div>
-        <input className={`${inputCls} !w-52`} placeholder="Buscar OT, cliente u hora…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className={`${inputCls} !w-44`} value={fTipoCli} onChange={(e) => setFTipoCli(e.target.value as '' | 'B2B' | 'NATURAL')}>
+        <input className={`${inputCls} w-full sm:w-52`} placeholder="Buscar OT, cliente u hora…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className={`${inputCls} w-full sm:w-44`} value={fTipoCli} onChange={(e) => setFTipoCli(e.target.value as '' | 'B2B' | 'NATURAL')}>
           <option value="">Todos los clientes</option>
           <option value="B2B">🏢 Solo Empresas B2B</option>
           <option value="NATURAL">👤 Solo Clientes Naturales</option>
         </select>
-        <select className={`${inputCls} !w-44`} value={fTec} onChange={(e) => setFTec(e.target.value)}>
+        <select className={`${inputCls} w-full sm:w-44`} value={fTec} onChange={(e) => setFTec(e.target.value)}>
           <option value="">Todo el personal / técnicos</option>
           <option value="0">Sin asignar</option>
           {tecnicosDisponibles.map((w) => (
@@ -692,7 +692,7 @@ function Planner() {
             </option>
           ))}
         </select>
-        <select className={`${inputCls} !w-36`} value={fPrio} onChange={(e) => setFPrio(e.target.value)}>
+        <select className={`${inputCls} w-full sm:w-36`} value={fPrio} onChange={(e) => setFPrio(e.target.value)}>
           <option value="">Toda prioridad</option>
           {['BAJA', 'MEDIA', 'ALTA', 'URGENTE'].map((p) => <option key={p}>{p}</option>)}
         </select>

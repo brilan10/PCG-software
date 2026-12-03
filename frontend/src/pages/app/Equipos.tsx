@@ -527,14 +527,14 @@ export function EquiposPage() {
           {/* Barra de filtros Servicios */}
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <input
-              className={`${inputCls} !w-72`}
+              className={`${inputCls} w-full sm:w-72`}
               placeholder="🔍 Buscar por código, servicio, entregables, área..."
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
             {sc.staff && (
               <select
-                className={`${inputCls} !w-56`}
+                className={`${inputCls} w-full sm:w-56`}
                 value={fEmp}
                 onChange={(e) => {
                   setFEmp(e.target.value)
@@ -551,7 +551,7 @@ export function EquiposPage() {
               </select>
             )}
             <select
-              className={`${inputCls} !w-60`}
+              className={`${inputCls} w-full sm:w-60`}
               value={fTipoServicio}
               onChange={(e) => setFTipoServicio(e.target.value)}
             >

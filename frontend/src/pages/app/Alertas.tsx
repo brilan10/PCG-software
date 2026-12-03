@@ -6,7 +6,7 @@ import { useScope } from '@/lib/scope'
 import { agendarMantencion, enviarCorreo, procesarCron } from '@/lib/actions'
 import type { Empresa, ProyectoWebSoftware } from '@/lib/types'
 import { TIPO_HW_META } from '@/lib/types'
-import { addMonths, calcAlertas, fmtCLP, fmtFecha, today } from '@/lib/util'
+import { addDays, addMonths, calcAlertas, diffDays, fmtCLP, fmtFecha, today } from '@/lib/util'
 import { Badge, Btn, Card, Empty, Field, Kpi, Modal, PageHeader, Table, cx, inputCls, td } from '@/components/kit'
 import ModalCobrarMensualidad from '@/components/ModalCobrarMensualidad'
 
@@ -26,25 +26,95 @@ function StaffAlertas() {
 
   // Filtros del semáforo de alertas
   const [fEmpresa, setFEmpresa] = useState<string>('')
-  const [fEstado, setFEstado] = useState<'TODAS' | 'LISTAS' | 'VENCIDAS' | 'PROGRAMADAS' | 'ENVIADAS'>('TODAS')
+  const [fEstado, setFEstado] = useState<'TODAS' | 'AUTOMATICAS' | 'LISTAS' | 'VENCIDAS' | 'PROGRAMADAS' | 'ENVIADAS'>('TODAS')
+  const [soloAutomaticas, setSoloAutomaticas] = useState<boolean>(false)
 
   const alertas = calcAlertas(db)
   const listasParaEnviar = alertas.filter((a) => a.estado === 'PENDIENTE' && a.debeAvisar)
   const vencidas = alertas.filter((a) => a.vencida)
   const enviadasCount = alertas.filter((a) => a.estado === 'ENVIADA' || a.estado === 'AGENDADA').length
   const empresasActivas = db.programas.filter((p) => p.activo).length
+  const todasAutomaticasActivas = db.empresas.length > 0 && empresasActivas === db.empresas.length
+
+  // Lista unificada (incluye equipos en automático y también equipos de empresas pausadas si soloAutomaticas=false)
+  const todasLasFilas = useMemo(() => {
+    const hoy = today()
+    const autoKeys = new Set(alertas.map((a) => a.key))
+    const filasAuto = alertas.map((a) => ({ ...a, esAutomatica: true }))
+    const filasPausadas = db.equipos
+      .filter((e) => e.empresaId && e.proximaMantencion)
+      .filter((e) => !autoKeys.has(`${e.id}|${e.proximaMantencion}`))
+      .map((e) => {
+        const prog = db.programas.find((p) => p.empresaId === e.empresaId)
+        const programada = e.proximaMantencion!
+        const diasAviso = prog?.diasAviso ?? 7
+        const aviso = addDays(programada, -diasAviso)
+        const key = `${e.id}|${programada}`
+        return {
+          key,
+          empresaId: e.empresaId!,
+          equipoId: e.id,
+          programada,
+          aviso,
+          diasRestantes: diffDays(programada, hoy),
+          estado: db.alertasEnviadas[key] ?? ('PENDIENTE' as const),
+          vencida: diffDays(programada, hoy) < 0,
+          debeAvisar: diffDays(hoy, aviso) >= 0,
+          esAutomatica: false,
+        }
+      })
+    return [...filasAuto, ...filasPausadas].sort((a, b) => a.programada.localeCompare(b.programada))
+  }, [alertas, db.equipos, db.programas, db.alertasEnviadas])
 
   const alertasFiltradas = useMemo(() => {
-    return alertas
+    return todasLasFilas
+      .filter((a) => (!soloAutomaticas ? true : a.esAutomatica))
       .filter((a) => (!fEmpresa ? true : a.empresaId === Number(fEmpresa)))
       .filter((a) => {
+        if (fEstado === 'AUTOMATICAS') return a.esAutomatica
         if (fEstado === 'LISTAS') return a.estado === 'PENDIENTE' && a.debeAvisar
         if (fEstado === 'VENCIDAS') return a.vencida
         if (fEstado === 'PROGRAMADAS') return a.estado === 'PENDIENTE' && !a.debeAvisar
         if (fEstado === 'ENVIADAS') return a.estado === 'ENVIADA' || a.estado === 'AGENDADA'
         return true
       })
-  }, [alertas, fEmpresa, fEstado])
+  }, [todasLasFilas, soloAutomaticas, fEmpresa, fEstado])
+
+  const toggleTodasAutomaticas = (activar: boolean) => {
+    mutate((d) => {
+      for (const emp of d.empresas) {
+        const contacto = d.usuarios.find((u) => u.id === emp.contactoId)
+        let prog = d.programas.find((p) => p.empresaId === emp.id)
+        if (!prog) {
+          prog = {
+            empresaId: emp.id,
+            activo: activar,
+            periodicidadMeses: 6,
+            diasAviso: 7,
+            emails: contacto?.email ?? '',
+            ccInterno: true,
+          }
+          d.programas.push(prog)
+        } else {
+          prog.activo = activar
+        }
+        if (activar) {
+          for (const eq of d.equipos.filter((x) => x.empresaId === emp.id && !x.proximaMantencion && x.ultimaMantencion)) {
+            eq.proximaMantencion = addMonths(eq.ultimaMantencion!, prog.periodicidadMeses)
+          }
+        }
+      }
+    })
+    setToast({
+      title: activar
+        ? `🤖 ¡Alertas automáticas ACTIVADAS para las ${db.empresas.length} empresas!`
+        : '⏸️ Alertas automáticas pausadas en todas las empresas',
+      sub: activar
+        ? `Todos los equipos monitoreados enviarán avisos preventivos automáticos 7 días antes desde ${db.config.email}.`
+        : 'Puedes volver a activarlas globalmente o empresa por empresa cuando lo necesites.',
+      tone: activar ? 'emerald' : 'amber',
+    })
+  }
 
   const sinFecha = db.equipos.filter(
     (e) => e.empresaId && db.programas.some((p) => p.empresaId === e.empresaId && p.activo) && !e.proximaMantencion,
@@ -173,7 +243,51 @@ function StaffAlertas() {
               a cualquiera de las empresas registradas.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            {/* Switch Maestro: Activar / Pausar Alertas Automáticas */}
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={() => toggleTodasAutomaticas(!todasAutomaticasActivas)}
+              className={`inline-flex min-h-[40px] items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs font-extrabold shadow-lg transition sm:text-sm ${
+                todasAutomaticasActivas
+                  ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/60 hover:bg-emerald-500/35'
+                  : 'bg-white/15 text-white ring-1 ring-white/25 hover:bg-white/25'
+              }`}
+            >
+              <span className="relative flex h-2.5 w-2.5">
+                {todasAutomaticasActivas && (
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                )}
+                <span
+                  className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
+                    todasAutomaticasActivas ? 'bg-emerald-400' : 'bg-amber-400'
+                  }`}
+                />
+              </span>
+              <span>
+                {todasAutomaticasActivas
+                  ? `🤖 Automático ON (${empresasActivas}/${db.empresas.length})`
+                  : `🤖 Activar Automático (${empresasActivas}/${db.empresas.length})`}
+              </span>
+            </motion.button>
+
+            {/* Switch Rápido: Mostrar solo los que están en automático */}
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={() => setSoloAutomaticas((v) => !v)}
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition sm:text-sm ${
+                soloAutomaticas
+                  ? 'bg-sky-500 text-white shadow-md shadow-sky-500/30 ring-1 ring-sky-300'
+                  : 'bg-white/10 text-slate-200 ring-1 ring-white/20 hover:bg-white/20'
+              }`}
+            >
+              <span>{soloAutomaticas ? '👁️ Mostrando solo Automáticas' : '👁️ Ver solo Automáticas'}</span>
+            </motion.button>
+
             <Btn
               variant="secondary"
               onClick={() =>
@@ -183,7 +297,7 @@ function StaffAlertas() {
                 })
               }
             >
-              ✉ + Enviar Alerta Manual
+              ✉ + Alerta Manual
             </Btn>
             <Btn
               onClick={() => {
@@ -204,32 +318,37 @@ function StaffAlertas() {
                 })
               }}
             >
-              ⚡ Enviar todas las "Listas para enviar" ({listasParaEnviar.length})
+              ⚡ Enviar "Listas" ({listasParaEnviar.length})
             </Btn>
           </div>
         </div>
       </motion.div>
 
-      {/* Notificación flotante / Alerta bonita animada */}
+      {/* Alerta / Notificación flotante centrada arriba (igual en celular, iPad y PC) */}
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: -12, scale: 0.98 }}
+            initial={{ opacity: 0, y: -28, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.98 }}
-            className={`mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-4 text-white shadow-lg ${
+            exit={{ opacity: 0, y: -24, scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 26 }}
+            className={`fixed top-4 left-1/2 z-[60] flex w-[94vw] max-w-2xl -translate-x-1/2 flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 text-white shadow-2xl backdrop-blur-md sm:p-4 ${
               toast.tone === 'emerald'
-                ? 'border-emerald-300 bg-gradient-to-r from-emerald-600 via-teal-600 to-sky-600'
-                : 'border-amber-300 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500'
+                ? 'border-emerald-300/80 bg-gradient-to-r from-emerald-600/95 via-teal-600/95 to-sky-600/95'
+                : 'border-amber-300/80 bg-gradient-to-r from-amber-500/95 via-orange-500/95 to-rose-500/95'
             }`}
           >
-            <div className="flex items-center gap-3.5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-xl shadow-inner">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <motion.span
+                animate={{ rotate: [0, -14, 14, -10, 10, 0] }}
+                transition={{ duration: 0.8, ease: 'easeInOut' }}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-xl shadow-inner sm:h-11 sm:w-11"
+              >
                 🔔
-              </span>
-              <div>
-                <div className="text-sm font-extrabold">{toast.title}</div>
-                <div className="text-xs text-white/90">{toast.sub}</div>
+              </motion.span>
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold sm:text-sm">{toast.title}</div>
+                <div className="text-[11px] text-white/90 sm:text-xs">{toast.sub}</div>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -237,12 +356,13 @@ function StaffAlertas() {
                 to="/app/correos"
                 className="rounded-xl bg-white/20 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/30"
               >
-                Ver correo en Bandeja de Salida →
+                Ver correo →
               </Link>
               <button
                 type="button"
                 onClick={() => setToast(null)}
-                className="rounded-lg bg-black/15 px-2.5 py-1 text-xs font-bold text-white/90 hover:bg-black/25"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-black/15 text-xs font-bold text-white/90 hover:bg-black/25"
+                aria-label="Cerrar alerta"
               >
                 ✕
               </button>
@@ -299,35 +419,44 @@ function StaffAlertas() {
           </button>
         }
       >
-        {/* Barra de filtros por estado y por empresa */}
+        {/* Barra de filtros por estado y por empresa con pestañas animadas */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                ['TODAS', `Todas (${alertas.length})`],
-                ['LISTAS', `🔔 Listas para enviar (${listasParaEnviar.length})`],
+                ['TODAS', `Todas (${todasLasFilas.length})`],
+                ['AUTOMATICAS', `🤖 En Automático (${alertas.length})`],
+                ['LISTAS', `🔔 Listas (${listasParaEnviar.length})`],
                 ['VENCIDAS', `🚨 Vencidas (${vencidas.length})`],
-                ['PROGRAMADAS', '⏳ Programadas (>7 días)'],
+                ['PROGRAMADAS', '⏳ Programadas (>7d)'],
                 ['ENVIADAS', `✉ Enviadas (${enviadasCount})`],
               ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setFEstado(k)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                  fEstado === k
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+            ).map(([k, label]) => {
+              const active = fEstado === k
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setFEstado(k)}
+                  className={`relative min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    active ? 'text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="alertas-filter-pill"
+                      transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                      className="absolute inset-0 rounded-xl bg-slate-900 shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10">{label}</span>
+                </button>
+              )
+            })}
           </div>
 
           <select
-            className={`${inputCls} !w-64`}
+            className={`${inputCls} w-full sm:w-64`}
             value={fEmpresa}
             onChange={(e) => setFEmpresa(e.target.value)}
           >
@@ -340,11 +469,101 @@ function StaffAlertas() {
           </select>
         </div>
 
+        {/* Vista de Tarjetas Animadas para Celular (< 768px) */}
+        <div className="space-y-3 md:hidden">
+          {alertasFiltradas.length === 0 ? (
+            <Empty>No hay alertas que coincidan con este filtro.</Empty>
+          ) : (
+            alertasFiltradas.map((a, idx) => {
+              const emp = db.empresas.find((e) => e.id === a.empresaId)
+              const eq = db.equipos.find((e) => e.id === a.equipoId)!
+              const meta = TIPO_HW_META[eq.tipo]
+              const listaParaEnviar = a.estado === 'PENDIENTE' && a.debeAvisar
+              return (
+                <motion.div
+                  key={a.key}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(idx * 0.03, 0.25), type: 'spring', stiffness: 320, damping: 26 }}
+                  whileTap={{ scale: 0.99 }}
+                  className={`rounded-2xl border p-3.5 shadow-xs ${
+                    !a.esAutomatica
+                      ? 'border-slate-200 bg-slate-50/80'
+                      : a.vencida
+                        ? 'border-rose-200 bg-rose-50/60'
+                        : listaParaEnviar
+                          ? 'border-amber-200 bg-amber-50/60'
+                          : 'border-emerald-200/70 bg-white'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
+                        <span>{meta.icon}</span>
+                        <Link to={`/app/equipos/${eq.id}`} className="text-emerald-700 hover:underline">
+                          {eq.codigo}
+                        </Link>
+                        <span className="truncate font-semibold text-slate-700">· {eq.area}</span>
+                      </div>
+                      <div className="mt-0.5 text-xs text-slate-500">
+                        {emp?.razonSocial} · {eq.marca} {eq.modelo}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleEmpresa(a.empresaId, !a.esAutomatica)}
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                        a.esAutomatica
+                          ? 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300'
+                          : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {a.esAutomatica ? '🤖 Auto ON' : '⏸️ Pausado'}
+                    </button>
+                  </div>
+
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+                    <Badge tone={a.vencida ? 'red' : a.diasRestantes <= 7 ? 'amber' : 'green'}>
+                      {a.vencida ? `🚨 Vencida (${Math.abs(a.diasRestantes)}d)` : `En ${a.diasRestantes} días`}
+                    </Badge>
+                    <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                      Aviso: {fmtFecha(a.aviso)}
+                    </span>
+                    <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                      Mant.: {fmtFecha(a.programada)}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {listaParaEnviar ? (
+                      <Btn size="sm" className="flex-1" onClick={() => enviarAlertaIndividualRapida(a)}>
+                        ✉ Enviar ahora
+                      </Btn>
+                    ) : (
+                      <Btn
+                        size="sm"
+                        variant="secondary"
+                        className="flex-1"
+                        onClick={() => setManualModal({ empresaId: a.empresaId, equipoIds: [a.equipoId] })}
+                      >
+                        {a.estado === 'ENVIADA' ? '↺ Reenviar manual' : '✉ Envío manual'}
+                      </Btn>
+                    )}
+                  </div>
+                </motion.div>
+              )
+            })
+          )}
+        </div>
+
+        {/* Vista de Tabla Completa para iPad y PC (>= 768px) */}
+        <div className="hidden md:block">
         <Table
           head={[
             'Empresa',
             'Equipo / Categoría',
             'Área',
+            'Modo Auto',
             'Fecha aviso (-7d)',
             'Mantención sugerida',
             'Plazo',
@@ -361,11 +580,13 @@ function StaffAlertas() {
               <tr
                 key={a.key}
                 className={
-                  a.vencida
-                    ? 'bg-rose-50/45'
-                    : listaParaEnviar
-                      ? 'bg-amber-50/45'
-                      : undefined
+                  !a.esAutomatica
+                    ? 'bg-slate-50/70 opacity-80'
+                    : a.vencida
+                      ? 'bg-rose-50/45'
+                      : listaParaEnviar
+                        ? 'bg-amber-50/45'
+                        : undefined
                 }
               >
                 <td className={td}>
@@ -387,6 +608,21 @@ function StaffAlertas() {
                   </div>
                 </td>
                 <td className={td}>{eq.area}</td>
+                <td className={td}>
+                  <button
+                    type="button"
+                    onClick={() => toggleEmpresa(a.empresaId, !a.esAutomatica)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                      a.esAutomatica
+                        ? 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300 hover:bg-emerald-200'
+                        : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                    }`}
+                    title="Clic para activar o pausar el envío automático de esta empresa"
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${a.esAutomatica ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+                    {a.esAutomatica ? 'Automático' : 'Pausado'}
+                  </button>
+                </td>
                 <td className={td}>
                   <span className="font-mono text-xs text-slate-600">{fmtFecha(a.aviso)}</span>
                 </td>
@@ -451,6 +687,7 @@ function StaffAlertas() {
             )
           })}
         </Table>
+        </div>
       </Card>
 
       {/* Tarjetas de configuración por empresa */}

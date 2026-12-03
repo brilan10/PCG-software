@@ -229,7 +229,7 @@ export function EmpresasPage() {
             </div>
           )}
           <input
-            className={`${inputCls} !w-72`}
+            className={`${inputCls} w-full sm:w-72`}
             placeholder="Buscar por RUT, correo, empresa o contacto…"
             value={q}
             onChange={(e) => setQ(e.target.value)}

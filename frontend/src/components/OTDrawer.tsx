@@ -2114,7 +2114,7 @@ function ModalAlertaCobroAceptado({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-[99999] flex items-start justify-center overflow-y-auto bg-slate-950/80 px-2.5 pt-4 pb-8 backdrop-blur-md animate-in fade-in duration-200 sm:px-4 sm:pt-8"
       style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 99999 }}
       onClick={onClose}
     >

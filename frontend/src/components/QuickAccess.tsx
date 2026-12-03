@@ -552,7 +552,7 @@ export default function QuickAccess() {
       {modalMode && (
         <div
           onClick={() => setModalMode(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/80 px-3 pt-6 pb-8 backdrop-blur-xs sm:px-4 sm:pt-10"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1518,7 +1518,7 @@ export default function QuickAccess() {
       {/* Modal Moderno y Atractivo de Bienvenida, Credenciales y Confirmación */}
       {modalBienvenida && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-md animate-in fade-in duration-200"
+          className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-slate-950/85 px-3 pt-6 pb-8 backdrop-blur-md animate-in fade-in duration-200 sm:px-4 sm:pt-10"
           onClick={() => {
             // No cerrar accidentalmente al hacer clic afuera
           }}
