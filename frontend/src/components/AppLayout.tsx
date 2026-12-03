@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useStore } from '@/lib/store'
@@ -213,12 +213,36 @@ export default function AppLayout() {
   const loc = useLocation()
   const [open, setOpen] = useState(false)
   const [compact, setCompact] = useState(false)
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    Principal: true,
+    'Mi Portal': true,
+  })
+
+  const navGroups = user ? getNavigationGroupsForUser(user) : []
+
+  const isItemActive = (item: NavItem) => {
+    if (item.end) return loc.pathname === item.to
+    return loc.pathname === item.to || loc.pathname.startsWith(`${item.to}/`)
+  }
+
+  // Asegurar que el apartado de la ruta actual esté desplegado automáticamente al navegar
+  useEffect(() => {
+    if (!user) return
+    const activeGroup = navGroups.find((g) => g.items.some(isItemActive))
+    if (activeGroup) {
+      setOpenSections((prev) => (prev[activeGroup.section] ? prev : { ...prev, [activeGroup.section]: true }))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loc.pathname, user?.rol])
 
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />
 
-  const navGroups = getNavigationGroupsForUser(user)
   const nav = navGroups.flatMap((g) => g.items)
   const quickMobileNav = nav.filter((n) => ['/app', '/app/equipos', '/app/ot', '/app/finanzas'].includes(n.to)).slice(0, 4)
+
+  const toggleSection = (section: string) => {
+    setOpenSections((prev) => ({ ...prev, [section]: !prev[section] }))
+  }
 
   return (
     <div className="flex min-h-dvh bg-gradient-to-br from-slate-100 via-emerald-50/35 to-sky-100/45 text-slate-900">
@@ -257,62 +281,101 @@ export default function AppLayout() {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-4 overflow-y-auto p-3">
-          {navGroups.map((group, gi) => (
-            <div key={group.section} className={cx(gi > 0 && 'border-t border-white/10 pt-3')}>
-              <div
-                className={cx(
-                  'mb-1.5 px-3 text-[10px] font-bold uppercase tracking-widest text-slate-500',
-                  compact && 'lg:hidden',
-                )}
-              >
-                {group.section}
-              </div>
-              <div className="space-y-1">
-                {group.items.map((n) => (
-                  <NavLink
-                    key={n.to}
-                    to={n.to}
-                    end={n.end}
-                    title={n.label}
-                    onClick={() => setOpen(false)}
-                    className={({ isActive }) =>
-                      cx(
-                        'group relative flex min-h-[40px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors duration-200',
-                        compact && 'lg:justify-center lg:px-2',
-                        isActive
-                          ? 'text-white'
-                          : 'text-slate-400 hover:bg-white/5 hover:text-white',
-                      )
-                    }
-                  >
-                    {({ isActive }) => (
-                      <>
-                        {isActive && (
-                          <motion.span
-                            layoutId="sidebar-active-pill"
-                            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                            className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/25 via-emerald-500/10 to-sky-500/10 shadow-xs ring-1 ring-emerald-400/40"
-                          >
-                            <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-gradient-to-b from-emerald-400 to-cyan-400 shadow-[0_0_10px_#34d399]" />
-                          </motion.span>
-                        )}
-                        <span
-                          className={cx(
-                            'relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-xs font-bold text-white shadow-sm transition-transform duration-200 group-hover:scale-110 group-hover:rotate-3',
-                            n.color,
-                          )}
-                        >
-                          {n.icon}
-                        </span>
-                        <span className={cx('relative z-10 truncate', compact && 'lg:hidden')}>{n.label}</span>
-                      </>
+        <nav className="flex-1 space-y-2.5 overflow-y-auto p-3 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/15 hover:[&::-webkit-scrollbar-thumb]:bg-white/30">
+          {navGroups.map((group, gi) => {
+            const isSectionOpen = compact || !!openSections[group.section]
+            const hasActiveChild = group.items.some(isItemActive)
+
+            return (
+              <div key={group.section} className={cx(gi > 0 && 'border-t border-white/10 pt-2.5')}>
+                <button
+                  type="button"
+                  onClick={() => toggleSection(group.section)}
+                  aria-expanded={isSectionOpen}
+                  className={cx(
+                    'group flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-left transition hover:bg-white/5',
+                    compact && 'lg:hidden',
+                  )}
+                >
+                  <span className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 group-hover:text-slate-200">
+                    {hasActiveChild && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />
                     )}
-                  </NavLink>
-                ))}
+                    <span>{group.section}</span>
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[9px] font-bold text-slate-400">
+                      {group.items.length}
+                    </span>
+                    <motion.span
+                      animate={{ rotate: isSectionOpen ? 0 : -90 }}
+                      transition={{ duration: 0.18 }}
+                      className="text-[11px] font-bold text-slate-400 group-hover:text-white"
+                    >
+                      ▾
+                    </motion.span>
+                  </span>
+                </button>
+
+                <AnimatePresence initial={false}>
+                  {isSectionOpen && (
+                    <motion.div
+                      key="content"
+                      initial={compact ? false : { height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={compact ? undefined : { height: 0, opacity: 0 }}
+                      transition={{ duration: 0.2, ease: 'easeInOut' }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-1 space-y-1">
+                        {group.items.map((n) => (
+                          <NavLink
+                            key={n.to}
+                            to={n.to}
+                            end={n.end}
+                            title={n.label}
+                            onClick={() => setOpen(false)}
+                            className={({ isActive }) =>
+                              cx(
+                                'group relative flex min-h-[40px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors duration-200',
+                                compact && 'lg:justify-center lg:px-2',
+                                isActive
+                                  ? 'text-white'
+                                  : 'text-slate-400 hover:bg-white/5 hover:text-white',
+                              )
+                            }
+                          >
+                            {({ isActive }) => (
+                              <>
+                                {isActive && (
+                                  <motion.span
+                                    layoutId="sidebar-active-pill"
+                                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                                    className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/25 via-emerald-500/10 to-sky-500/10 shadow-xs ring-1 ring-emerald-400/40"
+                                  >
+                                    <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-gradient-to-b from-emerald-400 to-cyan-400 shadow-[0_0_10px_#34d399]" />
+                                  </motion.span>
+                                )}
+                                <span
+                                  className={cx(
+                                    'relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-xs font-bold text-white shadow-sm transition-transform duration-200 group-hover:scale-110 group-hover:rotate-3',
+                                    n.color,
+                                  )}
+                                >
+                                  {n.icon}
+                                </span>
+                                <span className={cx('relative z-10 truncate', compact && 'lg:hidden')}>{n.label}</span>
+                              </>
+                            )}
+                          </NavLink>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </nav>
 
         <div className="border-t border-white/10 bg-slate-950/60 p-3 pb-safe">
