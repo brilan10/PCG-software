@@ -165,26 +165,49 @@ export default function AppLayout() {
   const { user, backendStatus, syncWithMySQL, logout, reset, exportBackup, importBackup } = useStore()
   const loc = useLocation()
   const [open, setOpen] = useState(false)
+  const [compact, setCompact] = useState(false)
 
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />
 
   const nav = getNavigationForUser(user)
+  const quickMobileNav = nav.filter((n) => ['/app', '/app/equipos', '/app/ot', '/app/finanzas'].includes(n.to)).slice(0, 4)
 
   return (
-    <div className="flex min-h-screen bg-gradient-to-br from-slate-100 via-emerald-50/35 to-sky-100/45 text-slate-900">
+    <div className="flex min-h-dvh bg-gradient-to-br from-slate-100 via-emerald-50/35 to-sky-100/45 text-slate-900">
       <aside
         className={cx(
-          'fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-800 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-slate-200 shadow-2xl transition-transform print:hidden lg:static lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-40 flex max-w-[85vw] flex-col border-r border-slate-800 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-slate-200 shadow-2xl transition-all duration-200 print:hidden lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0',
+          compact ? 'w-72 lg:w-20' : 'w-72 lg:w-64',
           open ? 'translate-x-0' : '-translate-x-full',
         )}
       >
-        <Link to="/" className="flex h-16 items-center gap-3 border-b border-white/10 px-5">
-          <img src="/img/logo-pcg.png" alt="PC-G" className="h-9 rounded-lg bg-white px-2 py-0.5 shadow" />
-          <div>
-            <div className="text-xs font-bold tracking-wider text-white">PCG SPA</div>
-            <div className="text-[10px] font-medium text-emerald-400">PORTAL INTELIGENTE</div>
-          </div>
-        </Link>
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
+          <Link to="/" className="flex min-w-0 items-center gap-3">
+            <img src="/img/logo-pcg.png" alt="PC-G" className="h-9 shrink-0 rounded-lg bg-white px-2 py-0.5 shadow" />
+            {!compact && (
+              <div className="min-w-0">
+                <div className="truncate text-xs font-bold tracking-wider text-white">PCG SPA</div>
+                <div className="truncate text-[10px] font-medium text-emerald-400">PORTAL INTELIGENTE</div>
+              </div>
+            )}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/5 text-slate-300 hover:bg-white/10 lg:hidden"
+            aria-label="Cerrar menú"
+          >
+            ✕
+          </button>
+          <button
+            type="button"
+            onClick={() => setCompact((c) => !c)}
+            className="hidden h-8 w-8 items-center justify-center rounded-lg bg-white/5 text-xs text-slate-300 transition hover:bg-white/15 hover:text-white lg:flex"
+            title={compact ? 'Expandir barra lateral' : 'Modo compacto (ideal para iPad)'}
+          >
+            {compact ? '»' : '«'}
+          </button>
+        </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">
           {nav.map((n) => (
@@ -192,10 +215,12 @@ export default function AppLayout() {
               key={n.to}
               to={n.to}
               end={n.end}
+              title={n.label}
               onClick={() => setOpen(false)}
               className={({ isActive }) =>
                 cx(
-                  'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors duration-200',
+                  'group relative flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors duration-200',
+                  compact && 'lg:justify-center lg:px-2',
                   isActive
                     ? 'text-white'
                     : 'text-slate-400 hover:bg-white/5 hover:text-white',
@@ -215,57 +240,59 @@ export default function AppLayout() {
                   )}
                   <span
                     className={cx(
-                      'relative z-10 flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br text-xs font-bold text-white shadow-sm transition-transform duration-200 group-hover:scale-110 group-hover:rotate-3',
+                      'relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-xs font-bold text-white shadow-sm transition-transform duration-200 group-hover:scale-110 group-hover:rotate-3',
                       n.color,
                     )}
                   >
                     {n.icon}
                   </span>
-                  <span className="relative z-10">{n.label}</span>
+                  <span className={cx('relative z-10 truncate', compact && 'lg:hidden')}>{n.label}</span>
                 </>
               )}
             </NavLink>
           ))}
         </nav>
 
-        <div className="border-t border-white/10 bg-slate-950/60 p-3">
-          <div className="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2.5 ring-1 ring-white/10">
+        <div className="border-t border-white/10 bg-slate-950/60 p-3 pb-safe">
+          <div className={cx('flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2.5 ring-1 ring-white/10', compact && 'lg:justify-center lg:px-2')}>
             <Avatar name={user.nombre} color={user.color ?? '#1fb04a'} size={36} />
-            <div className="min-w-0 flex-1">
+            <div className={cx('min-w-0 flex-1', compact && 'lg:hidden')}>
               <div className="truncate text-sm font-semibold text-white">{user.nombre}</div>
               <div className="truncate text-xs text-emerald-400">{user.rolEtiqueta ?? ROL_LABEL[user.rol]}</div>
               {(user.rol === 'WORKER' || user.especialidad || user.id === 1) && (
-                <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                <div className="mt-1 inline-flex max-w-full items-center gap-1 truncate rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
                   {ESPECIALIDAD_WORKER_META[getWorkerEspecialidad(user)].icon} {ESPECIALIDAD_WORKER_META[getWorkerEspecialidad(user)].label}
                 </div>
               )}
             </div>
           </div>
-          <div className="mt-2 flex gap-1">
+          <div className={cx('mt-2 flex gap-1', compact && 'lg:flex-col')}>
             <Link
               to="/app/seguridad"
-              className="flex-1 rounded-lg bg-white/5 px-2.5 py-1.5 text-center text-xs font-medium text-amber-300 transition hover:bg-amber-500/20 hover:text-amber-200 flex items-center justify-center gap-1"
+              onClick={() => setOpen(false)}
+              className="flex min-h-[36px] flex-1 items-center justify-center gap-1 rounded-lg bg-white/5 px-2.5 py-1.5 text-center text-xs font-medium text-amber-300 transition hover:bg-amber-500/20 hover:text-amber-200"
               title="Cambiar mi contraseña de acceso"
             >
-              🔑 Clave
+              🔑 {!compact && 'Clave'}
             </Link>
             <button
               onClick={logout}
-              className="flex-1 rounded-lg bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-rose-500/20 hover:text-rose-200"
+              className="min-h-[36px] flex-1 rounded-lg bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-rose-500/20 hover:text-rose-200"
+              title="Cerrar sesión"
             >
-              Cerrar sesión
+              {compact ? '🚪' : 'Salir'}
             </button>
-            {user.rol === 'ADMIN' && (
+            {user.rol === 'ADMIN' && !compact && (
               <>
                 <button
                   onClick={exportBackup}
-                  className="rounded-lg bg-white/5 px-2.5 py-1.5 text-xs text-slate-300 transition hover:bg-emerald-500/20 hover:text-emerald-300"
+                  className="min-h-[36px] rounded-lg bg-white/5 px-2.5 py-1.5 text-xs text-slate-300 transition hover:bg-emerald-500/20 hover:text-emerald-300"
                   title="Descargar respaldo completo (JSON)"
                 >
                   💾
                 </button>
                 <label
-                  className="cursor-pointer rounded-lg bg-white/5 px-2.5 py-1.5 text-xs text-slate-300 transition hover:bg-sky-500/20 hover:text-sky-300"
+                  className="flex min-h-[36px] cursor-pointer items-center rounded-lg bg-white/5 px-2.5 py-1.5 text-xs text-slate-300 transition hover:bg-sky-500/20 hover:text-sky-300"
                   title="Restaurar base de datos desde respaldo JSON"
                 >
                   📥
@@ -292,7 +319,7 @@ export default function AppLayout() {
                 </label>
                 <button
                   onClick={() => confirm('¿Restablecer la base de datos inicial?') && reset()}
-                  className="rounded-lg bg-white/5 px-2.5 py-1.5 text-xs text-slate-400 transition hover:bg-white/10 hover:text-white"
+                  className="min-h-[36px] rounded-lg bg-white/5 px-2.5 py-1.5 text-xs text-slate-400 transition hover:bg-white/10 hover:text-white"
                   title="Restablecer base de datos inicial"
                 >
                   ↺
@@ -305,57 +332,60 @@ export default function AppLayout() {
       {open && <div className="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-xs lg:hidden" onClick={() => setOpen(false)} />}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-white/80 px-4 backdrop-blur-md print:hidden sm:px-6">
-          <div className="flex items-center gap-3">
-            <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setOpen(true)} aria-label="Menú">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/85 px-3 backdrop-blur-md print:hidden sm:h-16 sm:px-5 lg:px-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <button
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl text-slate-700 hover:bg-slate-100 lg:hidden"
+              onClick={() => setOpen(true)}
+              aria-label="Menú"
+            >
               ☰
             </button>
             {backendStatus === 'connected' && (
               <span
                 onClick={() => syncWithMySQL()}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-500/30 transition hover:bg-emerald-500/25"
-                title="Conectado a MySQL en XAMPP (Haz clic para refrescar)"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-500/30 transition hover:bg-emerald-500/25 sm:px-3 sm:text-xs"
+                title="Conectado a MySQL (Haz clic para refrescar)"
               >
-                <span className="relative flex h-2 w-2">
+                <span className="relative flex h-2 w-2 shrink-0">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
                 </span>
-                <span>MySQL (XAMPP) Conectado</span>
+                <span className="truncate">MySQL Conectado</span>
                 <span className="hidden text-[10px] text-emerald-700 md:inline">· BD en vivo</span>
               </span>
             )}
             {backendStatus === 'syncing' && (
-              <span className="inline-flex items-center gap-2 rounded-full bg-sky-500/15 px-3 py-1 text-xs font-semibold text-sky-800 ring-1 ring-sky-500/30">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-800 ring-1 ring-sky-500/30 sm:px-3 sm:text-xs">
                 <span className="h-2.5 w-2.5 animate-spin rounded-full border-2 border-sky-600 border-t-transparent" />
-                <span>Sincronizando con MySQL...</span>
+                <span className="truncate">Sincronizando...</span>
               </span>
             )}
             {backendStatus === 'offline' && (
               <span
                 onClick={() => syncWithMySQL()}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-900 ring-1 ring-amber-500/30 transition hover:bg-amber-500/25"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-500/30 transition hover:bg-amber-500/25 sm:px-3 sm:text-xs"
                 title="Modo local (Haz clic para conectar a MySQL)"
               >
-                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
                 <span>Modo Local</span>
-                <span className="hidden text-[10px] text-amber-700 md:inline">· Clic para conectar</span>
               </span>
             )}
             {backendStatus === 'error' && (
               <span
                 onClick={() => syncWithMySQL()}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-rose-500/15 px-3 py-1 text-xs font-semibold text-rose-800 ring-1 ring-rose-500/30 transition hover:bg-rose-500/25"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-800 ring-1 ring-rose-500/30 transition hover:bg-rose-500/25 sm:px-3 sm:text-xs"
                 title="Error al sincronizar (Haz clic para reintentar)"
               >
-                <span className="h-2 w-2 rounded-full bg-rose-500" />
+                <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
                 <span>Error MySQL</span>
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-semibold text-slate-800">{user.nombre}</span>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+          <div className="flex shrink-0 items-center gap-2 text-xs">
+            <span className="max-w-[110px] truncate font-semibold text-slate-800 sm:max-w-none">{user.nombre}</span>
+            <span className="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700 md:inline-block">
               {user.rolEtiqueta ?? ROL_LABEL[user.rol]}
             </span>
           </div>
@@ -366,10 +396,38 @@ export default function AppLayout() {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25 }}
-          className="flex-1 p-4 sm:p-6 lg:p-8"
+          className="flex-1 p-3 pb-24 sm:p-5 md:pb-6 lg:p-6 xl:p-8"
         >
           <Outlet />
         </motion.main>
+
+        {/* Barra de navegación inferior táctil exclusiva para celulares (< 768px) */}
+        <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200/90 bg-white/95 px-1 pt-1.5 pb-safe shadow-[0_-6px_20px_rgba(15,23,42,0.08)] backdrop-blur-md md:hidden print:hidden">
+          {quickMobileNav.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                cx(
+                  'flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold transition',
+                  isActive ? 'text-emerald-700' : 'text-slate-500',
+                )
+              }
+            >
+              <span className="text-base leading-none">{item.icon}</span>
+              <span className="max-w-[68px] truncate">{item.label.split(' ')[0]}</span>
+            </NavLink>
+          ))}
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold text-slate-600"
+          >
+            <span className="text-base leading-none">☰</span>
+            <span>Más</span>
+          </button>
+        </nav>
       </div>
     </div>
   )

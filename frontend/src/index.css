@@ -118,6 +118,29 @@
 }
 
 @layer base {
+  html, body {
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Evitar zoom automático molesto de iOS / iPadOS Safari al tocar inputs */
+  @media (max-width: 1180px) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
   * {
     @apply border-border outline-ring/50;
     }

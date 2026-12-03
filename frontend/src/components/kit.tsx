@@ -26,8 +26,8 @@ export function Btn({
     <button
       {...p}
       className={cx(
-        'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl font-semibold transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50',
-        size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm',
+        'inline-flex cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-xl font-semibold transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50',
+        size === 'sm' ? 'min-h-[36px] px-3 py-1.5 text-xs' : 'min-h-[40px] px-3.5 py-2 text-sm sm:px-4',
         variants[variant],
         className,
       )}
@@ -93,12 +93,12 @@ export function Card({
       />
       <div className={cx('relative z-10 h-1 w-full bg-gradient-to-r', topBar)} />
       {(title || action) && (
-        <header className="relative z-10 flex items-center justify-between border-b border-slate-100 bg-gradient-to-r from-slate-50/80 to-white px-5 py-3.5">
+        <header className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-slate-50/80 to-white px-4 py-3 sm:px-5 sm:py-3.5">
           <h2 className="text-sm font-bold tracking-tight text-slate-800">{title}</h2>
           {action}
         </header>
       )}
-      <div className="relative z-10 p-5">{children}</div>
+      <div className="relative z-10 p-3.5 sm:p-5">{children}</div>
     </motion.section>
   )
 }
@@ -109,15 +109,15 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
       initial={{ opacity: 0, y: -12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 300, damping: 24 }}
-      className="mb-6 flex flex-wrap items-start justify-between gap-3 print:hidden"
+      className="mb-5 flex flex-wrap items-start justify-between gap-3 sm:mb-6 print:hidden"
     >
-      <div>
-        <h1 className="bg-gradient-to-r from-slate-950 via-emerald-900 to-teal-700 bg-clip-text text-2xl font-extrabold tracking-tight text-transparent sm:text-3xl">
+      <div className="min-w-0">
+        <h1 className="bg-gradient-to-r from-slate-950 via-emerald-900 to-teal-700 bg-clip-text text-xl font-extrabold tracking-tight text-transparent sm:text-2xl lg:text-3xl">
           {title}
         </h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-xs text-slate-600 sm:text-sm">{subtitle}</p>}
       </div>
-      <div className="flex flex-wrap gap-2">{actions}</div>
+      <div className="flex w-full flex-wrap gap-2 sm:w-auto">{actions}</div>
     </motion.div>
   )
 }
@@ -223,7 +223,7 @@ export function Kpi({ label, value, hint, tone = 'slate' }: { label: string; val
           <span className={cx('relative inline-flex h-2.5 w-2.5 rounded-full', st.pill)} />
         </span>
       </div>
-      <div className={cx('relative z-10 mt-2 text-3xl font-extrabold tracking-tight', st.text)}>
+      <div className={cx('relative z-10 mt-2 truncate text-2xl font-extrabold tracking-tight sm:text-3xl', st.text)}>
         {typeof value === 'number' ? <SpringCounter value={value} /> : value}
       </div>
       {hint && <div className="relative z-10 mt-1 text-xs font-medium text-slate-500">{hint}</div>}
@@ -296,28 +296,31 @@ export function Modal({
   if (!open) return null
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm print:hidden"
+      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-slate-950/60 p-2 backdrop-blur-sm sm:items-start sm:p-4 print:hidden"
       onMouseDown={onClose}
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        initial={{ opacity: 0, scale: 0.96, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.2 }}
-        className={cx('my-8 w-full overflow-hidden rounded-2xl bg-white shadow-2xl', wide ? 'max-w-3xl' : 'max-w-lg')}
+        className={cx(
+          'my-1 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:my-8',
+          wide ? 'max-w-3xl' : 'max-w-lg',
+        )}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="h-1.5 w-full bg-gradient-to-r from-emerald-500 via-sky-500 to-violet-500" />
-        <header className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-          <h2 className="text-lg font-bold text-slate-900">{title}</h2>
+        <div className="h-1.5 w-full shrink-0 bg-gradient-to-r from-emerald-500 via-sky-500 to-violet-500" />
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-6 sm:py-4">
+          <h2 className="truncate text-base font-bold text-slate-900 sm:text-lg">{title}</h2>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"
             aria-label="Cerrar"
           >
             ✕
           </button>
         </header>
-        <div className="p-6">{children}</div>
+        <div className="overflow-y-auto p-4 sm:p-6">{children}</div>
       </motion.div>
     </div>,
     document.body,
@@ -381,13 +384,13 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-sm"
+      className="overflow-x-auto overscroll-x-contain rounded-2xl border border-slate-200/80 bg-white shadow-sm"
     >
-      <table className="w-full text-left text-sm">
-        <thead className="bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-xs uppercase tracking-wider text-slate-100">
+      <table className="w-full min-w-[640px] text-left text-xs sm:text-sm">
+        <thead className="bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-[11px] uppercase tracking-wider text-slate-100 sm:text-xs">
           <tr>
             {head.map((h) => (
-              <th key={h} className="px-4 py-3.5 font-semibold">
+              <th key={h} className="whitespace-nowrap px-3 py-3 font-semibold sm:px-4 sm:py-3.5">
                 {h}
               </th>
             ))}
@@ -399,4 +402,4 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
   )
 }
 
-export const td = 'px-4 py-3.5 align-middle'
+export const td = 'px-3 py-2.5 align-middle sm:px-4 sm:py-3.5'

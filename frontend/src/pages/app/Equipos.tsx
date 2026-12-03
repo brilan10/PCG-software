@@ -296,14 +296,14 @@ export function EquiposPage() {
           {/* Barra de filtros Equipos */}
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <input
-              className={`${inputCls} !w-72`}
+              className={`${inputCls} w-full sm:w-64 lg:w-72`}
               placeholder="🔍 Buscar por N° serie (S/N), código, marca..."
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
             {sc.staff && (
               <select
-                className={`${inputCls} !w-56`}
+                className={`${inputCls} w-full sm:w-56`}
                 value={fEmp}
                 onChange={(e) => {
                   setFEmp(e.target.value)
@@ -319,7 +319,7 @@ export function EquiposPage() {
                 ))}
               </select>
             )}
-            <select className={`${inputCls} !w-52`} value={fTipo} onChange={(e) => setFTipo(e.target.value)}>
+            <select className={`${inputCls} w-full sm:w-52`} value={fTipo} onChange={(e) => setFTipo(e.target.value)}>
               <option value="">Todas las categorías ({baseEmpresa.length})</option>
               {(Object.keys(TIPO_HW_META) as TipoHw[]).map((t) => (
                 <option key={t} value={t}>
