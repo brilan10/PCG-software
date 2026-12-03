@@ -14,46 +14,91 @@ interface NavItem {
   end?: boolean
 }
 
-function getNavigationForUser(user: Usuario): NavItem[] {
+interface NavGroup {
+  section: string
+  items: NavItem[]
+}
+
+function getNavigationGroupsForUser(user: Usuario): NavGroup[] {
   if (user.rol === 'ADMIN') {
     return [
-      { to: '/app', label: 'Dashboard General', icon: '▦', color: 'from-emerald-400 to-teal-500', end: true },
-      { to: '/app/analitica', label: 'Analítica & Métricas', icon: '📈', color: 'from-blue-500 to-indigo-600' },
-      { to: '/app/proyectos', label: 'Proyectos y Portafolio', icon: '🚀', color: 'from-emerald-400 to-cyan-500' },
-      { to: '/app/finanzas', label: 'Finanzas y Facturas', icon: '◈', color: 'from-emerald-500 to-lime-500' },
-      { to: '/app/inventario', label: 'Inventario y Licencias', icon: '📦', color: 'from-violet-500 to-fuchsia-500' },
-      { to: '/app/ot', label: 'Órdenes de trabajo', icon: '▤', color: 'from-violet-400 to-indigo-500' },
-      { to: '/app/tickets', label: 'Tickets de Soporte', icon: '✉', color: 'from-sky-400 to-blue-500' },
-      { to: '/app/cotizaciones', label: 'Cotizaciones', icon: '$', color: 'from-amber-400 to-orange-500' },
-      { to: '/app/empresas', label: 'Cartera / Empresas B2B', icon: '⌂', color: 'from-cyan-400 to-sky-500' },
-      { to: '/app/equipos', label: 'Equipos y Servicios', icon: '▣', color: 'from-blue-400 to-indigo-500' },
-      { to: '/app/alertas', label: 'Alertas preventivas', icon: '◔', color: 'from-rose-400 to-orange-500' },
-      { to: '/app/informes', label: 'Informes Técnicos', icon: '▥', color: 'from-teal-400 to-emerald-500' },
-      { to: '/app/personal', label: 'Personal & Roles', icon: '☺', color: 'from-fuchsia-400 to-pink-500' },
-      { to: '/app/catalogo', label: 'Catálogo y Precios', icon: '≡', color: 'from-lime-400 to-emerald-500' },
-      { to: '/app/correos', label: 'Auditoría Correos', icon: '✓', color: 'from-indigo-400 to-violet-500' },
-      { to: '/app/telegram', label: 'Bot Telegram', icon: '🤖', color: 'from-sky-400 to-emerald-500' },
-      { to: '/app/equipo', label: 'Nuestro Equipo PCG', icon: '★', color: 'from-emerald-400 to-cyan-500' },
-      { to: '/app/seguridad', label: 'Cambiar Contraseña', icon: '🔑', color: 'from-amber-400 to-rose-500' },
+      {
+        section: 'Principal',
+        items: [
+          { to: '/app', label: 'Dashboard General', icon: '▦', color: 'from-emerald-400 to-teal-500', end: true },
+          { to: '/app/analitica', label: 'Analítica & Métricas', icon: '📈', color: 'from-blue-500 to-indigo-600' },
+        ],
+      },
+      {
+        section: 'Operaciones & Taller',
+        items: [
+          { to: '/app/ot', label: 'Órdenes de trabajo', icon: '▤', color: 'from-violet-400 to-indigo-500' },
+          { to: '/app/tickets', label: 'Tickets de Soporte', icon: '✉', color: 'from-sky-400 to-blue-500' },
+          { to: '/app/equipos', label: 'Equipos y Servicios', icon: '▣', color: 'from-blue-400 to-indigo-500' },
+          { to: '/app/informes', label: 'Informes Técnicos', icon: '▥', color: 'from-teal-400 to-emerald-500' },
+          { to: '/app/alertas', label: 'Alertas preventivas', icon: '◔', color: 'from-rose-400 to-orange-500' },
+          { to: '/app/proyectos', label: 'Proyectos y Portafolio', icon: '🚀', color: 'from-emerald-400 to-cyan-500' },
+        ],
+      },
+      {
+        section: 'Comercial & Finanzas',
+        items: [
+          { to: '/app/finanzas', label: 'Finanzas y Facturas', icon: '◈', color: 'from-emerald-500 to-lime-500' },
+          { to: '/app/cotizaciones', label: 'Cotizaciones', icon: '$', color: 'from-amber-400 to-orange-500' },
+          { to: '/app/empresas', label: 'Cartera / Empresas B2B', icon: '⌂', color: 'from-cyan-400 to-sky-500' },
+          { to: '/app/catalogo', label: 'Catálogo y Precios', icon: '≡', color: 'from-lime-400 to-emerald-500' },
+          { to: '/app/inventario', label: 'Inventario y Licencias', icon: '📦', color: 'from-violet-500 to-fuchsia-500' },
+        ],
+      },
+      {
+        section: 'Administración & Sistema',
+        items: [
+          { to: '/app/personal', label: 'Personal & Roles', icon: '☺', color: 'from-fuchsia-400 to-pink-500' },
+          { to: '/app/telegram', label: 'Bot Telegram', icon: '🤖', color: 'from-sky-400 to-emerald-500' },
+          { to: '/app/correos', label: 'Auditoría Correos', icon: '✓', color: 'from-indigo-400 to-violet-500' },
+          { to: '/app/equipo', label: 'Nuestro Equipo PCG', icon: '★', color: 'from-emerald-400 to-cyan-500' },
+          { to: '/app/seguridad', label: 'Cambiar Contraseña', icon: '🔑', color: 'from-amber-400 to-rose-500' },
+        ],
+      },
     ]
   }
 
   if (user.rol === 'DOC_PROCESS') {
     return [
-      { to: '/app', label: 'Dashboard Sucursal', icon: '▦', color: 'from-emerald-400 to-teal-500', end: true },
-      { to: '/app/analitica', label: 'Analítica Sucursal', icon: '📈', color: 'from-blue-500 to-indigo-600' },
-      { to: '/app/finanzas', label: 'Finanzas y Facturas', icon: '◈', color: 'from-emerald-500 to-lime-500' },
-      { to: '/app/cotizaciones', label: 'Cotizaciones', icon: '$', color: 'from-amber-400 to-orange-500' },
-      { to: '/app/ot', label: 'Órdenes de Trabajo', icon: '▤', color: 'from-violet-400 to-indigo-500' },
-      { to: '/app/tickets', label: 'Mesa de Tickets', icon: '✉', color: 'from-sky-400 to-blue-500' },
-      { to: '/app/empresas', label: 'Cartera Clientes B2B', icon: '⌂', color: 'from-cyan-400 to-sky-500' },
-      { to: '/app/inventario', label: 'Inventario / Repuestos', icon: '📦', color: 'from-violet-500 to-fuchsia-500' },
-      { to: '/app/equipos', label: 'Equipos y Servicios', icon: '▣', color: 'from-blue-400 to-indigo-500' },
-      { to: '/app/informes', label: 'Informes', icon: '▥', color: 'from-teal-400 to-emerald-500' },
-      { to: '/app/catalogo', label: 'Catálogo y Tarifas', icon: '≡', color: 'from-lime-400 to-emerald-500' },
-      { to: '/app/correos', label: 'Historial Correos', icon: '✓', color: 'from-indigo-400 to-violet-500' },
-      { to: '/app/equipo', label: 'Nuestro Equipo PCG', icon: '★', color: 'from-emerald-400 to-cyan-500' },
-      { to: '/app/seguridad', label: 'Cambiar Contraseña', icon: '🔑', color: 'from-amber-400 to-rose-500' },
+      {
+        section: 'Principal',
+        items: [
+          { to: '/app', label: 'Dashboard Sucursal', icon: '▦', color: 'from-emerald-400 to-teal-500', end: true },
+          { to: '/app/analitica', label: 'Analítica Sucursal', icon: '📈', color: 'from-blue-500 to-indigo-600' },
+        ],
+      },
+      {
+        section: 'Comercial & Finanzas',
+        items: [
+          { to: '/app/finanzas', label: 'Finanzas y Facturas', icon: '◈', color: 'from-emerald-500 to-lime-500' },
+          { to: '/app/cotizaciones', label: 'Cotizaciones', icon: '$', color: 'from-amber-400 to-orange-500' },
+          { to: '/app/empresas', label: 'Cartera Clientes B2B', icon: '⌂', color: 'from-cyan-400 to-sky-500' },
+          { to: '/app/catalogo', label: 'Catálogo y Tarifas', icon: '≡', color: 'from-lime-400 to-emerald-500' },
+          { to: '/app/inventario', label: 'Inventario / Repuestos', icon: '📦', color: 'from-violet-500 to-fuchsia-500' },
+        ],
+      },
+      {
+        section: 'Operaciones',
+        items: [
+          { to: '/app/ot', label: 'Órdenes de Trabajo', icon: '▤', color: 'from-violet-400 to-indigo-500' },
+          { to: '/app/tickets', label: 'Mesa de Tickets', icon: '✉', color: 'from-sky-400 to-blue-500' },
+          { to: '/app/equipos', label: 'Equipos y Servicios', icon: '▣', color: 'from-blue-400 to-indigo-500' },
+          { to: '/app/informes', label: 'Informes', icon: '▥', color: 'from-teal-400 to-emerald-500' },
+        ],
+      },
+      {
+        section: 'Sistema',
+        items: [
+          { to: '/app/correos', label: 'Historial Correos', icon: '✓', color: 'from-indigo-400 to-violet-500' },
+          { to: '/app/equipo', label: 'Nuestro Equipo PCG', icon: '★', color: 'from-emerald-400 to-cyan-500' },
+          { to: '/app/seguridad', label: 'Cambiar Contraseña', icon: '🔑', color: 'from-amber-400 to-rose-500' },
+        ],
+      },
     ]
   }
 
@@ -63,7 +108,7 @@ function getNavigationForUser(user: Usuario): NavItem[] {
     const esp = getWorkerEspecialidad(user)
     const espMeta = ESPECIALIDAD_WORKER_META[esp]
 
-    const items: NavItem[] = [
+    const principal: NavItem[] = [
       {
         to: '/app',
         label: aptoDev && !aptoTec ? 'Panel Creativo' : 'Panel Técnico Operativo',
@@ -71,93 +116,95 @@ function getNavigationForUser(user: Usuario): NavItem[] {
         color: 'from-emerald-400 to-teal-500',
         end: true,
       },
+      { to: '/app/analitica', label: 'Métricas & Rendimiento', icon: '📈', color: 'from-blue-500 to-indigo-600' },
     ]
 
-    if (aptoDev) {
-      items.push({
-        to: '/app/proyectos',
-        label: 'Proyectos, Logos & Web',
-        icon: '🚀',
-        color: 'from-emerald-400 to-cyan-500',
-      })
-    }
+    const trabajo: NavItem[] = [
+      ...(aptoDev ? [{ to: '/app/proyectos', label: 'Proyectos, Logos & Web', icon: '🚀', color: 'from-emerald-400 to-cyan-500' }] : []),
+      { to: '/app/tareas', label: 'Mis Tareas', icon: '✔', color: 'from-sky-400 to-blue-500' },
+      { to: '/app/ot', label: 'Planner de OT', icon: '▤', color: 'from-violet-400 to-indigo-500' },
+      ...(aptoTec
+        ? [
+            { to: '/app/equipos', label: 'Equipos y Servicios', icon: '▣', color: 'from-amber-400 to-orange-500' },
+            { to: '/app/tickets', label: 'Tickets Asignados', icon: '✉', color: 'from-sky-400 to-blue-500' },
+            { to: '/app/informes', label: 'Informes Técnicos', icon: '▥', color: 'from-teal-400 to-emerald-500' },
+            { to: '/app/alertas', label: 'Alertas Preventivas', icon: '◔', color: 'from-rose-400 to-orange-500' },
+            { to: '/app/inventario', label: 'Herramientas de Taller', icon: '📦', color: 'from-violet-500 to-fuchsia-500' },
+          ]
+        : []),
+    ]
 
-    items.push({
-      to: '/app/tareas',
-      label: 'Mis Tareas',
-      icon: '✔',
-      color: 'from-sky-400 to-blue-500',
-    })
-
-    items.push({
-      to: '/app/ot',
-      label: 'Planner de OT',
-      icon: '▤',
-      color: 'from-violet-400 to-indigo-500',
-    })
-
-    items.push({
-      to: '/app/analitica',
-      label: 'Métricas & Rendimiento',
-      icon: '📈',
-      color: 'from-blue-500 to-indigo-600',
-    })
-
-    if (aptoTec) {
-      items.push(
-        { to: '/app/equipos', label: 'Equipos y Servicios', icon: '▣', color: 'from-amber-400 to-orange-500' },
-        { to: '/app/inventario', label: 'Herramientas de Taller', icon: '📦', color: 'from-violet-500 to-fuchsia-500' },
-        { to: '/app/tickets', label: 'Tickets Asignados', icon: '✉', color: 'from-sky-400 to-blue-500' },
-        { to: '/app/alertas', label: 'Alertas Preventivas', icon: '◔', color: 'from-rose-400 to-orange-500' },
-        { to: '/app/informes', label: 'Informes Técnicos', icon: '▥', color: 'from-teal-400 to-emerald-500' },
-      )
-    }
-
-    items.push({
-      to: '/app/equipo',
-      label: 'Nuestro Equipo PCG',
-      icon: '★',
-      color: 'from-emerald-400 to-cyan-500',
-    })
-
-    items.push({
-      to: '/app/seguridad',
-      label: 'Cambiar Contraseña',
-      icon: '🔑',
-      color: 'from-amber-400 to-rose-500',
-    })
-
-    return items
+    return [
+      { section: 'Principal', items: principal },
+      { section: 'Mi Trabajo', items: trabajo },
+      {
+        section: 'Cuenta',
+        items: [
+          { to: '/app/equipo', label: 'Nuestro Equipo PCG', icon: '★', color: 'from-emerald-400 to-cyan-500' },
+          { to: '/app/seguridad', label: 'Cambiar Contraseña', icon: '🔑', color: 'from-amber-400 to-rose-500' },
+        ],
+      },
+    ]
   }
 
   if (user.rol === 'CLIENTE_EMPRESA') {
     return [
-      { to: '/app', label: 'Resumen Empresa', icon: '▦', color: 'from-emerald-400 to-teal-500', end: true },
-      { to: '/app/proyectos', label: 'Mis Proyectos Web/TI', icon: '🚀', color: 'from-emerald-400 to-cyan-500' },
-      { to: '/app/equipos', label: 'Mis Equipos y Servicios', icon: '▣', color: 'from-sky-400 to-blue-500' },
-      { to: '/app/tickets', label: 'Mis tickets', icon: '✉', color: 'from-violet-400 to-indigo-500' },
-      { to: '/app/cotizaciones', label: 'Cotizaciones', icon: '$', color: 'from-amber-400 to-orange-500' },
-      { to: '/app/ot', label: 'Mis trabajos', icon: '▤', color: 'from-cyan-400 to-sky-500' },
-      { to: '/app/finanzas', label: 'Mis Facturas', icon: '◈', color: 'from-emerald-500 to-lime-500' },
-      { to: '/app/alertas', label: 'Próximas mantenciones', icon: '◔', color: 'from-rose-400 to-orange-500' },
-      { to: '/app/informes', label: 'Informes', icon: '▥', color: 'from-teal-400 to-emerald-500' },
-      { to: '/app/equipo', label: 'Nuestro Equipo PCG', icon: '★', color: 'from-emerald-400 to-cyan-500' },
-      { to: '/app/seguridad', label: 'Cambiar Contraseña', icon: '🔑', color: 'from-amber-400 to-rose-500' },
+      {
+        section: 'Mi Portal',
+        items: [
+          { to: '/app', label: 'Resumen Empresa', icon: '▦', color: 'from-emerald-400 to-teal-500', end: true },
+          { to: '/app/equipos', label: 'Mis Equipos y Servicios', icon: '▣', color: 'from-sky-400 to-blue-500' },
+          { to: '/app/ot', label: 'Mis trabajos', icon: '▤', color: 'from-cyan-400 to-sky-500' },
+          { to: '/app/tickets', label: 'Mis tickets', icon: '✉', color: 'from-violet-400 to-indigo-500' },
+          { to: '/app/proyectos', label: 'Mis Proyectos Web/TI', icon: '🚀', color: 'from-emerald-400 to-cyan-500' },
+        ],
+      },
+      {
+        section: 'Documentos & Pagos',
+        items: [
+          { to: '/app/finanzas', label: 'Mis Facturas', icon: '◈', color: 'from-emerald-500 to-lime-500' },
+          { to: '/app/cotizaciones', label: 'Cotizaciones', icon: '$', color: 'from-amber-400 to-orange-500' },
+          { to: '/app/informes', label: 'Informes', icon: '▥', color: 'from-teal-400 to-emerald-500' },
+          { to: '/app/alertas', label: 'Próximas mantenciones', icon: '◔', color: 'from-rose-400 to-orange-500' },
+        ],
+      },
+      {
+        section: 'Cuenta',
+        items: [
+          { to: '/app/equipo', label: 'Nuestro Equipo PCG', icon: '★', color: 'from-emerald-400 to-cyan-500' },
+          { to: '/app/seguridad', label: 'Cambiar Contraseña', icon: '🔑', color: 'from-amber-400 to-rose-500' },
+        ],
+      },
     ]
   }
 
   // CLIENTE_PERSONA
   return [
-    { to: '/app', label: 'Inicio', icon: '▦', color: 'from-emerald-400 to-teal-500', end: true },
-    { to: '/app/proyectos', label: 'Mis Proyectos Web', icon: '🚀', color: 'from-emerald-400 to-cyan-500' },
-    { to: '/app/equipos', label: 'Mis Equipos y Servicios', icon: '▣', color: 'from-sky-400 to-blue-500' },
-    { to: '/app/tickets', label: 'Mis tickets', icon: '✉', color: 'from-violet-400 to-indigo-500' },
-    { to: '/app/cotizaciones', label: 'Cotizaciones', icon: '$', color: 'from-amber-400 to-orange-500' },
-    { to: '/app/ot', label: 'Mis trabajos', icon: '▤', color: 'from-cyan-400 to-sky-500' },
-    { to: '/app/finanzas', label: 'Mis Boletas / Pagos', icon: '◈', color: 'from-emerald-500 to-lime-500' },
-    { to: '/app/informes', label: 'Informes', icon: '▥', color: 'from-teal-400 to-emerald-500' },
-    { to: '/app/equipo', label: 'Nuestro Equipo PCG', icon: '★', color: 'from-emerald-400 to-cyan-500' },
-    { to: '/app/seguridad', label: 'Cambiar Contraseña', icon: '🔑', color: 'from-amber-400 to-rose-500' },
+    {
+      section: 'Mi Portal',
+      items: [
+        { to: '/app', label: 'Inicio', icon: '▦', color: 'from-emerald-400 to-teal-500', end: true },
+        { to: '/app/equipos', label: 'Mis Equipos y Servicios', icon: '▣', color: 'from-sky-400 to-blue-500' },
+        { to: '/app/ot', label: 'Mis trabajos', icon: '▤', color: 'from-cyan-400 to-sky-500' },
+        { to: '/app/tickets', label: 'Mis tickets', icon: '✉', color: 'from-violet-400 to-indigo-500' },
+        { to: '/app/proyectos', label: 'Mis Proyectos Web', icon: '🚀', color: 'from-emerald-400 to-cyan-500' },
+      ],
+    },
+    {
+      section: 'Documentos & Pagos',
+      items: [
+        { to: '/app/finanzas', label: 'Mis Boletas / Pagos', icon: '◈', color: 'from-emerald-500 to-lime-500' },
+        { to: '/app/cotizaciones', label: 'Cotizaciones', icon: '$', color: 'from-amber-400 to-orange-500' },
+        { to: '/app/informes', label: 'Informes', icon: '▥', color: 'from-teal-400 to-emerald-500' },
+      ],
+    },
+    {
+      section: 'Cuenta',
+      items: [
+        { to: '/app/equipo', label: 'Nuestro Equipo PCG', icon: '★', color: 'from-emerald-400 to-cyan-500' },
+        { to: '/app/seguridad', label: 'Cambiar Contraseña', icon: '🔑', color: 'from-amber-400 to-rose-500' },
+      ],
+    },
   ]
 }
 
@@ -169,7 +216,8 @@ export default function AppLayout() {
 
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />
 
-  const nav = getNavigationForUser(user)
+  const navGroups = getNavigationGroupsForUser(user)
+  const nav = navGroups.flatMap((g) => g.items)
   const quickMobileNav = nav.filter((n) => ['/app', '/app/equipos', '/app/ot', '/app/finanzas'].includes(n.to)).slice(0, 4)
 
   return (
@@ -209,47 +257,61 @@ export default function AppLayout() {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-          {nav.map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              end={n.end}
-              title={n.label}
-              onClick={() => setOpen(false)}
-              className={({ isActive }) =>
-                cx(
-                  'group relative flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors duration-200',
-                  compact && 'lg:justify-center lg:px-2',
-                  isActive
-                    ? 'text-white'
-                    : 'text-slate-400 hover:bg-white/5 hover:text-white',
-                )
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  {isActive && (
-                    <motion.span
-                      layoutId="sidebar-active-pill"
-                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                      className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/25 via-emerald-500/10 to-sky-500/10 shadow-xs ring-1 ring-emerald-400/40"
-                    >
-                      <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-gradient-to-b from-emerald-400 to-cyan-400 shadow-[0_0_10px_#34d399]" />
-                    </motion.span>
-                  )}
-                  <span
-                    className={cx(
-                      'relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-xs font-bold text-white shadow-sm transition-transform duration-200 group-hover:scale-110 group-hover:rotate-3',
-                      n.color,
-                    )}
+        <nav className="flex-1 space-y-4 overflow-y-auto p-3">
+          {navGroups.map((group, gi) => (
+            <div key={group.section} className={cx(gi > 0 && 'border-t border-white/10 pt-3')}>
+              <div
+                className={cx(
+                  'mb-1.5 px-3 text-[10px] font-bold uppercase tracking-widest text-slate-500',
+                  compact && 'lg:hidden',
+                )}
+              >
+                {group.section}
+              </div>
+              <div className="space-y-1">
+                {group.items.map((n) => (
+                  <NavLink
+                    key={n.to}
+                    to={n.to}
+                    end={n.end}
+                    title={n.label}
+                    onClick={() => setOpen(false)}
+                    className={({ isActive }) =>
+                      cx(
+                        'group relative flex min-h-[40px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors duration-200',
+                        compact && 'lg:justify-center lg:px-2',
+                        isActive
+                          ? 'text-white'
+                          : 'text-slate-400 hover:bg-white/5 hover:text-white',
+                      )
+                    }
                   >
-                    {n.icon}
-                  </span>
-                  <span className={cx('relative z-10 truncate', compact && 'lg:hidden')}>{n.label}</span>
-                </>
-              )}
-            </NavLink>
+                    {({ isActive }) => (
+                      <>
+                        {isActive && (
+                          <motion.span
+                            layoutId="sidebar-active-pill"
+                            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                            className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/25 via-emerald-500/10 to-sky-500/10 shadow-xs ring-1 ring-emerald-400/40"
+                          >
+                            <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-gradient-to-b from-emerald-400 to-cyan-400 shadow-[0_0_10px_#34d399]" />
+                          </motion.span>
+                        )}
+                        <span
+                          className={cx(
+                            'relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-xs font-bold text-white shadow-sm transition-transform duration-200 group-hover:scale-110 group-hover:rotate-3',
+                            n.color,
+                          )}
+                        >
+                          {n.icon}
+                        </span>
+                        <span className={cx('relative z-10 truncate', compact && 'lg:hidden')}>{n.label}</span>
+                      </>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
           ))}
         </nav>
 
