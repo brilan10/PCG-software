@@ -55,9 +55,6 @@ function extractText(msg) {
 async function sendSafeText(jid, text) {
   if (!sock || !isConnected) return false
   try {
-    // Simular escritura breve para comportamiento natural
-    await sock.sendPresenceUpdate('composing', jid).catch(() => {})
-    await sleep(700)
     const sent = await sock.sendMessage(jid, { text })
     if (sent?.key?.id) {
       sentByBotIds.add(sent.key.id)

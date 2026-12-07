@@ -769,21 +769,65 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
         return waClientMenuText((string)($sess['clientName'] ?? ''));
     }
 
-    // Paso: esperando descripción para crear Ticket real en MySQL
+    // Paso 1 Ticket: Tipo de equipo o servicio
+    if (($sess['step'] ?? '') === 'client_ticket_tipo') {
+        $tipos = [
+            '1' => 'Notebook / Laptop',
+            '2' => 'PC Torre / Escritorio',
+            '3' => 'Consola (PS4/PS5/Xbox/Switch)',
+            '4' => 'Impresora / Otro equipo',
+            '5' => 'Diseño Gráfico / Web / Software',
+        ];
+        if (!isset($tipos[$norm])) {
+            return "⚠️ Por favor responde con un número del *1 al 5*:\n"
+                . "*1.* 💻 Notebook / Laptop\n"
+                . "*2.* 🖥️ PC Torre / Escritorio\n"
+                . "*3.* 🎮 Consola\n"
+                . "*4.* 🖨️ Impresora / Otro equipo\n"
+                . "*5.* 🌐 Diseño Gráfico / Página Web / Software\n\n"
+                . "_O escribe *0* para cancelar._";
+        }
+        $sess['ticketTipoEquipo'] = $tipos[$norm];
+        if ($norm === '5') {
+            $sess['ticketModelo'] = 'N/A (Servicio Digital)';
+            $sess['step'] = 'client_ticket_desc';
+            $state['clientSessions'][$chatKey] = $sess;
+            return "🌐 *{$tipos[$norm]}*\n\nCuéntame qué necesitas cotizar o desarrollar (ej: _\"Página web para mi negocio\"_ o _\"Tarjetas de presentación\"_):";
+        }
+        $sess['step'] = 'client_ticket_modelo';
+        $state['clientSessions'][$chatKey] = $sess;
+        return "💻 Elegiste: *{$tipos[$norm]}*\n\n¿Cuál es la *marca y modelo* del equipo? (ej: _HP Pavilion 15, PC Gamer Ryzen, PS5_ — o escribe *no sé* si no lo tienes a mano):";
+    }
+
+    // Paso 2 Ticket: Marca y modelo
+    if (($sess['step'] ?? '') === 'client_ticket_modelo') {
+        $sess['ticketModelo'] = trim($text);
+        $sess['step'] = 'client_ticket_desc';
+        $state['clientSessions'][$chatKey] = $sess;
+        return "🔧 Perfecto (*{$sess['ticketTipoEquipo']}* · {$sess['ticketModelo']}).\n\n"
+            . "Ahora cuéntame: *¿Qué falla presenta o qué trabajo necesitas realizarle?* (ej: _No enciende, pantalla rota, mantención, formateo_):";
+    }
+
+    // Paso 3 Ticket: Descripción de falla y guardado real en MySQL
     if (($sess['step'] ?? '') === 'client_ticket_desc') {
-        $desc = trim($text);
+        $falla = trim($text);
+        $tipoEq = (string)($sess['ticketTipoEquipo'] ?? 'Equipo');
+        $modeloEq = (string)($sess['ticketModelo'] ?? 'Por revisar');
+        $descCompleta = "Equipo: {$tipoEq} | Marca/Modelo: {$modeloEq} | Falla/Solicitud: {$falla}";
+
         $nombreCli = (string)($sess['clientName'] ?? ($pushName ?: 'Cliente WhatsApp'));
         $uid = !empty($sess['clientId'])
             ? (int)$sess['clientId']
             : waResolveOrCreateClientUser($pdo, $nombreCli, $from);
         $empId = !empty($sess['empresaId']) ? (int)$sess['empresaId'] : null;
 
-        $asunto = mb_strlen($desc, 'UTF-8') > 70 ? mb_substr($desc, 0, 67, 'UTF-8') . '...' : $desc;
-        $tkCode = waInsertTicket($pdo, $uid, $empId, "WhatsApp: {$asunto}", $desc, $nombreCli);
+        $asuntoCorto = mb_strlen($falla, 'UTF-8') > 45 ? mb_substr($falla, 0, 42, 'UTF-8') . '...' : $falla;
+        $tkCode = waInsertTicket($pdo, $uid, $empId, "{$tipoEq}: {$asuntoCorto}", $descCompleta, $nombreCli);
 
         $sess['clientId'] = $uid;
         $sess['clientName'] = $nombreCli;
         $sess['step'] = null;
+        unset($sess['ticketTipoEquipo'], $sess['ticketModelo']);
         $state['clientSessions'][$chatKey] = $sess;
 
         // Avisar al admin en la cola de salida
@@ -795,7 +839,8 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
                         $adminTel,
                         "🎫 *Nuevo Ticket creado por WhatsApp ({$tkCode})*\n"
                         . "• Cliente: *{$nombreCli}* (+{$chatKey})\n"
-                        . "• Detalle: {$desc}",
+                        . "• Equipo: *{$tipoEq}* ({$modeloEq})\n"
+                        . "• Falla/Detalle: {$falla}",
                         'new_ticket'
                     );
                 }
@@ -804,8 +849,11 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
         }
 
         return "✅ *¡Ticket {$tkCode} registrado en nuestro sistema!*\n"
-            . "Gracias *{$nombreCli}*, nuestro equipo técnico revisará tu solicitud a la brevedad.\n\n"
-            . "Responde *menu* si necesitas otra cosa o *5* para hablar directo con un asesor.";
+            . "• Cliente: *{$nombreCli}*\n"
+            . "• Equipo: *{$tipoEq}* ({$modeloEq})\n"
+            . "• Detalle: {$falla}\n\n"
+            . "Nuestro equipo técnico revisará tu caso a la brevedad. 🙌\n"
+            . "_Responde *menu* si necesitas otra cosa o *5* para hablar directo con un asesor._";
     }
 
     // Paso: esperando código de OT/equipo
@@ -872,12 +920,16 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
     }
 
     if ($norm === '2') {
-        $sess['step'] = 'client_ticket_desc';
+        $sess['step'] = 'client_ticket_tipo';
         $state['clientSessions'][$chatKey] = $sess;
         return "🛠️ *Crear Ticket de Soporte en PCG SPA*\n\n"
-            . "Cuéntame brevemente qué problema tiene tu equipo o qué servicio/diseño necesitas "
-            . "(ej: _\"Mi notebook no enciende\"_ o _\"Cotizar tarjetas de presentación\"_).\n\n"
-            . "_Escribe *0* si deseas cancelar._";
+            . "Primero dime, ¿qué tipo de equipo o servicio necesitas revisar?\n"
+            . "*1.* 💻 Notebook / Laptop\n"
+            . "*2.* 🖥️ PC Torre / Escritorio\n"
+            . "*3.* 🎮 Consola (PS4, PS5, Xbox, Switch)\n"
+            . "*4.* 🖨️ Impresora / Otro equipo\n"
+            . "*5.* 🌐 Diseño Gráfico / Página Web / Software\n\n"
+            . "_Responde con el número (o *0* para cancelar)._";
     }
 
     if ($norm === '3') {
