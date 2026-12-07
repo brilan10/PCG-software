@@ -1100,7 +1100,7 @@ if ($method === 'POST') {
             exit;
         }
 
-        $pdo = DB::conn();
+        $pdo = DB::connect();
         $admin = waFindAdminByPhone($cfg, $from);
         $reply = null;
 
