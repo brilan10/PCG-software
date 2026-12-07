@@ -1,0 +1,9 @@
+services:
+  pcg-whatsapp-bot:
+    build: .
+    container_name: pcg-whatsapp-tiny
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./auth_info:/app/auth_info

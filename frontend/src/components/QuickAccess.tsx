@@ -338,40 +338,40 @@ export default function QuickAccess() {
 
         const cuerpo = res.esNuevo
           ? `Estimado/a ${res.nombreMostrar},\n\n` +
-            `¡Te damos la más cordial bienvenida a PCG SPA (Ingeniería y Servicios TI)!\n\n` +
-            `Hemos recibido tu solicitud y creado automáticamente tu cuenta en nuestro Portal de Clientes para que puedas revisar en tiempo real el avance de tu equipo, diagnósticos técnicos y presupuestos.\n\n` +
-            `==================================================\n` +
-            `🔐 TUS DATOS DE ACCESO AL PORTAL PCG SPA:\n` +
-            `==================================================\n` +
-            `• Portal Web: http://localhost:5173/login (o tu dominio web)\n` +
-            `• Usuario (Correo): ${cleanEmail}\n` +
-            `• Contraseña temporal inicial: ${passwordFinal || 'pcg123'}\n\n` +
-            `📸 SUGERENCIA: Guarda este correo o toma una foto / captura de pantalla a tus datos de acceso para tenerlos siempre a mano.\n\n` +
-            `🔒 SEGURIDAD: Te recomendamos cambiar tu contraseña una vez que ingreses a tu portal desde la sección "Seguridad / Cambiar contraseña".\n\n` +
-            `==================================================\n` +
-            `📋 RESUMEN DE TU SOLICITUD:\n` +
-            `==================================================\n` +
-            `• Código de seguimiento: ${ticketCodigo || `OT #${otId}`}\n` +
-            `• Tipo: ${modalMode === 'HORA_NATURAL' ? 'Agendamiento de Mantención' : 'Solicitud de Ticket / Cotización'}\n` +
-            (modalMode === 'HORA_NATURAL'
-              ? `• Servicio: ${planActual.titulo} (${fmtCLP(planActual.precio)})\n• Cita: ${fmtFecha(fechaCita)} a las ${horaCita} hrs\n• Modalidad: ${modalidad === 'DOMICILIO' ? `Retiro a Domicilio (${dirTexto || 'Dirección indicada'})` : 'Entrega en Laboratorio PCG'}\n`
-              : `• Servicios requeridos:\n${srvTxt}\n• Total referencial: ${fmtCLP(totalEstimadoTicket)}\n`) +
-            `• Equipos declarados:\n${eqTxt}\n\n` +
-            `Analizaremos tu equipo y te mantendremos informado a cada paso.\n\n` +
-            `Atentamente,\n` +
-            `Equipo de Soporte y Laboratorio Técnico\n` +
-            `PCG SPA · Ingeniería & Servicios TI\n` +
-            `Teléfono / WhatsApp: +56 9 2099 3899\n` +
-            `Correo: ${d.config.email}`
+          `¡Te damos la más cordial bienvenida a PCG SPA (Ingeniería y Servicios TI)!\n\n` +
+          `Hemos recibido tu solicitud y creado automáticamente tu cuenta en nuestro Portal de Clientes para que puedas revisar en tiempo real el avance de tu equipo, diagnósticos técnicos y presupuestos.\n\n` +
+          `==================================================\n` +
+          `🔐 TUS DATOS DE ACCESO AL PORTAL PCG SPA:\n` +
+          `==================================================\n` +
+          `• Portal Web: http://localhost:5173/login (o tu dominio web)\n` +
+          `• Usuario (Correo): ${cleanEmail}\n` +
+          `• Contraseña temporal inicial: ${passwordFinal || 'pcg123'}\n\n` +
+          `📸 SUGERENCIA: Guarda este correo o toma una foto / captura de pantalla a tus datos de acceso para tenerlos siempre a mano.\n\n` +
+          `🔒 SEGURIDAD: Te recomendamos cambiar tu contraseña una vez que ingreses a tu portal desde la sección "Seguridad / Cambiar contraseña".\n\n` +
+          `==================================================\n` +
+          `📋 RESUMEN DE TU SOLICITUD:\n` +
+          `==================================================\n` +
+          `• Código de seguimiento: ${ticketCodigo || `OT #${otId}`}\n` +
+          `• Tipo: ${modalMode === 'HORA_NATURAL' ? 'Agendamiento de Mantención' : 'Solicitud de Ticket / Cotización'}\n` +
+          (modalMode === 'HORA_NATURAL'
+            ? `• Servicio: ${planActual.titulo} (${fmtCLP(planActual.precio)})\n• Cita: ${fmtFecha(fechaCita)} a las ${horaCita} hrs\n• Modalidad: ${modalidad === 'DOMICILIO' ? `Retiro a Domicilio (${dirTexto || 'Dirección indicada'})` : 'Entrega en Laboratorio PCG'}\n`
+            : `• Servicios requeridos:\n${srvTxt}\n• Total referencial: ${fmtCLP(totalEstimadoTicket)}\n`) +
+          `• Equipos declarados:\n${eqTxt}\n\n` +
+          `Analizaremos tu equipo y te mantendremos informado a cada paso.\n\n` +
+          `Atentamente,\n` +
+          `Equipo de Soporte y Laboratorio Técnico\n` +
+          `PCG SPA · Ingeniería & Servicios TI\n` +
+          `Teléfono / WhatsApp: +56 9 2099 3899\n` +
+          `Correo: ${d.config.email}`
           : `Estimado/a ${res.nombreMostrar},\n\n` +
-            `Hemos recibido correctamente tu nueva solicitud en PCG SPA.\n\n` +
-            `• Código de seguimiento: ${ticketCodigo || `OT #${otId}`}\n` +
-            `• Tipo: ${modalMode === 'HORA_NATURAL' ? 'Agendamiento de Mantención' : 'Solicitud de Ticket / Cotización'}\n` +
-            (modalMode === 'HORA_NATURAL'
-              ? `• Cita: ${fmtFecha(fechaCita)} a las ${horaCita} hrs (${modalidad === 'DOMICILIO' ? 'A Domicilio' : 'En Laboratorio'})\n`
-              : `• Total estimado: ${fmtCLP(totalEstimadoTicket)}\n`) +
-            `\nPuedes ingresar a tu portal de cliente con tu correo (${cleanEmail}) para revisar el avance en vivo.\n\n` +
-            `Atentamente,\nPCG SPA · Ingeniería y Servicios TI`
+          `Hemos recibido correctamente tu nueva solicitud en PCG SPA.\n\n` +
+          `• Código de seguimiento: ${ticketCodigo || `OT #${otId}`}\n` +
+          `• Tipo: ${modalMode === 'HORA_NATURAL' ? 'Agendamiento de Mantención' : 'Solicitud de Ticket / Cotización'}\n` +
+          (modalMode === 'HORA_NATURAL'
+            ? `• Cita: ${fmtFecha(fechaCita)} a las ${horaCita} hrs (${modalidad === 'DOMICILIO' ? 'A Domicilio' : 'En Laboratorio'})\n`
+            : `• Total estimado: ${fmtCLP(totalEstimadoTicket)}\n`) +
+          `\nPuedes ingresar a tu portal de cliente con tu correo (${cleanEmail}) para revisar el avance en vivo.\n\n` +
+          `Atentamente,\nPCG SPA · Ingeniería y Servicios TI`
 
         enviarCorreo(d, {
           tipo: 'COTIZACION',
@@ -960,11 +960,10 @@ export default function QuickAccess() {
                       )}
                     </div>
                     <input
-                      className={`w-full rounded-xl border bg-slate-800 px-3 py-2 text-sm text-white focus:outline-none ${
-                        tipoCliente === 'PERSONA'
-                          ? 'border-white/15 focus:border-emerald-400'
-                          : 'border-white/15 focus:border-indigo-400'
-                      }`}
+                      className={`w-full rounded-xl border bg-slate-800 px-3 py-2 text-sm text-white focus:outline-none ${tipoCliente === 'PERSONA'
+                        ? 'border-white/15 focus:border-emerald-400'
+                        : 'border-white/15 focus:border-indigo-400'
+                        }`}
                       value={nombre}
                       onChange={(e) => {
                         setNombre(e.target.value)
@@ -1222,8 +1221,8 @@ export default function QuickAccess() {
                             type="button"
                             onClick={() => toggleServicio(s.codigo)}
                             className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 text-left text-xs transition ${sel
-                                ? 'border-emerald-400 bg-emerald-500/20 text-white'
-                                : 'border-white/10 bg-slate-800/70 text-slate-300 hover:border-white/25'
+                              ? 'border-emerald-400 bg-emerald-500/20 text-white'
+                              : 'border-white/10 bg-slate-800/70 text-slate-300 hover:border-white/25'
                               }`}
                           >
                             <span className="flex items-start gap-1.5 pr-1">
@@ -1277,8 +1276,8 @@ export default function QuickAccess() {
                           type="button"
                           onClick={() => setPlanSel(p.id)}
                           className={`flex items-center justify-between rounded-xl border p-2.5 text-left text-xs transition ${planSel === p.id
-                              ? 'border-emerald-400 bg-emerald-500/20 text-white'
-                              : 'border-white/10 bg-slate-800/70 text-slate-300 hover:border-white/25'
+                            ? 'border-emerald-400 bg-emerald-500/20 text-white'
+                            : 'border-white/10 bg-slate-800/70 text-slate-300 hover:border-white/25'
                             }`}
                         >
                           <span className="font-semibold pr-2">{p.titulo}</span>
@@ -1305,8 +1304,8 @@ export default function QuickAccess() {
                             type="button"
                             onClick={() => setFechaCita(d)}
                             className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${fechaCita === d
-                                ? 'border-emerald-400 bg-emerald-600 text-white'
-                                : 'border-white/10 bg-slate-800 text-slate-300'
+                              ? 'border-emerald-400 bg-emerald-600 text-white'
+                              : 'border-white/10 bg-slate-800 text-slate-300'
                               }`}
                           >
                             {fmtFecha(d)}
@@ -1321,8 +1320,8 @@ export default function QuickAccess() {
                           type="button"
                           onClick={() => setHoraCita(h)}
                           className={`rounded-xl border py-1.5 text-center text-xs font-extrabold ${horaCita === h
-                              ? 'border-emerald-400 bg-emerald-600 text-white'
-                              : 'border-white/10 bg-slate-800 text-slate-300 hover:border-emerald-500/50'
+                            ? 'border-emerald-400 bg-emerald-600 text-white'
+                            : 'border-white/10 bg-slate-800 text-slate-300 hover:border-emerald-500/50'
                             }`}
                         >
                           🕒 {h}
@@ -1334,8 +1333,8 @@ export default function QuickAccess() {
                         type="button"
                         onClick={() => setModalidad('LABORATORIO')}
                         className={`rounded-xl border py-2 text-xs font-bold ${modalidad === 'LABORATORIO'
-                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                            : 'border-white/10 bg-slate-800 text-slate-400'
+                          ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                          : 'border-white/10 bg-slate-800 text-slate-400'
                           }`}
                       >
                         🏢 Llevo mi equipo al Laboratorio PCG
@@ -1344,8 +1343,8 @@ export default function QuickAccess() {
                         type="button"
                         onClick={() => setModalidad('DOMICILIO')}
                         className={`rounded-xl border py-2 text-xs font-bold ${modalidad === 'DOMICILIO'
-                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                            : 'border-white/10 bg-slate-800 text-slate-400'
+                          ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                          : 'border-white/10 bg-slate-800 text-slate-400'
                           }`}
                       >
                         🚗 Solicitar Retiro / Domicilio

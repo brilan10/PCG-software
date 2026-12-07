@@ -55,6 +55,7 @@ function getNavigationGroupsForUser(user: Usuario): NavGroup[] {
         items: [
           { to: '/app/personal', label: 'Personal & Roles', icon: '☺', color: 'from-fuchsia-400 to-pink-500' },
           { to: '/app/telegram', label: 'Bot Telegram', icon: '🤖', color: 'from-sky-400 to-emerald-500' },
+          { to: '/app/whatsapp', label: 'Bot WhatsApp', icon: '💬', color: 'from-emerald-400 to-green-600' },
           { to: '/app/correos', label: 'Auditoría Correos', icon: '✓', color: 'from-indigo-400 to-violet-500' },
           { to: '/app/equipo', label: 'Nuestro Equipo PCG', icon: '★', color: 'from-emerald-400 to-cyan-500' },
           { to: '/app/seguridad', label: 'Cambiar Contraseña', icon: '🔑', color: 'from-amber-400 to-rose-500' },

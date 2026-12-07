@@ -1,0 +1,21 @@
+{
+  "botActivo": true,
+  "apiKey": "pcg_wa_tiny_2026_secret_9842",
+  "modoClientes": true,
+  "modoAdmin": true,
+  "autoSilencioHumanoMinutos": 60,
+  "cooldownBienvenidaMinutos": 180,
+  "horarioTexto": "Lunes a Viernes 09:30 a 19:00 hrs · Sábados 10:00 a 14:00 hrs",
+  "direccionTexto": "Copiapó, Región de Atacama · Atención presencial y remota",
+  "mensajeBienvenida": "¡Hola! 👋 Bienvenido a *PCG SPA Informática & Desarrollo*.\n¿En qué te podemos ayudar hoy?\n\nResponde con el número de la opción:\n*1.* 🔍 Consultar estado de mi equipo u OT\n*2.* 💻 Servicios TI, Diseño y Páginas Web\n*3.* 📍 Horarios y contacto\n*4.* 👨‍🔧 Hablar con Brilan / Javier (atención humana)\n\n💡 _Tip: También puedes escribir directamente tu código de OT (ej: 8913) o código de equipo (ej: CER-001)._",
+  "autorizados": [
+    {
+      "id": "wa-admin-1",
+      "telefono": "+56930290082",
+      "usuarioId": 1,
+      "usuarioNombre": "Brilan Bugueño",
+      "activo": true,
+      "notas": "CEO / Admin Principal PCG SPA"
+    }
+  ]
+}

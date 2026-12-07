@@ -20,6 +20,7 @@ export type ModuloKey =
   | 'TAREAS'
   | 'EQUIPO'
   | 'TELEGRAM'
+  | 'WHATSAPP'
   | 'SEGURIDAD'
 
 export interface ModuloInfo {
@@ -158,6 +159,13 @@ export const MODULOS_CONFIG: Record<ModuloKey, ModuloInfo> = {
     icon: '🤖',
     rolesPermitidos: ['ADMIN'],
     motivoBloqueo: 'La administración del Bot de Telegram y números autorizados es exclusiva de Gerencia (ADMIN).',
+  },
+  WHATSAPP: {
+    key: 'WHATSAPP',
+    label: 'Bot WhatsApp Business (Lenovo Tiny)',
+    icon: '💬',
+    rolesPermitidos: ['ADMIN'],
+    motivoBloqueo: 'La administración del Bot de WhatsApp Business es exclusiva de Gerencia (ADMIN).',
   },
   SEGURIDAD: {
     key: 'SEGURIDAD',

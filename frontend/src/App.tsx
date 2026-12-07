@@ -18,6 +18,7 @@ import AnaliticaPage from '@/pages/app/Analitica'
 import TeamCards from '@/components/TeamCards'
 import SeguridadPage from '@/pages/app/SeguridadPage'
 import TelegramBotPage from '@/pages/app/TelegramBotPage'
+import WhatsAppBotPage from '@/pages/app/WhatsAppBotPage'
 import {
   EmpresasPage,
   PersonalPage,
@@ -220,6 +221,16 @@ export default function App() {
           element={
             <AccessGuard modulo="TELEGRAM">
               <TelegramBotPage />
+            </AccessGuard>
+          }
+        />
+
+        {/* Bot WhatsApp Business Lenovo Tiny (Exclusivo ADMIN - CEO) */}
+        <Route
+          path="whatsapp"
+          element={
+            <AccessGuard modulo="WHATSAPP">
+              <WhatsAppBotPage />
             </AccessGuard>
           }
         />
