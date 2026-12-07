@@ -289,7 +289,7 @@ function waFindClientFuzzy(PDO $pdo, string $inputName, ?string $phoneRaw = null
     return $bestScore >= 70 ? $best : null;
 }
 
-function waResolveOrCreateClientUser(PDO $pdo, string $nombreCliente, string $telefonoRaw = ''): int
+function waResolveOrCreateClientUser(PDO $pdo, string $nombreCliente, string $telefonoRaw = '', ?string $emailReal = null): int
 {
     $cleanName = trim($nombreCliente);
     if ($cleanName === '' || waNormalizeText($cleanName) === 'cliente particular') {
@@ -298,14 +298,18 @@ function waResolveOrCreateClientUser(PDO $pdo, string $nombreCliente, string $te
 
     $matched = waFindClientFuzzy($pdo, $cleanName, $telefonoRaw !== '' ? $telefonoRaw : null);
     if ($matched) {
-        return (int)$matched['id'];
+        $uid = (int)$matched['id'];
+        waUpdateClientContact($pdo, $uid, $emailReal, $telefonoRaw);
+        return $uid;
     }
 
     $normTarget = waNormalizeText($cleanName);
     $slug = preg_replace('/[^a-z0-9]+/', '.', $normTarget) ?? 'cliente';
     $slug = trim($slug, '.') ?: 'cliente';
     $nextId = ((int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM usuarios")->fetchColumn()) + 1;
-    $email = "{$slug}.{$nextId}@cliente.pcg.cl";
+    $email = ($emailReal !== null && filter_var($emailReal, FILTER_VALIDATE_EMAIL))
+        ? strtolower(trim($emailReal))
+        : "{$slug}.{$nextId}@cliente.pcg.cl";
     $telFmt = $telefonoRaw !== '' ? ('+' . waFormatDigits($telefonoRaw)) : null;
 
     try {
@@ -323,6 +327,34 @@ function waResolveOrCreateClientUser(PDO $pdo, string $nombreCliente, string $te
         return $nextId;
     } catch (Throwable $e) {
         return 1;
+    }
+}
+
+function waUpdateClientContact(PDO $pdo, int $userId, ?string $emailReal, string $telefonoRaw = ''): void
+{
+    if ($userId <= 0) {
+        return;
+    }
+    $sets = [];
+    $params = [':id' => $userId];
+
+    if ($emailReal !== null && filter_var($emailReal, FILTER_VALIDATE_EMAIL)) {
+        $sets[] = 'email = :email';
+        $params[':email'] = strtolower(trim($emailReal));
+    }
+    $digits = waFormatDigits($telefonoRaw);
+    if ($digits !== '' && strlen($digits) >= 8) {
+        $sets[] = 'telefono = :tel';
+        $params[':tel'] = '+' . $digits;
+    }
+
+    if (!empty($sets)) {
+        try {
+            $sql = 'UPDATE usuarios SET ' . implode(', ', $sets) . ' WHERE id = :id';
+            $pdo->prepare($sql)->execute($params);
+        } catch (Throwable $e) {
+            // Ignorar si hay restricción única de correo duplicado
+        }
     }
 }
 
@@ -812,26 +844,96 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
             . "Ahora cuéntame: *¿Qué falla presenta o qué trabajo necesitas realizarle?* (ej: _No enciende, pantalla rota, mantención, formateo_):";
     }
 
-    // Paso 3 Ticket: Descripción de falla y guardado real en MySQL
+    // Paso 3 Ticket: Descripción de falla -> pedir Gmail/correo
     if (($sess['step'] ?? '') === 'client_ticket_desc') {
-        $falla = trim($text);
+        $sess['ticketFalla'] = trim($text);
+        $sess['step'] = 'client_ticket_email';
+        $state['clientSessions'][$chatKey] = $sess;
+
+        $emailActual = (string)($sess['clientEmail'] ?? '');
+        $esPlaceholder = $emailActual === '' || str_ends_with($emailActual, '@cliente.pcg.cl');
+        if (!$esPlaceholder) {
+            return "📧 Tengo registrado tu correo: *{$emailActual}*.\n"
+                . "¿Te enviamos ahí tu cotización y avisos?\n\n"
+                . "Responde *1* para confirmar ese correo, o escribe tu *nuevo Gmail / correo* (o *omitir*):";
+        }
+
+        return "📧 Para enviarte la *cotización* y avisos de avance, ¿me indicas tu *correo Gmail / electrónico* por favor?\n"
+            . "_(Ej: tucorreo@gmail.com — o escribe *omitir* si prefieres solo WhatsApp)_";
+    }
+
+    // Paso 4 Ticket: Correo Gmail -> pedir o confirmar número telefónico
+    if (($sess['step'] ?? '') === 'client_ticket_email') {
+        $rawEmail = trim($text);
+        $emailActual = (string)($sess['clientEmail'] ?? '');
+        $esPlaceholder = $emailActual === '' || str_ends_with($emailActual, '@cliente.pcg.cl');
+
+        if ($norm === '1' && !$esPlaceholder) {
+            $sess['ticketEmail'] = $emailActual;
+        } elseif ($norm === 'omitir' || $norm === 'no') {
+            $sess['ticketEmail'] = null;
+        } else {
+            if (!filter_var($rawEmail, FILTER_VALIDATE_EMAIL)) {
+                return "⚠️ Ese correo no parece válido. Escríbelo completo (ej: `nombre@gmail.com`), o escribe *omitir* (o *0* para cancelar):";
+            }
+            $sess['ticketEmail'] = strtolower($rawEmail);
+        }
+
+        $sess['step'] = 'client_ticket_phone';
+        $state['clientSessions'][$chatKey] = $sess;
+
+        $telDetectado = (string)($sess['clientPhone'] ?? '');
+        if ($telDetectado === '' && str_starts_with($chatKey, '569') && strlen($chatKey) === 11) {
+            $telDetectado = '+' . $chatKey;
+        }
+        if ($telDetectado !== '') {
+            return "📱 Por último, ¿confirmas tu número de contacto *{$telDetectado}* para este ticket?\n\n"
+                . "Responde *1* para confirmar, o escribe *otro número telefónico* (ej: `+56912345678`):";
+        }
+        return "📱 Por último, ¿me indicas tu *número telefónico de contacto* (ej: `+56912345678`)?";
+    }
+
+    // Paso 5 Ticket: Teléfono -> actualizar/guardar cliente en MySQL y crear Ticket
+    if (($sess['step'] ?? '') === 'client_ticket_phone') {
+        $telDetectado = (string)($sess['clientPhone'] ?? '');
+        if ($telDetectado === '' && str_starts_with($chatKey, '569') && strlen($chatKey) === 11) {
+            $telDetectado = '+' . $chatKey;
+        }
+        $telFinal = ($norm === '1' && $telDetectado !== '') ? $telDetectado : trim($text);
+        $digitsTel = waFormatDigits($telFinal);
+        if (strlen($digitsTel) < 8) {
+            return "⚠️ Ingresa un número telefónico válido (ej: `+56912345678`) o responde *1* si quieres confirmar el actual:";
+        }
+        $telFinalFmt = '+' . $digitsTel;
+
+        $falla = (string)($sess['ticketFalla'] ?? 'Revisión general');
         $tipoEq = (string)($sess['ticketTipoEquipo'] ?? 'Equipo');
         $modeloEq = (string)($sess['ticketModelo'] ?? 'Por revisar');
-        $descCompleta = "Equipo: {$tipoEq} | Marca/Modelo: {$modeloEq} | Falla/Solicitud: {$falla}";
+        $emailFinal = !empty($sess['ticketEmail']) ? (string)$sess['ticketEmail'] : null;
 
         $nombreCli = (string)($sess['clientName'] ?? ($pushName ?: 'Cliente WhatsApp'));
-        $uid = !empty($sess['clientId'])
-            ? (int)$sess['clientId']
-            : waResolveOrCreateClientUser($pdo, $nombreCli, $from);
+        if (!empty($sess['clientId'])) {
+            $uid = (int)$sess['clientId'];
+            waUpdateClientContact($pdo, $uid, $emailFinal, $telFinalFmt);
+        } else {
+            $uid = waResolveOrCreateClientUser($pdo, $nombreCli, $telFinalFmt, $emailFinal);
+        }
         $empId = !empty($sess['empresaId']) ? (int)$sess['empresaId'] : null;
+
+        $emailMostrar = $emailFinal ?: 'No indicado';
+        $descCompleta = "Equipo: {$tipoEq} | Marca/Modelo: {$modeloEq} | Falla/Solicitud: {$falla} | Teléfono: {$telFinalFmt} | Correo: {$emailMostrar}";
 
         $asuntoCorto = mb_strlen($falla, 'UTF-8') > 45 ? mb_substr($falla, 0, 42, 'UTF-8') . '...' : $falla;
         $tkCode = waInsertTicket($pdo, $uid, $empId, "{$tipoEq}: {$asuntoCorto}", $descCompleta, $nombreCli);
 
         $sess['clientId'] = $uid;
         $sess['clientName'] = $nombreCli;
+        if ($emailFinal) {
+            $sess['clientEmail'] = $emailFinal;
+        }
+        $sess['clientPhone'] = $telFinalFmt;
         $sess['step'] = null;
-        unset($sess['ticketTipoEquipo'], $sess['ticketModelo']);
+        unset($sess['ticketTipoEquipo'], $sess['ticketModelo'], $sess['ticketFalla'], $sess['ticketEmail']);
         $state['clientSessions'][$chatKey] = $sess;
 
         // Avisar al admin en la cola de salida
@@ -842,7 +944,9 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
                     waEnqueueMessage(
                         $adminTel,
                         "🎫 *Nuevo Ticket creado por WhatsApp ({$tkCode})*\n"
-                        . "• Cliente: *{$nombreCli}* (+{$chatKey})\n"
+                        . "• Cliente: *{$nombreCli}*\n"
+                        . "• Teléfono: {$telFinalFmt}\n"
+                        . "• Correo: {$emailMostrar}\n"
                         . "• Equipo: *{$tipoEq}* ({$modeloEq})\n"
                         . "• Falla/Detalle: {$falla}",
                         'new_ticket'
@@ -854,9 +958,11 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
 
         return "✅ *¡Ticket {$tkCode} registrado en nuestro sistema!*\n"
             . "• Cliente: *{$nombreCli}*\n"
+            . "• Teléfono: {$telFinalFmt}\n"
+            . "• Correo: {$emailMostrar}\n"
             . "• Equipo: *{$tipoEq}* ({$modeloEq})\n"
             . "• Detalle: {$falla}\n\n"
-            . "Nuestro equipo técnico revisará tu caso a la brevedad. 🙌\n"
+            . "Tus datos quedaron guardados/actualizados en *PCG SPA* para enviarte tu cotización. 🙌\n"
             . "_Responde *menu* si necesitas otra cosa o *5* para hablar directo con un asesor._";
     }
 
@@ -971,6 +1077,8 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
         if ($matched) {
             $sess['clientId'] = (int)$matched['id'];
             $sess['clientName'] = (string)$matched['nombre'];
+            $sess['clientEmail'] = (string)($matched['email'] ?? '');
+            $sess['clientPhone'] = (string)($matched['telefono'] ?? '');
             $sess['empresaId'] = !empty($matched['empresa_id']) ? (int)$matched['empresa_id'] : null;
             $sess['step'] = null;
             $state['clientSessions'][$chatKey] = $sess;
@@ -1016,6 +1124,8 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
             if ($byPhone) {
                 $sess['clientId'] = (int)$byPhone['id'];
                 $sess['clientName'] = (string)$byPhone['nombre'];
+                $sess['clientEmail'] = (string)($byPhone['email'] ?? '');
+                $sess['clientPhone'] = (string)($byPhone['telefono'] ?? '');
                 $sess['empresaId'] = !empty($byPhone['empresa_id']) ? (int)$byPhone['empresa_id'] : null;
             }
         }
