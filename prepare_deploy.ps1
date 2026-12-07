@@ -1,4 +1,4 @@
-# prepare_deploy.ps1 - Script de Construccion y Empaquetado para Despliegue en WebHost Chile / cPanel
+﻿# prepare_deploy.ps1 - Script de Construccion y Empaquetado para Despliegue en WebHost Chile / cPanel
 $ErrorActionPreference = "Stop"
 $Workspace = $PSScriptRoot
 $DeploydDir = "$Workspace\deployd"
@@ -369,16 +369,13 @@ CLIENTES CORPORATIVOS Y PERSONAS:
 
 Set-Content -Path "$DeploydDir\CREDENCIALES_PRODUCCION.txt" -Value $credenciales -Encoding UTF8
 
-# 7. Generar archivo comprimido deploy.zip a partir de deployd/ listo para cPanel
-Write-Host "`nComprimiendo archivo deploy.zip desde deployd/..." -ForegroundColor Yellow
-if (Test-Path $ZipPath) { Remove-Item -Force $ZipPath }
-Compress-Archive -Path "$DeploydDir\*" -DestinationPath $ZipPath -Force
-
-$zipSize = (Get-Item $ZipPath).Length / 1MB
+# 7. No generar deploy.zip (el usuario trabaja únicamente con la carpeta deployd/)
+if (Test-Path $ZipPath) {
+    Remove-Item -Force $ZipPath
+}
 
 Write-Host "`n==========================================================" -ForegroundColor Green
 Write-Host "  DESPLIEGUE GENERADO CON EXITO PARA WEBHOST CHILE" -ForegroundColor Green
 Write-Host "  Carpeta de despliegue oficial unica: $DeploydDir" -ForegroundColor Green
-Write-Host "  Archivo ZIP para cPanel:              $ZipPath ($("{0:N2}" -f $zipSize) MB)" -ForegroundColor Green
 Write-Host "  Base de Datos con BCRYPT:             $DeploydDir\database_pcg_software.sql" -ForegroundColor Green
 Write-Host "==========================================================" -ForegroundColor Green
