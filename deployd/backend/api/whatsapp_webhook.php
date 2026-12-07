@@ -1,20 +1,20 @@
 <?php
 /**
- * PCG SPA - Bot de WhatsApp (Conector Lenovo Tiny + Panel Admin + Cola de Salida)
+ * PCG SPA - Bot de WhatsApp Business "Fernanda Saúl" (Conector Lenovo Tiny + MySQL)
  *
- * Arquitectura Opción A:
- * - El servicio Node.js (Baileys) corre 24/7 en la Lenovo Tiny del usuario.
- * - Se conecta por HTTPS saliente a este endpoint usando X-PCG-WA-KEY (sin abrir puertos en el router).
- * - Soporta:
- *   1) GET / PUT desde el Panel Web (/app/whatsapp) para configuración, autorizados y estado en vivo.
- *   2) POST action=heartbeat: la Lenovo Tiny reporta si está conectada, número vinculado y última actividad.
- *   3) POST action=incoming: procesa mensajes de WhatsApp (Modo Admin + Modo Clientes con consulta OT/Equipo).
- *      Si isFromMe=true (humano respondió desde el celular), silencia el bot en ese chat automáticamente.
- *   4) POST action=poll_outbox / ack_outbox: entrega mensajes encolados (ej. avisos o pruebas desde la web).
- *   5) POST action=enqueue: permite encolar un mensaje saliente desde el panel web o acciones del sistema.
+ * Funcionalidades:
+ * - Saludo dinámico según hora de Chile (Buenos días / Buenas tardes / Buenas noches) como Fernanda Saúl.
+ * - Verificación de cliente por teléfono o por Nombre y Ambos Apellidos con búsqueda tolerante
+ *   a mayúsculas, tildes y 1-2 errores tipográficos (Levenshtein + tokens).
+ * - Modo Clientes (MySQL real): consulta estado de OTs/Equipos, crea Tickets reales en `tickets`,
+ *   informa servicios/horarios y deriva a atención humana (Brilan / Javier) con auto-silencio.
+ * - Modo Admin (MySQL real): consulta Caja, OTs activas, Programas Preventivos, busca equipos/OTs
+ *   y permite registrar Ingresos, Gastos y Órdenes de Trabajo (OT) mediante opciones paso a paso.
  */
 
 declare(strict_types=1);
+
+date_default_timezone_set('America/Santiago');
 
 require_once __DIR__ . '/../config/cors.php';
 require_once __DIR__ . '/../config/db.php';
@@ -34,7 +34,7 @@ function waGetConfig(): array
         'cooldownBienvenidaMinutos' => 180,
         'horarioTexto' => 'Lunes a Viernes 09:30 a 19:00 hrs · Sábados 10:00 a 14:00 hrs',
         'direccionTexto' => 'Copiapó, Región de Atacama · Atención presencial y remota',
-        'mensajeBienvenida' => "¡Hola! 👋 Bienvenido a *PCG SPA Informática & Desarrollo*.\n¿En qué te podemos ayudar hoy?\n\nResponde con el número de la opción:\n*1.* 🔍 Consultar estado de mi equipo u OT\n*2.* 💻 Servicios TI, Diseño y Páginas Web\n*3.* 📍 Horarios y contacto\n*4.* 👨‍🔧 Hablar con Brilan / Javier (atención humana)\n\n💡 _Tip: También puedes escribir directamente tu código de OT (ej: 8913) o código de equipo (ej: CER-001)._",
+        'mensajeBienvenida' => "Soy *Fernanda Saúl*, Asistente Virtual de *PCG SPA Informática & Desarrollo*.\n¿En qué te puedo ayudar hoy?\n\nResponde con el número de la opción:\n*1.* 🔍 Consultar estado de mi equipo u OT\n*2.* 🛠️ Solicitar Soporte / Crear Ticket\n*3.* 💻 Servicios TI, Diseño y Páginas Web\n*4.* 📍 Horarios y contacto\n*5.* 👨‍🔧 Hablar con Brilan / Javier (atención humana)",
         'autorizados' => [],
     ];
     if (file_exists(PCG_WA_CONFIG_FILE)) {
@@ -72,9 +72,20 @@ function waSaveJsonFile(string $file, array $data): void
     @file_put_contents($file, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 }
 
+function waGreetingByHour(): string
+{
+    $h = (int)date('G');
+    if ($h >= 5 && $h < 12) {
+        return '¡Buenos días! ☀️';
+    }
+    if ($h >= 12 && $h < 20) {
+        return '¡Buenas tardes! 🌤️';
+    }
+    return '¡Buenas noches! 🌙';
+}
+
 function waNormalizePhone(string $raw): string
 {
-    // Quitar sufijo JID de WhatsApp si viene (ej: 56930290082@s.whatsapp.net o :12@s.whatsapp.net)
     $clean = preg_replace('/@.*$/', '', $raw) ?? $raw;
     $clean = preg_replace('/:.*$/', '', $clean) ?? $clean;
     $digits = preg_replace('/[^\d]/', '', $clean) ?? '';
@@ -117,22 +128,10 @@ function waNormalizeText(string $str): string
     return trim(preg_replace('/\s+/', ' ', $s) ?? $s);
 }
 
-function waLoadDbState(): array
+function waParseMonto(string $raw): int
 {
-    try {
-        $pdo = DB::conn();
-        $stmt = $pdo->query('SELECT payload FROM pcg_state WHERE id = 1 LIMIT 1');
-        $row = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : null;
-        if ($row && !empty($row['payload'])) {
-            $decoded = json_decode((string)$row['payload'], true);
-            if (is_array($decoded)) {
-                return $decoded;
-            }
-        }
-    } catch (Throwable $e) {
-        // Fallback silencioso
-    }
-    return [];
+    $digits = preg_replace('/[^\d]/', '', $raw) ?? '';
+    return $digits === '' ? 0 : (int)$digits;
 }
 
 function waEnqueueMessage(string $to, string $text, string $source = 'system'): array
@@ -162,6 +161,7 @@ function waEstadoOtLabel(string $estado): string
         'EN_REPARACION' => '🔧 En Reparación / Proceso',
         'LISTO_PARA_ENTREGA' => '✅ ¡LISTO PARA RETIRO / ENTREGA!',
         'ENTREGADO' => '🎉 Entregado',
+        'CANCELADA' => '❌ Cancelado',
         'CANCELADO' => '❌ Cancelado',
     ];
     return $map[$estado] ?? $estado;
@@ -185,96 +185,495 @@ function waFindAdminByPhone(array $cfg, string $phoneRaw): ?array
     return null;
 }
 
-function waHandleAdminCommand(string $text, array $admin, array $db): string
+/**
+ * Busca un cliente en `usuarios` tolerando mayúsculas, tildes y 1-2 errores tipográficos.
+ */
+function waFindClientFuzzy(PDO $pdo, string $inputName, ?string $phoneRaw = null): ?array
 {
-    $norm = waNormalizeText($text);
-    $ots = is_array($db['ots'] ?? null) ? $db['ots'] : [];
-    $movs = is_array($db['movimientos'] ?? null) ? $db['movimientos'] : [];
-    $equipos = is_array($db['equipos'] ?? null) ? $db['equipos'] : [];
-    $usuarios = is_array($db['usuarios'] ?? null) ? $db['usuarios'] : [];
-    $programas = is_array($db['programas'] ?? null) ? $db['programas'] : [];
-    $empresas = is_array($db['empresas'] ?? null) ? $db['empresas'] : [];
-
-    if ($norm === '1' || str_contains($norm, 'caja') || str_contains($norm, 'finanza') || str_contains($norm, 'plata')) {
-        $ingresos = 0;
-        $gastos = 0;
-        $hoy = date('Y-m-d');
-        $ingHoy = 0;
-        foreach ($movs as $m) {
-            $monto = (int)($m['monto'] ?? 0);
-            if (($m['tipo'] ?? '') === 'INGRESO') {
-                $ingresos += $monto;
-                if (($m['fecha'] ?? '') === $hoy) {
-                    $ingHoy += $monto;
-                }
-            } elseif (($m['tipo'] ?? '') === 'GASTO') {
-                $gastos += $monto;
-            }
-        }
-        $saldo = $ingresos - $gastos;
-        return "📊 *Resumen Caja PCG SPA*\n"
-            . "• Saldo neto actual: *" . waFmtClp($saldo) . "*\n"
-            . "• Ingresos acumulados: " . waFmtClp($ingresos) . "\n"
-            . "• Gastos acumulados: " . waFmtClp($gastos) . "\n"
-            . "• Ingresos de hoy ({$hoy}): *" . waFmtClp($ingHoy) . "*\n\n"
-            . "_Responde *menu* para volver a las opciones._";
+    try {
+        $rows = $pdo->query(
+            "SELECT u.id, u.nombre, u.email, u.telefono, u.rol, u.empresa_id, e.razon_social
+             FROM usuarios u
+             LEFT JOIN empresas e ON e.id = u.empresa_id
+             WHERE u.rol IN ('CLIENTE_PERSONA', 'CLIENTE_EMPRESA')"
+        )->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        return null;
     }
 
-    if ($norm === '2' || $norm === '3' || $norm === 'ot' || $norm === 'ots') {
-        $activas = array_values(array_filter($ots, function ($o) {
-            $e = (string)($o['estado'] ?? '');
-            return !in_array($e, ['ENTREGADO', 'CANCELADO'], true);
-        }));
+    // 1. Coincidencia directa por teléfono si se proporcionó
+    if ($phoneRaw !== null) {
+        $phoneNorm = waNormalizePhone($phoneRaw);
+        if ($phoneNorm !== '') {
+            foreach ($rows as $r) {
+                $dbPhone = waNormalizePhone((string)($r['telefono'] ?? ''));
+                if ($dbPhone !== '' && $dbPhone === $phoneNorm) {
+                    return $r;
+                }
+            }
+        }
+    }
+
+    $normIn = waNormalizeText($inputName);
+    if (strlen($normIn) < 3) {
+        return null;
+    }
+    $inTokens = array_values(array_filter(explode(' ', $normIn), fn($t) => strlen($t) >= 2));
+
+    $best = null;
+    $bestScore = 0;
+
+    foreach ($rows as $r) {
+        $normDb = waNormalizeText((string)($r['nombre'] ?? ''));
+        if ($normDb === '') {
+            continue;
+        }
+
+        // Coincidencia exacta normalizada
+        if ($normIn === $normDb) {
+            return $r;
+        }
+
+        // Levenshtein sobre nombre completo (tolera hasta 2 errores tipográficos)
+        $distFull = levenshtein($normIn, $normDb);
+        if ($distFull <= 2 && strlen($normDb) >= 6) {
+            $score = 95 - ($distFull * 5);
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $best = $r;
+            }
+            continue;
+        }
+
+        // Coincidencia palabra por palabra (ej: "jaime bugueno" vs "Jaime Bugueño Flores")
+        $dbTokens = array_values(array_filter(explode(' ', $normDb), fn($t) => strlen($t) >= 2));
+        if (empty($inTokens) || empty($dbTokens)) {
+            continue;
+        }
+
+        $matchedTokens = 0;
+        $totalPenalty = 0;
+        foreach ($inTokens as $it) {
+            $tokenMatched = false;
+            $minD = 99;
+            foreach ($dbTokens as $dt) {
+                if ($it === $dt) {
+                    $tokenMatched = true;
+                    $minD = 0;
+                    break;
+                }
+                $maxAllowed = strlen($dt) >= 6 ? 2 : 1;
+                $d = levenshtein($it, $dt);
+                if ($d <= $maxAllowed && $d < $minD) {
+                    $tokenMatched = true;
+                    $minD = $d;
+                }
+            }
+            if ($tokenMatched) {
+                $matchedTokens++;
+                $totalPenalty += $minD;
+            }
+        }
+
+        // Exigir al menos 2 palabras coincidentes (nombre + apellido) o 100% si el nombre en BD tiene 1 palabra
+        $required = count($inTokens) >= 2 ? 2 : 1;
+        if ($matchedTokens >= $required && $matchedTokens === count($inTokens)) {
+            $score = 85 - ($totalPenalty * 4);
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $best = $r;
+            }
+        }
+    }
+
+    return $bestScore >= 70 ? $best : null;
+}
+
+function waResolveOrCreateClientUser(PDO $pdo, string $nombreCliente, string $telefonoRaw = ''): int
+{
+    $cleanName = trim($nombreCliente);
+    if ($cleanName === '' || waNormalizeText($cleanName) === 'cliente particular') {
+        $cleanName = 'Cliente Particular';
+    }
+
+    $matched = waFindClientFuzzy($pdo, $cleanName, $telefonoRaw !== '' ? $telefonoRaw : null);
+    if ($matched) {
+        return (int)$matched['id'];
+    }
+
+    $normTarget = waNormalizeText($cleanName);
+    $slug = preg_replace('/[^a-z0-9]+/', '.', $normTarget) ?? 'cliente';
+    $slug = trim($slug, '.') ?: 'cliente';
+    $nextId = ((int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM usuarios")->fetchColumn()) + 1;
+    $email = "{$slug}.{$nextId}@cliente.pcg.cl";
+    $telFmt = $telefonoRaw !== '' ? ('+' . waFormatDigits($telefonoRaw)) : null;
+
+    try {
+        $stmt = $pdo->prepare(
+            "INSERT INTO usuarios (id, nombre, email, password, rol, rol_etiqueta, telefono, color, activo)
+             VALUES (:id, :nombre, :email, :pass, 'CLIENTE_PERSONA', '👤 Cliente Particular (B2C)', :tel, '#10b981', 1)"
+        );
+        $stmt->execute([
+            ':id' => $nextId,
+            ':nombre' => $cleanName,
+            ':email' => $email,
+            ':pass' => password_hash('pcg123', PASSWORD_BCRYPT),
+            ':tel' => $telFmt,
+        ]);
+        return $nextId;
+    } catch (Throwable $e) {
+        return 1;
+    }
+}
+
+function waInsertMovimiento(PDO $pdo, array $data, int $tecnicoId, string $autorNombre, ?int $otId = null): int
+{
+    $nextId = ((int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM movimientos")->fetchColumn()) + 1;
+    $cols = $pdo->query("SHOW COLUMNS FROM movimientos")->fetchAll(PDO::FETCH_COLUMN);
+
+    $row = [
+        'id' => $nextId,
+        'fecha' => date('Y-m-d'),
+        'tipo' => $data['tipo'], // INGRESO | EGRESO
+        'rubro' => $data['tipo'] === 'INGRESO' ? 'SERVICIO_TECNICO' : 'OPERACION_TALLER',
+        'categoria' => $data['tipo'] === 'INGRESO' ? 'Ingreso Bot WhatsApp' : 'Gasto Bot WhatsApp',
+        'concepto' => $data['concepto'],
+        'contraparte' => $data['contraparte'] ?: 'Cliente Particular',
+        'monto' => (int)$data['monto'],
+        'metodo' => $data['metodo'] ?: 'TRANSFERENCIA',
+        'conciliado_banco' => 1,
+    ];
+    if ($otId !== null && in_array('ot_id', $cols, true)) {
+        $row['ot_id'] = $otId;
+    }
+    if (in_array('tecnico_id', $cols, true)) {
+        $row['tecnico_id'] = $tecnicoId;
+    }
+    if (in_array('notas', $cols, true)) {
+        $row['notas'] = "Registrado vía Bot WhatsApp (Fernanda Saúl) por {$autorNombre}";
+    }
+
+    $fields = array_keys($row);
+    $placeholders = array_map(fn($f) => ':' . $f, $fields);
+    $sql = 'INSERT INTO movimientos (' . implode(', ', $fields) . ') VALUES (' . implode(', ', $placeholders) . ')';
+    $params = [];
+    foreach ($row as $k => $v) {
+        $params[':' . $k] = $v;
+    }
+    $pdo->prepare($sql)->execute($params);
+    return $nextId;
+}
+
+function waInsertOt(PDO $pdo, array $data, int $tecnicoId, string $autorNombre): array
+{
+    $nextId = ((int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM ots")->fetchColumn()) + 1;
+    $cols = $pdo->query("SHOW COLUMNS FROM ots")->fetchAll(PDO::FETCH_COLUMN);
+    $codigo = 'PCG-' . date('Y') . '-' . str_pad((string)(8900 + $nextId), 4, '0', STR_PAD_LEFT);
+    $hoy = date('Y-m-d');
+    $ahora = date('Y-m-d H:i:s');
+
+    $clienteNombre = trim((string)($data['cliente'] ?? 'Cliente Particular'));
+    $matched = $clienteNombre !== '' && waNormalizeText($clienteNombre) !== 'cliente particular'
+        ? waFindClientFuzzy($pdo, $clienteNombre)
+        : null;
+    $empresaId = $matched && !empty($matched['empresa_id']) ? (int)$matched['empresa_id'] : null;
+    $ownerUserId = $matched ? (int)$matched['id'] : waResolveOrCreateClientUser($pdo, $clienteNombre);
+
+    $historial = [
+        [
+            'fecha' => date('Y-m-d H:i'),
+            'estado' => 'RECIBIDO',
+            'nota' => "OT creada desde WhatsApp (Fernanda Saúl) por {$autorNombre}",
+        ],
+    ];
+
+    $row = [
+        'id' => $nextId,
+        'codigo' => $codigo,
+        'origen' => 'WHATSAPP',
+        'usuario_id' => $ownerUserId,
+        'empresa_id' => $empresaId,
+        'titulo' => $data['titulo'],
+        'descripcion' => "Cliente: {$clienteNombre}. {$data['titulo']}",
+        'tipo' => 'MANTENIMIENTO',
+        'prioridad' => 'MEDIA',
+        'estado' => 'RECIBIDO',
+        'tecnico_id' => $tecnicoId,
+        'inicio' => $hoy,
+        'fin' => $hoy,
+        'modalidad_atencion' => $data['modalidad'] ?? 'TALLER',
+        'equipo_ids' => json_encode([], JSON_UNESCAPED_UNICODE),
+        'total' => (int)($data['monto'] ?? 0),
+        'estado_pago' => !empty($data['pagado']) ? 'PAGADA' : 'PENDIENTE',
+        'historial' => json_encode($historial, JSON_UNESCAPED_UNICODE),
+        'comentarios' => json_encode([], JSON_UNESCAPED_UNICODE),
+        'creado' => $ahora,
+    ];
+
+    $filtered = [];
+    foreach ($row as $k => $v) {
+        if (in_array($k, $cols, true)) {
+            $filtered[$k] = $v;
+        }
+    }
+
+    $fields = array_keys($filtered);
+    $placeholders = array_map(fn($f) => ':' . $f, $fields);
+    $sql = 'INSERT INTO ots (' . implode(', ', $fields) . ') VALUES (' . implode(', ', $placeholders) . ')';
+    $params = [];
+    foreach ($filtered as $k => $v) {
+        $params[':' . $k] = $v;
+    }
+    $pdo->prepare($sql)->execute($params);
+
+    return ['id' => $nextId, 'codigo' => $codigo, 'clienteReal' => $matched['nombre'] ?? $clienteNombre];
+}
+
+function waInsertTicket(PDO $pdo, int $usuarioId, ?int $empresaId, string $asunto, string $descripcion, string $clienteNombre): string
+{
+    $nextId = ((int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM tickets")->fetchColumn()) + 1;
+    $cols = $pdo->query("SHOW COLUMNS FROM tickets")->fetchAll(PDO::FETCH_COLUMN);
+    $codigo = 'TK-' . str_pad((string)(1000 + $nextId), 4, '0', STR_PAD_LEFT);
+    $ahora = date('Y-m-d H:i:s');
+
+    $mensajes = [
+        [
+            'autor' => $clienteNombre,
+            'rol' => 'CLIENTE',
+            'fecha' => date('Y-m-d H:i'),
+            'texto' => $descripcion,
+        ],
+    ];
+
+    $row = [
+        'id' => $nextId,
+        'codigo' => $codigo,
+        'usuario_id' => $usuarioId,
+        'empresa_id' => $empresaId,
+        'tipo' => 'SOPORTE',
+        'asunto' => $asunto,
+        'descripcion' => $descripcion,
+        'equipo_ids' => json_encode([], JSON_UNESCAPED_UNICODE),
+        'cant_equipos' => 1,
+        'estado' => 'ABIERTO',
+        'modalidad' => 'WHATSAPP',
+        'mensajes' => json_encode($mensajes, JSON_UNESCAPED_UNICODE),
+        'creado' => $ahora,
+    ];
+
+    $filtered = [];
+    foreach ($row as $k => $v) {
+        if (in_array($k, $cols, true)) {
+            $filtered[$k] = $v;
+        }
+    }
+
+    $fields = array_keys($filtered);
+    $placeholders = array_map(fn($f) => ':' . $f, $fields);
+    $sql = 'INSERT INTO tickets (' . implode(', ', $fields) . ') VALUES (' . implode(', ', $placeholders) . ')';
+    $params = [];
+    foreach ($filtered as $k => $v) {
+        $params[':' . $k] = $v;
+    }
+    $pdo->prepare($sql)->execute($params);
+    return $codigo;
+}
+
+function waAdminMenuText(string $nombre): string
+{
+    $saludo = waGreetingByHour();
+    return "{$saludo} *{$nombre}* 👩‍💼\n"
+        . "Soy *Fernanda Saúl*, Asistente Virtual de *PCG SPA* (Modo Admin).\n\n"
+        . "Elige una opción respondiendo con el número:\n"
+        . "*1.* 📊 Ver Caja y Finanzas de hoy\n"
+        . "*2.* 📋 Ver OTs Activas\n"
+        . "*3.* 💰 Registrar Ingreso en Finanzas *(guarda en la web)*\n"
+        . "*4.* 💸 Registrar Gasto en Finanzas *(guarda en la web)*\n"
+        . "*5.* 🛠️ Crear Nueva Orden de Trabajo (OT) *(guarda en la web)*\n"
+        . "*6.* 🔔 Resumen Programas Preventivos\n"
+        . "*buscar <texto>* — Buscar OT o equipo (ej: `buscar 8913`)";
+}
+
+function waHandleAdminCommand(PDO $pdo, string $chatKey, string $text, array $admin, array &$state): string
+{
+    $norm = waNormalizeText($text);
+    $nombre = (string)($admin['usuarioNombre'] ?? 'Admin');
+    $tecnicoId = (int)($admin['usuarioId'] ?? 1);
+    $sess = $state['adminSessions'][$chatKey] ?? null;
+
+    if ($norm === '0' || $norm === 'cancelar' || $norm === 'salir') {
+        unset($state['adminSessions'][$chatKey]);
+        return "❌ Operación cancelada.\n\n" . waAdminMenuText($nombre);
+    }
+
+    // Flujos paso a paso que ESCRIBEN en MySQL
+    if (is_array($sess) && !empty($sess['step'])) {
+        $step = $sess['step'];
+
+        // --- FLUJO MOVIMIENTO (INGRESO / EGRESO) ---
+        if ($step === 'mov_concepto') {
+            $sess['concepto'] = trim($text);
+            $sess['step'] = 'mov_monto';
+            $state['adminSessions'][$chatKey] = $sess;
+            return "💵 ¿Cuál es el *monto* en pesos CLP? (ej: `25000`)";
+        }
+        if ($step === 'mov_monto') {
+            $monto = waParseMonto($text);
+            if ($monto <= 0) {
+                return "⚠️ Ingresa un monto válido mayor a 0 (ej: `25000`), o *0* para cancelar.";
+            }
+            $sess['monto'] = $monto;
+            $sess['step'] = 'mov_metodo';
+            $state['adminSessions'][$chatKey] = $sess;
+            return "💳 Elige el método de pago:\n*1.* 🏦 Transferencia\n*2.* 💵 Efectivo\n*3.* 💳 Débito / Crédito";
+        }
+        if ($step === 'mov_metodo') {
+            $metMap = ['1' => 'TRANSFERENCIA', '2' => 'EFECTIVO', '3' => 'TARJETA'];
+            $metodo = $metMap[$norm] ?? 'TRANSFERENCIA';
+            $movId = waInsertMovimiento($pdo, [
+                'tipo' => $sess['tipo'],
+                'concepto' => $sess['concepto'],
+                'contraparte' => $sess['tipo'] === 'INGRESO' ? 'Cliente WhatsApp' : 'Proveedor / Taller',
+                'monto' => $sess['monto'],
+                'metodo' => $metodo,
+            ], $tecnicoId, $nombre);
+            unset($state['adminSessions'][$chatKey]);
+            $emoji = $sess['tipo'] === 'INGRESO' ? '🟢 💰' : '🔴 💸';
+            $label = $sess['tipo'] === 'INGRESO' ? 'Ingreso' : 'Gasto';
+            return "✅ *{$emoji} {$label} guardado en la web (#{$movId})*\n"
+                . "• Concepto: *{$sess['concepto']}*\n"
+                . "• Monto: *" . waFmtClp((int)$sess['monto']) . "* ({$metodo})\n"
+                . "• Responsable: {$nombre}\n\n"
+                . "_Responde *menu* para más opciones._";
+        }
+
+        // --- FLUJO CREAR OT ---
+        if ($step === 'ot_titulo') {
+            $sess['titulo'] = trim($text);
+            $sess['step'] = 'ot_modalidad';
+            $state['adminSessions'][$chatKey] = $sess;
+            return "📍 ¿Cuál es la modalidad de atención?\n*1.* 🔧 En Taller\n*2.* 🚗 A Domicilio / Remoto";
+        }
+        if ($step === 'ot_modalidad') {
+            $sess['modalidad'] = $norm === '2' ? 'DOMICILIO' : 'TALLER';
+            $sess['step'] = 'ot_cliente';
+            $state['adminSessions'][$chatKey] = $sess;
+            return "👤 Escribe el *nombre y apellido del cliente* (ej: `Jaime Bugueño`), o escribe *particular* si es genérico:";
+        }
+        if ($step === 'ot_cliente') {
+            $sess['cliente'] = ($norm === 'particular' || $norm === 'omitir') ? 'Cliente Particular' : trim($text);
+            $sess['step'] = 'ot_monto';
+            $state['adminSessions'][$chatKey] = $sess;
+            return "💵 ¿Cuál es el *valor estimado o cobrado* en CLP? (ej: `15000`, o `0` por definir)";
+        }
+        if ($step === 'ot_monto') {
+            $sess['monto'] = waParseMonto($text);
+            $sess['step'] = 'ot_finanzas';
+            $state['adminSessions'][$chatKey] = $sess;
+            return "💼 ¿Cómo deseas guardar esta OT en la web?\n"
+                . "*1.* ✅ Solo crear la OT (pago pendiente)\n"
+                . "*2.* 💰 Crear OT + Sumar Ingreso a Finanzas (" . waFmtClp((int)$sess['monto']) . ")";
+        }
+        if ($step === 'ot_finanzas') {
+            $sumarFinanzas = $norm === '2' && (int)$sess['monto'] > 0;
+            $sess['pagado'] = $sumarFinanzas;
+            $resOt = waInsertOt($pdo, $sess, $tecnicoId, $nombre);
+            if ($sumarFinanzas) {
+                waInsertMovimiento($pdo, [
+                    'tipo' => 'INGRESO',
+                    'concepto' => "OT {$resOt['codigo']} · {$sess['titulo']}",
+                    'contraparte' => $resOt['clienteReal'],
+                    'monto' => $sess['monto'],
+                    'metodo' => 'TRANSFERENCIA',
+                ], $tecnicoId, $nombre, (int)$resOt['id']);
+            }
+            unset($state['adminSessions'][$chatKey]);
+            return "✅ *🛠️ Orden de Trabajo creada en la web!*\n"
+                . "• Código: *{$resOt['codigo']}*\n"
+                . "• Trabajo: {$sess['titulo']}\n"
+                . "• Cliente: *{$resOt['clienteReal']}*\n"
+                . "• Modalidad: {$sess['modalidad']}\n"
+                . "• Valor: *" . waFmtClp((int)$sess['monto']) . "*\n"
+                . ($sumarFinanzas ? "• 🟢 Ingreso sumado automáticamente a Finanzas.\n" : "• ⏳ Pago pendiente.\n")
+                . "\n_Responde *menu* para volver._";
+        }
+    }
+
+    // Comandos directos del Menú Admin
+    if ($norm === '1' || str_contains($norm, 'caja') || str_contains($norm, 'finanza')) {
+        $ing = (int)$pdo->query("SELECT COALESCE(SUM(monto), 0) FROM movimientos WHERE tipo = 'INGRESO'")->fetchColumn();
+        $egr = (int)$pdo->query("SELECT COALESCE(SUM(monto), 0) FROM movimientos WHERE tipo = 'EGRESO'")->fetchColumn();
+        $hoy = date('Y-m-d');
+        $stHoy = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN tipo='INGRESO' THEN monto ELSE -monto END), 0) FROM movimientos WHERE fecha = :f");
+        $stHoy->execute([':f' => $hoy]);
+        $netoHoy = (int)$stHoy->fetchColumn();
+
+        return "📊 *Resumen Caja PCG SPA*\n"
+            . "• Saldo neto actual: *" . waFmtClp($ing - $egr) . "*\n"
+            . "• Ingresos acumulados: " . waFmtClp($ing) . "\n"
+            . "• Gastos acumulados: " . waFmtClp($egr) . "\n"
+            . "• Neto de hoy ({$hoy}): *" . waFmtClp($netoHoy) . "*\n\n"
+            . "_Responde *menu* para volver o *3* para registrar un ingreso._";
+    }
+
+    if ($norm === '2' || $norm === 'ot' || $norm === 'ots') {
+        $activas = $pdo->query(
+            "SELECT codigo, titulo, estado, total FROM ots WHERE estado NOT IN ('ENTREGADO', 'CANCELADA', 'CANCELADO') ORDER BY id DESC LIMIT 8"
+        )->fetchAll(PDO::FETCH_ASSOC);
         if (empty($activas)) {
             return "✅ No hay Órdenes de Trabajo pendientes en este momento.";
         }
-        $slice = array_slice($activas, 0, 8);
-        $lines = ["📋 *Órdenes de Trabajo Activas (" . count($activas) . "):*"];
-        foreach ($slice as $o) {
-            $cod = (string)($o['codigo'] ?? ('OT-' . ($o['id'] ?? '')));
-            $tit = (string)($o['titulo'] ?? 'Sin título');
-            $est = waEstadoOtLabel((string)($o['estado'] ?? 'RECIBIDO'));
-            $val = waFmtClp((int)($o['monto'] ?? $o['costoEstimado'] ?? 0));
-            $lines[] = "• *{$cod}* — {$tit}\n  {$est} · {$val}";
-        }
-        if (count($activas) > 8) {
-            $lines[] = "\n_...y " . (count($activas) - 8) . " más en el portal web._";
+        $lines = ["📋 *Últimas Órdenes de Trabajo Activas:*"];
+        foreach ($activas as $o) {
+            $lines[] = "• *{$o['codigo']}* — {$o['titulo']}\n  " . waEstadoOtLabel((string)$o['estado']) . " · " . waFmtClp((int)($o['total'] ?? 0));
         }
         return implode("\n", $lines);
     }
 
-    if ($norm === '4' || str_contains($norm, 'alerta') || str_contains($norm, 'preventiv')) {
-        $activos = count(array_filter($programas, fn($p) => !empty($p['activo'])));
-        return "🔔 *Programas Preventivos PCG SPA*\n"
-            . "• Empresas B2B registradas: *" . count($empresas) . "*\n"
-            . "• Programas preventivos activos: *" . $activos . "*\n"
-            . "• Equipos totales en parque: *" . count($equipos) . "*\n\n"
-            . "Revisa el detalle completo en: https://pcginformatica.cl/#/app/alertas";
+    if ($norm === '3') {
+        $state['adminSessions'][$chatKey] = ['step' => 'mov_concepto', 'tipo' => 'INGRESO'];
+        return "💰 *Registrar Ingreso en Finanzas*\nEscribe el *concepto o servicio cobrado* (ej: `Formateo Notebook HP`), o *0* para cancelar:";
     }
 
-    if (str_starts_with($norm, 'buscar ') || str_starts_with($norm, '5 ')) {
-        $q = trim((string)preg_replace('/^(buscar|5)\s+/', '', $norm));
+    if ($norm === '4') {
+        $state['adminSessions'][$chatKey] = ['step' => 'mov_concepto', 'tipo' => 'EGRESO'];
+        return "💸 *Registrar Gasto en Finanzas*\nEscribe el *concepto del gasto o compra* (ej: `Pasta térmica Arctic MX-4`), o *0* para cancelar:";
+    }
+
+    if ($norm === '5') {
+        $state['adminSessions'][$chatKey] = ['step' => 'ot_titulo'];
+        return "🛠️ *Crear Nueva Orden de Trabajo (OT)*\nEscribe el *título o trabajo a realizar* (ej: `Cambio de pantalla Notebook Asus`), o *0* para cancelar:";
+    }
+
+    if ($norm === '6' || str_contains($norm, 'alerta') || str_contains($norm, 'preventiv')) {
+        $empCount = (int)$pdo->query("SELECT COUNT(*) FROM empresas")->fetchColumn();
+        $eqCount = (int)$pdo->query("SELECT COUNT(*) FROM equipos")->fetchColumn();
+        return "🔔 *Programas Preventivos PCG SPA*\n"
+            . "• Empresas B2B registradas: *{$empCount}*\n"
+            . "• Equipos totales en parque: *{$eqCount}*\n\n"
+            . "Revisa el detalle en: https://pcginformatica.cl/#/app/alertas";
+    }
+
+    if (str_starts_with($norm, 'buscar ')) {
+        $q = trim((string)preg_replace('/^buscar\s+/', '', $norm));
         if ($q === '') {
             return "Escribe `buscar` seguido del código o nombre. Ej: *buscar 8913* o *buscar CER-001*.";
         }
+        $like = '%' . $q . '%';
+        $stOt = $pdo->prepare("SELECT codigo, titulo, estado FROM ots WHERE LOWER(codigo) LIKE :q OR LOWER(titulo) LIKE :q ORDER BY id DESC LIMIT 4");
+        $stOt->execute([':q' => $like]);
+        $ots = $stOt->fetchAll(PDO::FETCH_ASSOC);
+
+        $stEq = $pdo->prepare("SELECT codigo, marca, modelo, area FROM equipos WHERE LOWER(codigo) LIKE :q OR LOWER(marca) LIKE :q OR LOWER(modelo) LIKE :q OR LOWER(area) LIKE :q ORDER BY id DESC LIMIT 4");
+        $stEq->execute([':q' => $like]);
+        $eqs = $stEq->fetchAll(PDO::FETCH_ASSOC);
+
         $matches = [];
         foreach ($ots as $o) {
-            $hay = waNormalizeText(($o['codigo'] ?? '') . ' ' . ($o['titulo'] ?? '') . ' ' . ($o['notas'] ?? ''));
-            if (str_contains($hay, $q)) {
-                $matches[] = "🛠️ *" . ($o['codigo'] ?? '') . "* — " . ($o['titulo'] ?? '') . "\n   " . waEstadoOtLabel((string)($o['estado'] ?? ''));
-            }
-            if (count($matches) >= 5) {
-                break;
-            }
+            $matches[] = "🛠️ *{$o['codigo']}* — {$o['titulo']}\n   " . waEstadoOtLabel((string)$o['estado']);
         }
-        foreach ($equipos as $eq) {
-            if (count($matches) >= 6) {
-                break;
-            }
-            $hay = waNormalizeText(($eq['codigo'] ?? '') . ' ' . ($eq['marca'] ?? '') . ' ' . ($eq['modelo'] ?? '') . ' ' . ($eq['area'] ?? ''));
-            if (str_contains($hay, $q)) {
-                $matches[] = "💻 *" . ($eq['codigo'] ?? '') . "* — " . ($eq['marca'] ?? '') . " " . ($eq['modelo'] ?? '') . " (" . ($eq['area'] ?? '') . ")";
-            }
+        foreach ($eqs as $eq) {
+            $matches[] = "💻 *{$eq['codigo']}* — {$eq['marca']} {$eq['modelo']} ({$eq['area']})";
         }
         if (empty($matches)) {
             return "🔎 No encontré resultados para *{$q}*.";
@@ -282,38 +681,151 @@ function waHandleAdminCommand(string $text, array $admin, array $db): string
         return "🔎 *Resultados para \"{$q}\":*\n\n" . implode("\n\n", $matches);
     }
 
-    $nombre = (string)($admin['usuarioNombre'] ?? 'Admin');
-    return "👋 Hola *{$nombre}* (Modo Admin PCG SPA).\n\n"
-        . "Elige una opción rápida:\n"
-        . "*1.* 📊 Ver Caja y Finanzas de hoy\n"
-        . "*2.* 📋 Ver OTs Activas\n"
-        . "*4.* 🔔 Resumen Programas Preventivos\n"
-        . "*buscar <texto>* — Buscar OT o equipo (ej: `buscar 8913`)\n\n"
-        . "_Tip: Para crear una OT completa con botones interactivos, usa tu Bot de Telegram._";
+    return waAdminMenuText($nombre);
 }
 
-function waHandleClientMessage(string $from, string $pushName, string $text, array $cfg, array $db, array &$state): ?string
+function waClientMenuText(string $clienteNombre = ''): string
+{
+    $saludo = waGreetingByHour();
+    $intro = $clienteNombre !== ''
+        ? "{$saludo} *{$clienteNombre}* 😊\nSoy *Fernanda Saúl*, Asistente Virtual de *PCG SPA*."
+        : "{$saludo} 👋 Soy *Fernanda Saúl*, Asistente Virtual de *PCG SPA Informática & Desarrollo*.";
+
+    return "{$intro}\n\n"
+        . "¿En qué te puedo ayudar hoy? Responde con el número:\n"
+        . "*1.* 🔍 Consultar estado de mi equipo u OT\n"
+        . "*2.* 🛠️ Solicitar Soporte / Crear Ticket en el sistema\n"
+        . "*3.* 💻 Servicios TI, Diseño y Páginas Web\n"
+        . "*4.* 📍 Horarios y contacto\n"
+        . "*5.* 👨‍🔧 Hablar con Brilan / Javier (atención humana)\n\n"
+        . "💡 _Tip: También puedes escribir directamente tu código de OT (ej: 8913) o código de equipo (ej: CER-001)._";
+}
+
+function waLookupCode(PDO $pdo, string $text): ?string
+{
+    $norm = waNormalizeText($text);
+    $cleanToken = preg_replace('/\s+/', '', $norm) ?? '';
+    if (strlen($cleanToken) < 3 || !preg_match('/\d{2,}/', $cleanToken)) {
+        return null;
+    }
+
+    // Buscar en OTs
+    $ots = $pdo->query("SELECT codigo, titulo, estado, fin, inicio FROM ots ORDER BY id DESC LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($ots as $o) {
+        $codNorm = waNormalizeText((string)($o['codigo'] ?? ''));
+        $codCompact = str_replace([' ', '-'], '', $codNorm);
+        $tokenCompact = str_replace([' ', '-'], '', $cleanToken);
+        if ($codNorm !== '' && ($codCompact === $tokenCompact || str_ends_with($codCompact, $tokenCompact))) {
+            $est = waEstadoOtLabel((string)($o['estado'] ?? 'RECIBIDO'));
+            $fecha = (string)($o['fin'] ?? $o['inicio'] ?? '');
+            return "📋 *Estado de tu Orden de Trabajo*\n"
+                . "• Código: *{$o['codigo']}*\n"
+                . "• Trabajo: {$o['titulo']}\n"
+                . "• Estado actual: *{$est}*\n"
+                . ($fecha !== '' ? "• Fecha estimada: {$fecha}\n" : '')
+                . "\n¿Necesitas hablar con un técnico? Responde *5*.";
+        }
+    }
+
+    // Buscar en Equipos
+    $eqs = $pdo->query("SELECT codigo, marca, modelo, area, proxima_mantencion FROM equipos ORDER BY id DESC LIMIT 250")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($eqs as $eq) {
+        $codNorm = waNormalizeText((string)($eq['codigo'] ?? ''));
+        $codCompact = str_replace([' ', '-'], '', $codNorm);
+        $tokenCompact = str_replace([' ', '-'], '', $cleanToken);
+        if ($codNorm !== '' && $codCompact === $tokenCompact) {
+            $prox = (string)($eq['proxima_mantencion'] ?? 'Por definir');
+            return "💻 *Ficha de Equipo Registrado*\n"
+                . "• Código: *{$eq['codigo']}*\n"
+                . "• Equipo: {$eq['marca']} {$eq['modelo']}\n"
+                . "• Área / Usuario: " . ($eq['area'] ?: '-') . "\n"
+                . "• Próxima mantención preventiva: *{$prox}*\n\n"
+                . "Responde *menu* para ver más opciones.";
+        }
+    }
+    return null;
+}
+
+function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string $text, array $cfg, array &$state): ?string
 {
     $norm = waNormalizeText($text);
     $chatKey = waFormatDigits($from);
     $now = time();
 
-    // Verificar si está silenciado por intervención humana
     $mutedUntil = (int)($state['mutedChats'][$chatKey] ?? 0);
     if ($mutedUntil > $now) {
         return null;
     }
 
-    $ots = is_array($db['ots'] ?? null) ? $db['ots'] : [];
-    $equipos = is_array($db['equipos'] ?? null) ? $db['equipos'] : [];
-    $usuarios = is_array($db['usuarios'] ?? null) ? $db['usuarios'] : [];
+    $sess = $state['clientSessions'][$chatKey] ?? [];
+    if (!is_array($sess)) {
+        $sess = [];
+    }
 
-    // Opción 4: Hablar con un humano -> silenciar bot y avisar al admin
-    if ($norm === '4' || str_contains($norm, 'humano') || str_contains($norm, 'hablar con') || str_contains($norm, 'asesor')) {
+    // Cancelar paso activo
+    if ($norm === '0' || $norm === 'cancelar') {
+        $sess['step'] = null;
+        $state['clientSessions'][$chatKey] = $sess;
+        return waClientMenuText((string)($sess['clientName'] ?? ''));
+    }
+
+    // Paso: esperando descripción para crear Ticket real en MySQL
+    if (($sess['step'] ?? '') === 'client_ticket_desc') {
+        $desc = trim($text);
+        $nombreCli = (string)($sess['clientName'] ?? ($pushName ?: 'Cliente WhatsApp'));
+        $uid = !empty($sess['clientId'])
+            ? (int)$sess['clientId']
+            : waResolveOrCreateClientUser($pdo, $nombreCli, $from);
+        $empId = !empty($sess['empresaId']) ? (int)$sess['empresaId'] : null;
+
+        $asunto = mb_strlen($desc, 'UTF-8') > 70 ? mb_substr($desc, 0, 67, 'UTF-8') . '...' : $desc;
+        $tkCode = waInsertTicket($pdo, $uid, $empId, "WhatsApp: {$asunto}", $desc, $nombreCli);
+
+        $sess['clientId'] = $uid;
+        $sess['clientName'] = $nombreCli;
+        $sess['step'] = null;
+        $state['clientSessions'][$chatKey] = $sess;
+
+        // Avisar al admin en la cola de salida
+        foreach ($cfg['autorizados'] ?? [] as $auth) {
+            if (!empty($auth['activo']) && !empty($auth['telefono'])) {
+                $adminTel = (string)$auth['telefono'];
+                if (waFormatDigits($adminTel) !== $chatKey) {
+                    waEnqueueMessage(
+                        $adminTel,
+                        "🎫 *Nuevo Ticket creado por WhatsApp ({$tkCode})*\n"
+                        . "• Cliente: *{$nombreCli}* (+{$chatKey})\n"
+                        . "• Detalle: {$desc}",
+                        'new_ticket'
+                    );
+                }
+                break;
+            }
+        }
+
+        return "✅ *¡Ticket {$tkCode} registrado en nuestro sistema!*\n"
+            . "Gracias *{$nombreCli}*, nuestro equipo técnico revisará tu solicitud a la brevedad.\n\n"
+            . "Responde *menu* si necesitas otra cosa o *5* para hablar directo con un asesor.";
+    }
+
+    // Paso: esperando código de OT/equipo
+    if (($sess['step'] ?? '') === 'client_wait_code') {
+        $foundCode = waLookupCode($pdo, $text);
+        if ($foundCode !== null) {
+            $sess['step'] = null;
+            $state['clientSessions'][$chatKey] = $sess;
+            return $foundCode;
+        }
+    }
+
+    // Opción 5: Hablar con un humano -> silenciar bot y avisar al admin
+    if ($norm === '5' || str_contains($norm, 'humano') || str_contains($norm, 'hablar con') || str_contains($norm, 'asesor')) {
         $muteMins = max(10, (int)($cfg['autoSilencioHumanoMinutos'] ?? 60));
         $state['mutedChats'][$chatKey] = $now + ($muteMins * 60);
+        $sess['step'] = null;
+        $state['clientSessions'][$chatKey] = $sess;
 
-        // Avisar al primer admin autorizado en la cola de salida
+        $nombreCli = (string)($sess['clientName'] ?? ($pushName ?: 'Sin nombre'));
         foreach ($cfg['autorizados'] ?? [] as $auth) {
             if (!empty($auth['activo']) && !empty($auth['telefono'])) {
                 $adminTel = (string)$auth['telefono'];
@@ -321,9 +833,9 @@ function waHandleClientMessage(string $from, string $pushName, string $text, arr
                     waEnqueueMessage(
                         $adminTel,
                         "🔔 *Cliente solicita atención humana en WhatsApp*\n"
-                        . "• Nombre: " . ($pushName ?: 'Sin nombre') . "\n"
+                        . "• Cliente: *{$nombreCli}*\n"
                         . "• Número: +{$chatKey}\n"
-                        . "• El bot quedó pausado {$muteMins} min en ese chat para que puedas responderle directo.",
+                        . "• Fernanda Saúl quedó pausada {$muteMins} min en ese chat para que respondas directo.",
                         'human_handoff'
                     );
                 }
@@ -331,26 +843,57 @@ function waHandleClientMessage(string $from, string $pushName, string $text, arr
             }
         }
 
-        return "👨‍🔧 ¡Perfecto! He derivado tu mensaje a *Brilan / Javier* del equipo de *PCG SPA*.\n"
+        return "👨‍🔧 ¡Perfecto! He derivado tu consulta a *Brilan / Javier* del equipo de *PCG SPA*.\n"
             . "Te responderemos personalmente por este mismo chat a la brevedad. 🙌";
     }
 
     if ($norm === '1') {
+        $sess['step'] = 'client_wait_code';
+        $state['clientSessions'][$chatKey] = $sess;
+
+        // Si ya identificamos al cliente, mostrar sus últimas OTs automáticamente
+        if (!empty($sess['clientId'])) {
+            $stOts = $pdo->prepare("SELECT codigo, titulo, estado FROM ots WHERE usuario_id = :uid ORDER BY id DESC LIMIT 3");
+            $stOts->execute([':uid' => (int)$sess['clientId']]);
+            $misOts = $stOts->fetchAll(PDO::FETCH_ASSOC);
+            if (!empty($misOts)) {
+                $lines = ["🔍 *Tus últimas Órdenes de Trabajo registradas:*"];
+                foreach ($misOts as $o) {
+                    $lines[] = "• *{$o['codigo']}* — {$o['titulo']}\n  " . waEstadoOtLabel((string)$o['estado']);
+                }
+                $lines[] = "\n_También puedes escribir otro código de OT (ej: 8913) o equipo (ej: CER-001)._";
+                return implode("\n", $lines);
+            }
+        }
+
         return "🔍 *Consultar estado de tu equipo u OT:*\n\n"
-            . "Por favor escribe el *código de tu Orden de Trabajo* (ej: `PCG-2026-8913` o los últimos 4 dígitos `8913`), "
+            . "Por favor escribe el *código de tu Orden de Trabajo* (ej: `PCG-2026-8913` o `8913`) "
             . "o el *código de tu equipo* (ej: `CER-001`).";
     }
 
     if ($norm === '2') {
+        $sess['step'] = 'client_ticket_desc';
+        $state['clientSessions'][$chatKey] = $sess;
+        return "🛠️ *Crear Ticket de Soporte en PCG SPA*\n\n"
+            . "Cuéntame brevemente qué problema tiene tu equipo o qué servicio/diseño necesitas "
+            . "(ej: _\"Mi notebook no enciende\"_ o _\"Cotizar tarjetas de presentación\"_).\n\n"
+            . "_Escribe *0* si deseas cancelar._";
+    }
+
+    if ($norm === '3') {
+        $sess['step'] = null;
+        $state['clientSessions'][$chatKey] = $sess;
         return "💻 *Servicios PCG SPA:*\n"
             . "• 🛠️ Reparación y mantención de Notebooks, PC Gamer, Macs y Consolas\n"
             . "• 🏢 Planes preventivos mensuales para Empresas B2B\n"
             . "• 🌐 Desarrollo de Páginas Web, E-Commerce y Software a medida\n"
-            . "• 🎨 Diseño gráfico, tarjetas de presentación, logos y papelería corporativa\n\n"
-            . "Si deseas cotizar, cuéntanos qué necesitas o responde *4* para hablar con un asesor.";
+            . "• 🎨 Diseño gráfico, tarjetas de presentación, logos y papelería (con Javier Vergara)\n\n"
+            . "Responde *2* para dejar un Ticket o *5* para hablar con un asesor.";
     }
 
-    if ($norm === '3') {
+    if ($norm === '4') {
+        $sess['step'] = null;
+        $state['clientSessions'][$chatKey] = $sess;
         return "📍 *Contacto y Horarios PCG SPA:*\n"
             . "• Ubicación: " . ($cfg['direccionTexto'] ?? 'Copiapó, Región de Atacama') . "\n"
             . "• Horario: " . ($cfg['horarioTexto'] ?? 'Lun-Vie 09:30 a 19:00') . "\n"
@@ -358,56 +901,86 @@ function waHandleClientMessage(string $from, string $pushName, string $text, arr
             . "• Correo: contacto@pcginformatica.cl";
     }
 
-    // Buscar si el mensaje contiene un código de OT o código de equipo (mínimo 4 caracteres alfanuméricos o dígitos)
-    $cleanToken = preg_replace('/\s+/', '', $norm) ?? '';
-    if (strlen($cleanToken) >= 4 && preg_match('/\d{3,}/', $cleanToken)) {
-        // Buscar en OTs
-        foreach ($ots as $o) {
-            $codNorm = waNormalizeText((string)($o['codigo'] ?? ''));
-            $codCompact = str_replace([' ', '-'], '', $codNorm);
-            $tokenCompact = str_replace([' ', '-'], '', $cleanToken);
-            if ($codNorm !== '' && ($codCompact === $tokenCompact || str_ends_with($codCompact, $tokenCompact))) {
-                $est = waEstadoOtLabel((string)($o['estado'] ?? 'RECIBIDO'));
-                $tit = (string)($o['titulo'] ?? 'Servicio Técnico');
-                $cod = (string)($o['codigo'] ?? '');
-                $fecha = (string)($o['fechaCompromiso'] ?? $o['fechaIngreso'] ?? '');
-                return "📋 *Estado de tu Orden de Trabajo*\n"
-                    . "• Código: *{$cod}*\n"
-                    . "• Trabajo: {$tit}\n"
-                    . "• Estado actual: *{$est}*\n"
-                    . ($fecha !== '' ? "• Fecha estimada: {$fecha}\n" : '')
-                    . "\n¿Necesitas hablar con un técnico? Responde *4*.";
-            }
-        }
-
-        // Buscar en Equipos
-        foreach ($equipos as $eq) {
-            $codNorm = waNormalizeText((string)($eq['codigo'] ?? ''));
-            $codCompact = str_replace([' ', '-'], '', $codNorm);
-            $tokenCompact = str_replace([' ', '-'], '', $cleanToken);
-            if ($codNorm !== '' && $codCompact === $tokenCompact) {
-                $prox = (string)($eq['proximaMantencion'] ?? 'Por definir');
-                return "💻 *Ficha de Equipo Registrado*\n"
-                    . "• Código: *" . ($eq['codigo'] ?? '') . "*\n"
-                    . "• Equipo: " . ($eq['marca'] ?? '') . " " . ($eq['modelo'] ?? '') . "\n"
-                    . "• Área / Usuario: " . ($eq['area'] ?? '-') . "\n"
-                    . "• Próxima mantención preventiva: *{$prox}*\n\n"
-                    . "Responde *menu* para ver más opciones.";
-            }
-        }
+    // Si escribió directamente un código de OT o equipo en cualquier momento
+    $codeReply = waLookupCode($pdo, $text);
+    if ($codeReply !== null) {
+        $sess['step'] = null;
+        $state['clientSessions'][$chatKey] = $sess;
+        return $codeReply;
     }
 
-    // Saludo o menú explícito, o primera interacción tras el cooldown
+    // Paso: esperando Nombre y Ambos Apellidos del cliente para validar cartera (fuzzy)
+    if (($sess['step'] ?? '') === 'client_ask_name' && !in_array($norm, ['hola', 'menu', 'ayuda', 'info', 'start'], true)) {
+        $matched = waFindClientFuzzy($pdo, $text, $from);
+        if ($matched) {
+            $sess['clientId'] = (int)$matched['id'];
+            $sess['clientName'] = (string)$matched['nombre'];
+            $sess['empresaId'] = !empty($matched['empresa_id']) ? (int)$matched['empresa_id'] : null;
+            $sess['step'] = null;
+            $state['clientSessions'][$chatKey] = $sess;
+
+            $empInfo = !empty($matched['razon_social']) ? " (*{$matched['razon_social']}*)" : '';
+            return "¡Qué gusto saludarte nuevamente, *{$matched['nombre']}*{$empInfo}! 😊\n"
+                . "Ya verifiqué tu ficha en nuestra cartera de *PCG SPA*.\n\n"
+                . "¿En qué te puedo ayudar hoy?\n"
+                . "*1.* 🔍 Consultar estado de mi equipo u OT\n"
+                . "*2.* 🛠️ Solicitar Soporte / Crear Ticket\n"
+                . "*3.* 💻 Servicios TI, Diseño y Páginas Web\n"
+                . "*4.* 📍 Horarios y contacto\n"
+                . "*5.* 👨‍🔧 Hablar con Brilan / Javier (atención humana)";
+        }
+
+        // Si escribió nombre y apellidos pero no estaba en BD
+        $cleanDisplay = mb_convert_case(trim($text), MB_CASE_TITLE, 'UTF-8');
+        $sess['clientName'] = $cleanDisplay;
+        $sess['step'] = null;
+        $state['clientSessions'][$chatKey] = $sess;
+
+        return "¡Mucho gusto, *{$cleanDisplay}*! 😊 Te doy la bienvenida a *PCG SPA*.\n"
+            . "Aún no figurabas en nuestra cartera digital, pero ya quedaste anotado.\n\n"
+            . "¿En qué te puedo ayudar hoy?\n"
+            . "*1.* 🔍 Consultar estado de mi equipo u OT\n"
+            . "*2.* 🛠️ Solicitar Soporte / Crear Ticket\n"
+            . "*3.* 💻 Servicios TI, Diseño y Páginas Web\n"
+            . "*4.* 📍 Horarios y contacto\n"
+            . "*5.* 👨‍🔧 Hablar con Brilan / Javier (atención humana)";
+    }
+
+    // Saludo o menú explícito o primera vez tras cooldown
     $esSaludo = in_array($norm, ['hola', 'holi', 'buenas', 'buenos dias', 'buenas tardes', 'buenas noches', 'menu', 'info', 'ayuda', 'start'], true);
     $lastWelcome = (int)($state['lastWelcome'][$chatKey] ?? 0);
     $cooldownSegs = max(5, (int)($cfg['cooldownBienvenidaMinutos'] ?? 180)) * 60;
 
     if ($esSaludo || ($now - $lastWelcome) >= $cooldownSegs) {
         $state['lastWelcome'][$chatKey] = $now;
-        return (string)($cfg['mensajeBienvenida'] ?? '¡Hola! Bienvenido a PCG SPA.');
+
+        // Intentar identificar automáticamente por teléfono si aún no está en sesión
+        if (empty($sess['clientId'])) {
+            $byPhone = waFindClientFuzzy($pdo, '', $from);
+            if ($byPhone) {
+                $sess['clientId'] = (int)$byPhone['id'];
+                $sess['clientName'] = (string)$byPhone['nombre'];
+                $sess['empresaId'] = !empty($byPhone['empresa_id']) ? (int)$byPhone['empresa_id'] : null;
+            }
+        }
+
+        if (!empty($sess['clientName'])) {
+            $sess['step'] = null;
+            $state['clientSessions'][$chatKey] = $sess;
+            return waClientMenuText((string)$sess['clientName']);
+        }
+
+        // Pedir nombre y ambos apellidos primero para validar si es cliente
+        $sess['step'] = 'client_ask_name';
+        $state['clientSessions'][$chatKey] = $sess;
+        $saludo = waGreetingByHour();
+        return "{$saludo} 👋\n"
+            . "Soy *Fernanda Saúl*, Asistente Virtual de *PCG SPA Informática & Desarrollo*.\n\n"
+            . "Para revisar si ya eres parte de nuestra cartera de clientes y atenderte mejor, ¿me indicas tu *nombre y ambos apellidos* por favor?\n"
+            . "_(Ejemplo: Jaime Bugueño Rojas)_\n\n"
+            . "💡 _Si solo quieres ver opciones rápidas, responde *1*, *2*, *3*, *4* o *5*._";
     }
 
-    // Si ya recibió el menú hace poco y escribió texto libre, no spamear
     return null;
 }
 
@@ -455,7 +1028,6 @@ if ($method === 'PUT') {
 if ($method === 'POST') {
     $action = (string)($input['action'] ?? 'incoming');
 
-    // Encolar mensaje desde el Panel Web (no requiere X-PCG-WA-KEY si viene del panel)
     if ($action === 'enqueue') {
         $to = trim((string)($input['to'] ?? ''));
         $text = trim((string)($input['text'] ?? ''));
@@ -469,7 +1041,6 @@ if ($method === 'POST') {
         exit;
     }
 
-    // Validar API Key para las llamadas de la Lenovo Tiny
     $headerKey = $_SERVER['HTTP_X_PCG_WA_KEY'] ?? '';
     $bodyKey = (string)($input['apiKey'] ?? '');
     $expectedKey = (string)($cfg['apiKey'] ?? '');
@@ -516,7 +1087,6 @@ if ($method === 'POST') {
         $isFromMe = !empty($input['isFromMe']);
         $chatKey = waFormatDigits($from);
 
-        // Si tú respondiste manualmente desde el celular en WhatsApp Business, silenciar el bot en ese chat
         if ($isFromMe && $chatKey !== '') {
             $muteMins = max(10, (int)($cfg['autoSilencioHumanoMinutos'] ?? 60));
             $state['mutedChats'][$chatKey] = time() + ($muteMins * 60);
@@ -530,14 +1100,14 @@ if ($method === 'POST') {
             exit;
         }
 
-        $db = waLoadDbState();
+        $pdo = DB::conn();
         $admin = waFindAdminByPhone($cfg, $from);
         $reply = null;
 
         if ($admin && !empty($cfg['modoAdmin'])) {
-            $reply = waHandleAdminCommand($text, $admin, $db);
+            $reply = waHandleAdminCommand($pdo, $chatKey, $text, $admin, $state);
         } elseif (!empty($cfg['modoClientes'])) {
-            $reply = waHandleClientMessage($from, $pushName, $text, $cfg, $db, $state);
+            $reply = waHandleClientMessage($pdo, $from, $pushName, $text, $cfg, $state);
         }
 
         waSaveJsonFile(PCG_WA_STATE_FILE, $state);

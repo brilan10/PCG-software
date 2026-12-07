@@ -45,7 +45,7 @@ const DEFAULT_CONFIG: WhatsAppConfig = {
   horarioTexto: 'Lunes a Viernes 09:30 a 19:00 hrs · Sábados 10:00 a 14:00 hrs',
   direccionTexto: 'Copiapó, Región de Atacama · Atención presencial y remota',
   mensajeBienvenida:
-    '¡Hola! 👋 Bienvenido a *PCG SPA Informática & Desarrollo*.\n¿En qué te podemos ayudar hoy?\n\nResponde con el número de la opción:\n*1.* 🔍 Consultar estado de mi equipo u OT\n*2.* 💻 Servicios TI, Diseño y Páginas Web\n*3.* 📍 Horarios y contacto\n*4.* 👨‍🔧 Hablar con Brilan / Javier (atención humana)',
+    'Soy *Fernanda Saúl*, Asistente Virtual de *PCG SPA Informática & Desarrollo*.\n¿En qué te puedo ayudar hoy?\n\nResponde con el número de la opción:\n*1.* 🔍 Consultar estado de mi equipo u OT\n*2.* 🛠️ Solicitar Soporte / Crear Ticket\n*3.* 💻 Servicios TI, Diseño y Páginas Web\n*4.* 📍 Horarios y contacto\n*5.* 👨‍🔧 Hablar con Brilan / Javier (atención humana)',
   autorizados: [],
 }
 
