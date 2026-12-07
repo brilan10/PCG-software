@@ -301,7 +301,26 @@ export default function WhatsAppBotPage() {
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="text-[11px] font-bold uppercase text-slate-400">Chats en Atención Humana</div>
-          <div className="mt-1 text-lg font-extrabold text-slate-900">{mutedCount} silenciado(s)</div>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <span className="text-lg font-extrabold text-slate-900">{mutedCount} silenciado(s)</span>
+            {mutedCount > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await fetch(`${API_URL}/whatsapp_webhook.php`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'clear_muted' }),
+                  }).catch(() => {})
+                  setStatusMsg({ tone: 'ok', text: '✓ Chats silenciados reactivados.' })
+                  fetchStatus(true)
+                }}
+                className="rounded-lg bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-200"
+              >
+                Reactivar
+              </button>
+            )}
+          </div>
           <div className="mt-0.5 text-[11px] text-slate-500">Bot pausado {cfg.autoSilencioHumanoMinutos}m al responder tú</div>
         </div>
 

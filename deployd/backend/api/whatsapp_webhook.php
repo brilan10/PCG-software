@@ -754,7 +754,11 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
 
     $mutedUntil = (int)($state['mutedChats'][$chatKey] ?? 0);
     if ($mutedUntil > $now) {
-        return null;
+        if (in_array($norm, ['menu', 'fernanda', 'activar bot', 'bot'], true)) {
+            unset($state['mutedChats'][$chatKey]);
+        } else {
+            return null;
+        }
     }
 
     $sess = $state['clientSessions'][$chatKey] ?? [];
@@ -1079,6 +1083,14 @@ if ($method === 'PUT') {
 
 if ($method === 'POST') {
     $action = (string)($input['action'] ?? 'incoming');
+
+    if ($action === 'clear_muted') {
+        $state = waLoadJsonFile(PCG_WA_STATE_FILE, []);
+        $state['mutedChats'] = [];
+        waSaveJsonFile(PCG_WA_STATE_FILE, $state);
+        echo json_encode(['ok' => true, 'mutedCount' => 0]);
+        exit;
+    }
 
     if ($action === 'enqueue') {
         $to = trim((string)($input['to'] ?? ''));
