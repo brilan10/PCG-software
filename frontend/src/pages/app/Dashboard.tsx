@@ -442,6 +442,9 @@ function WorkerDashboard() {
   const misProyectos = (db.proyectosWeb ?? []).filter(
     (p) => p.responsableId === user!.id || p.participantesIds?.includes(user!.id),
   )
+  const misOts = db.ots
+    .filter((o) => (o.tecnicoId === user!.id || o.colaboradorId === user!.id) && o.estado !== 'CANCELADA')
+    .sort((a, b) => b.id - a.id)
 
   return (
     <>
@@ -500,6 +503,56 @@ function WorkerDashboard() {
         <Kpi label="Tareas atrasadas" value={mias.filter((t) => t.limite && t.limite < hoy).length} tone="red" />
         <Kpi label="Carga asignada" value={`${mias.reduce((s, t) => s + t.hEst, 0).toFixed(1)} h`} hint={`de ${user!.horasSemanales ?? 40} h semanales`} tone="violet" />
       </div>
+
+      <Card
+        className="mt-6"
+        accent="violet"
+        title={`Mis Órdenes de Trabajo (OT) asignadas (${misOts.length})`}
+        action={
+          <Link to="/app/ot" className="text-xs font-semibold text-emerald-700 hover:underline">
+            Ir al Planner de OT →
+          </Link>
+        }
+      >
+        {misOts.length === 0 ? (
+          <Empty>No tienes Órdenes de Trabajo asignadas directamente aún.</Empty>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {misOts.slice(0, 8).map((o) => {
+              const fechaInicio = o.inicio || o.fin || (o.creado ? o.creado.slice(0, 10) : '')
+              const fechaFin = o.fin || o.inicio || (o.creado ? o.creado.slice(0, 10) : '')
+              const fechaTexto =
+                fechaInicio && fechaFin && fechaInicio !== fechaFin
+                  ? `${fmtFecha(fechaInicio)} → ${fmtFecha(fechaFin)}`
+                  : fechaInicio
+                    ? fmtFecha(fechaInicio)
+                    : 'Sin fecha'
+              return (
+                <Link
+                  key={o.id}
+                  to={`/app/ot?ot=${o.id}`}
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:-translate-y-0.5 hover:border-emerald-300"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-extrabold text-indigo-700">{o.codigo}</span>
+                      <Badge tone={otTone[o.estado]}>{ESTADO_OT_LABEL[o.estado]}</Badge>
+                    </div>
+                    <div className="mt-1.5 font-bold text-slate-900">{o.titulo}</div>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs text-slate-500">
+                    <span>
+                      📅 {fechaTexto}
+                      {o.horaCita ? ` · 🕒 ${o.horaCita} hrs` : ''}
+                    </span>
+                    <span className="font-semibold text-emerald-700">Abrir →</span>
+                  </div>
+                </Link>
+              )
+            })}
+          </div>
+        )}
+      </Card>
 
       <Card
         className="mt-6"

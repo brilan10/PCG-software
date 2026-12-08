@@ -64,6 +64,14 @@ export default function OTPage() {
   return user!.rol === 'CLIENTE_EMPRESA' || user!.rol === 'CLIENTE_PERSONA' ? <ClientOTs /> : <Planner />
 }
 
+function otRangoFechaLabel(o: Pick<OT, 'inicio' | 'fin' | 'creado'>): string {
+  const ini = o.inicio || o.fin || (o.creado ? o.creado.slice(0, 10) : '')
+  const fin = o.fin || o.inicio || (o.creado ? o.creado.slice(0, 10) : '')
+  if (!ini && !fin) return 'Sin fecha'
+  if (ini === fin) return fmtFecha(ini)
+  return `${fmtFecha(ini)} → ${fmtFecha(fin)}`
+}
+
 function Planner() {
   const { db, user, mutate } = useStore()
   const sc = useScope()
@@ -891,7 +899,9 @@ function OTCard({
         </div>
       )}
       <div className="mt-2.5 flex items-center justify-between text-xs">
-        <span className={atrasada ? 'font-semibold text-rose-600' : 'text-slate-400'}>{atrasada ? '⚠ Atrasada · ' : ''}{fmtFecha(ot.inicio)} → {fmtFecha(ot.fin)}</span>
+        <span className={atrasada ? 'font-semibold text-rose-600' : 'text-slate-400'}>
+          {atrasada ? '⚠ Atrasada · ' : ''}{otRangoFechaLabel(ot)}
+        </span>
         {tec ? (
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
             <Avatar name={tec.nombre} color={tec.color} size={22} />
@@ -1076,7 +1086,11 @@ function CalendarView({ ots, open }: { ots: OT[]; open: (id: number) => void }) 
       <div className="grid grid-cols-7">
         {days.map((d) => {
           const inMonth = Number(d.slice(5, 7)) - 1 === cursor.getMonth()
-          const list = ots.filter((o) => o.inicio <= d && d <= o.fin)
+          const list = ots.filter((o) => {
+            const ini = o.inicio || o.fin || (o.creado ? o.creado.slice(0, 10) : '')
+            const fin = o.fin || o.inicio || (o.creado ? o.creado.slice(0, 10) : '')
+            return Boolean(ini && fin && ini <= d && d <= fin)
+          })
           const al = alertas.filter((a) => a.programada === d)
           return (
             <div key={d} className={cx('min-h-28 border-b border-r border-slate-100 p-1.5', !inMonth && 'bg-slate-50/60')}>
@@ -1244,7 +1258,7 @@ function ListView({ ots, open }: { ots: OT[]; open: (id: number) => void }) {
             <td className={td}><Badge tone={prioTone[o.prioridad]}>{o.prioridad}</Badge></td>
             <td className={td}>{db.usuarios.find((u) => u.id === o.tecnicoId)?.nombre ?? '—'}</td>
             <td className={td}>
-              <div className="text-xs font-medium text-slate-800">{fmtFecha(o.inicio)} → {fmtFecha(o.fin)}</div>
+              <div className="text-xs font-medium text-slate-800">{otRangoFechaLabel(o)}</div>
               {o.horaCita && <div className="text-[11px] text-emerald-700">{o.horaCita} hrs</div>}
             </td>
             <td className={`${td} font-semibold`}>{o.total ? fmtCLP(o.total) : '—'}</td>
