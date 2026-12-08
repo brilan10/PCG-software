@@ -77,7 +77,7 @@ function Planner() {
   const sc = useScope()
   const [params, setParams] = useSearchParams()
   const [view, setView] = useState<View>('todas')
-  const [fPeriodo, setFPeriodo] = useState<'SEMANA' | 'MES' | 'TODAS'>('SEMANA')
+  const [fPeriodo, setFPeriodo] = useState<'SEMANA' | 'MES' | 'TODAS'>('TODAS')
   const boundsSemana = useMemo(() => getSemanaActualBounds(today()), [])
   const [fTec, setFTec] = useState('')
   const [fPrio, setFPrio] = useState('')

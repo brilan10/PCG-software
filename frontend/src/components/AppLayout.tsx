@@ -210,7 +210,7 @@ function getNavigationGroupsForUser(user: Usuario): NavGroup[] {
 }
 
 export default function AppLayout() {
-  const { user, backendStatus, liveNotice, dismissLiveNotice, syncWithMySQL, logout, reset, exportBackup, importBackup } = useStore()
+  const { user, backendStatus, backendMessage, liveNotice, dismissLiveNotice, syncWithMySQL, logout, reset, exportBackup, importBackup } = useStore()
   const loc = useLocation()
   const [open, setOpen] = useState(false)
   const [compact, setCompact] = useState(false)
@@ -512,10 +512,10 @@ export default function AppLayout() {
               <span
                 onClick={() => syncWithMySQL()}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-800 ring-1 ring-rose-500/30 transition hover:bg-rose-500/25 sm:px-3 sm:text-xs"
-                title="Error al sincronizar (Haz clic para reintentar)"
+                title={backendMessage || 'Error al sincronizar (Haz clic para reintentar)'}
               >
                 <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
-                <span>Error MySQL</span>
+                <span>{backendMessage?.includes('406') ? 'Error 406 (ModSecurity cPanel)' : 'Error MySQL'}</span>
               </span>
             )}
           </div>
