@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { API_URL, useStore } from '@/lib/store'
 import { nextId } from '@/lib/util'
 import { Button } from '@/components/ui/button'
@@ -141,7 +141,7 @@ function decodeLocalVerifyToken(token: string): { uid: number; email: string } |
 }
 
 export default function AuthPage({ mode }: { mode: 'login' | 'registro' }) {
-  const { db, user, login, loginAs, logout, mutate } = useStore()
+  const { db, user, login, loginAs, mutate } = useStore()
   const [params] = useSearchParams()
   const nav = useNavigate()
   const next = params.get('next') || '/app'
@@ -248,6 +248,11 @@ export default function AuthPage({ mode }: { mode: 'login' | 'registro' }) {
       cancelled = true
     }
   }, [verifyParam])
+
+  // Si la sesión sigue activa (no se cerró sesión), entrar directo al portal sin mostrar login
+  if (isLogin && user && !verifyParam) {
+    return <Navigate to={next} replace />
+  }
 
   const enviarCorreoVerificacion = async (
     targetNombre: string,
@@ -568,23 +573,6 @@ export default function AuthPage({ mode }: { mode: 'login' | 'registro' }) {
                   : 'Te enviaremos un correo de bienvenida con enlace de ingreso directo 📩✨'}
               </p>
             </div>
-
-            {user && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
-                <span>
-                  Sesión activa: <strong>{user.nombre.split(' ')[0]}</strong>
-                </span>
-                <div className="flex items-center gap-2">
-                  <Link to="/app" className="font-semibold text-emerald-300 hover:underline">
-                    Ir al portal
-                  </Link>
-                  <span className="text-slate-500">·</span>
-                  <button type="button" onClick={logout} className="text-red-300 hover:underline">
-                    Salir
-                  </button>
-                </div>
-              </div>
-            )}
 
             {params.get('next') && (
               <p className="rounded-xl bg-emerald-500/10 p-2.5 text-center text-xs text-emerald-300 ring-1 ring-emerald-500/20">
