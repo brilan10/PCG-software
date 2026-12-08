@@ -920,6 +920,14 @@ function OTCard({
         >
           <button
             type="button"
+            onClick={() => open(ot.id, 'tareas')}
+            className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs transition hover:bg-indigo-700"
+            title="Ir directo a las tareas / fases para marcarlas como listas"
+          >
+            🔨 Trabajar {tareas.length > 0 ? `(${hechas}/${tareas.length})` : ''}
+          </button>
+          <button
+            type="button"
             onClick={() => open(ot.id, 'servicios')}
             className="rounded-lg bg-sky-50 px-2 py-1 text-[11px] font-bold text-sky-800 transition hover:bg-sky-100"
           >

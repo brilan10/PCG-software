@@ -360,9 +360,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setBackendMessage('Guardado en MySQL (XAMPP) en tiempo real')
         } else {
           const errData = await res.json().catch(() => ({}))
-          console.error('[MySQL Sync Error]:', errData)
+          console.error('[MySQL Sync Error]:', res.status, errData)
           setBackendStatus('error')
-          setBackendMessage(errData?.error || 'Error guardando en MySQL')
+          setBackendMessage(errData?.error || `Error HTTP ${res.status} guardando en MySQL`)
         }
       } catch (err) {
         console.warn('[Backend Offline]:', err)

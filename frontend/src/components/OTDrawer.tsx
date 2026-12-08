@@ -934,7 +934,10 @@ export default function OTDrawer({
               {tareas.map((t) => {
                 const w = db.usuarios.find((u) => u.id === t.asignadoId)
                 const dep = tareas.find((x) => x.id === t.dependeDe)
-                const editable = canManage || (user.rol === 'WORKER' && t.asignadoId === user.id)
+                const editable =
+                  canManage ||
+                  (user.rol === 'WORKER' &&
+                    (t.asignadoId === user.id || !t.asignadoId || ot.tecnicoId === user.id || ot.colaboradorId === user.id))
                 const isHecha = t.estado === 'HECHA'
 
                 return (
@@ -945,22 +948,42 @@ export default function OTDrawer({
                     }`}
                   >
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={isHecha}
-                        disabled={!editable}
-                        onChange={(e) =>
-                          setTarea(t.id, {
-                            estado: e.target.checked ? 'HECHA' : 'PENDIENTE',
-                            hReal: e.target.checked ? (t.hReal ?? t.hEst) : undefined,
-                          })
-                        }
-                        className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                        title={isHecha ? 'Marcar como pendiente' : 'Marcar como completada'}
-                      />
-                      <span className={`text-sm font-semibold flex-1 ${isHecha ? 'text-slate-400 line-through' : 'text-slate-900'}`}>
-                        {t.titulo}
-                      </span>
+                      <label className={`flex flex-1 items-center gap-2.5 ${editable ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
+                        <input
+                          type="checkbox"
+                          checked={isHecha}
+                          disabled={!editable}
+                          onChange={(e) =>
+                            setTarea(t.id, {
+                              estado: e.target.checked ? 'HECHA' : 'PENDIENTE',
+                              hReal: e.target.checked ? (t.hReal ?? t.hEst) : undefined,
+                            })
+                          }
+                          className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                          title={isHecha ? 'Marcar como pendiente' : 'Marcar como completada'}
+                        />
+                        <span className={`text-sm font-semibold flex-1 ${isHecha ? 'text-slate-400 line-through' : 'text-slate-900'}`}>
+                          {t.titulo}
+                        </span>
+                      </label>
+                      {editable && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTarea(t.id, {
+                              estado: isHecha ? 'PENDIENTE' : 'HECHA',
+                              hReal: !isHecha ? (t.hReal ?? t.hEst) : undefined,
+                            })
+                          }
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                            isHecha
+                              ? 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                              : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                          }`}
+                        >
+                          {isHecha ? '↺ Reabrir' : '✓ Marcar lista'}
+                        </button>
+                      )}
                       <Badge tone={prioTone[t.prioridad]}>{t.prioridad}</Badge>
                       <span className="text-xs text-slate-500 font-medium">
                         {fmtFecha(t.inicio)} → {fmtFecha(t.limite)} · {t.hEst} h
