@@ -14,6 +14,7 @@ interface WhatsAppAutorizado {
 
 interface WhatsAppConfig {
   botActivo: boolean
+  botNombre: string
   apiKey: string
   modoClientes: boolean
   modoAdmin: boolean
@@ -37,6 +38,7 @@ const LOCAL_WA_KEY = 'pcg-whatsapp-config-v1'
 
 const DEFAULT_CONFIG: WhatsAppConfig = {
   botActivo: true,
+  botNombre: 'Fernanda Saúl',
   apiKey: 'pcg_wa_tiny_2026_secret_9842',
   modoClientes: true,
   modoAdmin: true,
@@ -341,6 +343,17 @@ export default function WhatsAppBotPage() {
           <div className="space-y-6">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
               <h2 className="text-base font-extrabold text-slate-900">⚙️ 1. Modos y Reglas del Bot</h2>
+
+              <label className="block text-xs">
+                <span className="font-bold text-slate-700">🤖 Nombre del Asistente Virtual (cómo se presenta en WhatsApp)</span>
+                <input
+                  type="text"
+                  value={cfg.botNombre}
+                  onChange={(e) => setCfg({ ...cfg, botNombre: e.target.value })}
+                  placeholder="Ej: Fernanda Saúl"
+                  className="mt-1 w-full rounded-xl border border-emerald-200 bg-emerald-50/40 px-3 py-2 text-xs font-bold text-slate-900"
+                />
+              </label>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-800">

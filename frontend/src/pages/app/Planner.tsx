@@ -726,6 +726,18 @@ function Planner() {
           }}
           onCreate={(d) => {
             mutate((x) => {
+              if (d.esTrabajoInterno) {
+                crearOT(x, {
+                  ...d,
+                  titulo: d.titulo.startsWith('[INTERNO') ? d.titulo : `[INTERNO PCG] ${d.titulo}`,
+                  usuarioId: user!.id,
+                  empresaId: undefined,
+                  total: 0,
+                  estadoPago: 'PAGADO',
+                  creadoPor: user!.id,
+                })
+                return
+              }
               const res = resolverORegistrarCliente(x, d.clienteForm)
               let finalEmpresaId = res.empresaId
               let finalUsuarioId = res.usuarioId
@@ -1286,6 +1298,7 @@ function ListView({ ots, open }: { ots: OT[]; open: (id: number) => void }) {
 // ---------- Nueva OT con Planificador de Proyecto ----------
 type NuevaData = Omit<Parameters<typeof crearOT>[1], 'creadoPor' | 'usuarioId' | 'empresaId'> & {
   clienteForm: DatosClienteForm
+  esTrabajoInterno?: boolean
 }
 
 interface TareaPlanItem {
@@ -1367,6 +1380,7 @@ function NuevaOT({
   }, [equiposCli, busqEquipo])
 
   const [equipoIds, setEquipoIds] = useState<number[]>([])
+  const [esTrabajoInterno, setEsTrabajoInterno] = useState(false)
   const [titulo, setTitulo] = useState(() =>
     proyInicial ? `Plan de Fases & Desarrollo · ${proyInicial.nombreProyecto}` : ''
   )
@@ -1445,7 +1459,8 @@ function NuevaOT({
             horaCita: horaCita || undefined,
             modalidadAtencion,
             origen: 'ADMIN',
-            total: Number(total) || 0,
+            total: esTrabajoInterno ? 0 : Number(total) || 0,
+            esTrabajoInterno,
             plantilla: false,
             proyectoId: proyectoId || undefined,
             tareasPersonalizadas: tareasPlan.map((t) => ({
@@ -1460,7 +1475,45 @@ function NuevaOT({
         }}
       >
         {/* Selector de Proyecto Web / Software */}
-        <div className="sm:col-span-2 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-white to-sky-50/70 p-3.5 shadow-2xs">
+        <div className="sm:col-span-2 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50/80 via-white to-emerald-50/60 p-3.5 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-extrabold text-slate-900">
+                🏢 ¿Es un Trabajo Interno de PCG SPA? (Sin cobro al cliente)
+              </div>
+              <div className="text-[11px] text-slate-600">
+                Ideal para asignarle tareas al diseñador (ej: tarjetas de presentación, logos internos, banners) con valor $0 y sin deuda en Finanzas.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !esTrabajoInterno
+                setEsTrabajoInterno(next)
+                if (next) {
+                  setProyectoId(undefined)
+                  setTotal('0')
+                  setTipo('DISENO_BRANDING')
+                  const javier = db.usuarios.find((u) => u.nombre.toLowerCase().includes('javier') && u.activo)
+                  if (javier) {
+                    setPlan((p) => ({ ...p, tecnicoId: javier.id }))
+                  }
+                }
+              }}
+              className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-extrabold transition shadow-2xs ${
+                esTrabajoInterno
+                  ? 'bg-amber-600 text-white hover:bg-amber-700'
+                  : 'border border-amber-300 bg-white text-amber-900 hover:bg-amber-100'
+              }`}
+            >
+              {esTrabajoInterno ? '✓ Trabajo Interno ACTIVO ($0)' : '🏢 Marcar como Trabajo Interno ($0)'}
+            </button>
+          </div>
+        </div>
+
+        {/* Selector de Proyecto Web / Software */}
+        {!esTrabajoInterno && (
+          <div className="sm:col-span-2 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-white to-sky-50/70 p-3.5 shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-white font-bold">🚀</span>
@@ -1531,21 +1584,33 @@ function NuevaOT({
             </select>
           </div>
         </div>
+        )}
 
-        <div className="sm:col-span-2">
-          <SelectorCarteraCliente
-            value={clienteForm}
-            onChange={(next) => {
-              setClienteForm(next)
-              setEquipoIds([])
-            }}
-          />
-        </div>
+        {!esTrabajoInterno && (
+          <div className="sm:col-span-2">
+            <SelectorCarteraCliente
+              value={clienteForm}
+              onChange={(next) => {
+                setClienteForm(next)
+                setEquipoIds([])
+              }}
+            />
+          </div>
+        )}
 
         <Field label="Título de la OT">
-          <input className={inputCls} value={titulo} onChange={(e) => setTitulo(e.target.value)} required placeholder="Ej: Fase 1 y 2 Desarrollo Web y Maquetación" />
+          <input className={inputCls} value={titulo} onChange={(e) => setTitulo(e.target.value)} required placeholder={esTrabajoInterno ? 'Ej: Diseño de Tarjetas de Presentación PCG SPA' : 'Ej: Fase 1 y 2 Desarrollo Web y Maquetación'} />
         </Field>
-        <Field label="Monto Total ($ CLP)"><input type="number" className={inputCls} value={total} onChange={(e) => setTotal(e.target.value)} placeholder="0" /></Field>
+        <Field label={esTrabajoInterno ? 'Monto ($0 · Trabajo Interno sin cobro)' : 'Monto Total ($ CLP)'}>
+          <input
+            type="number"
+            className={inputCls}
+            value={esTrabajoInterno ? '0' : total}
+            onChange={(e) => setTotal(e.target.value)}
+            disabled={esTrabajoInterno}
+            placeholder="0"
+          />
+        </Field>
         <Field label="Tipo de servicio">
           <select className={inputCls} value={tipo} onChange={(e) => setTipo(e.target.value as OT['tipo'])}>
             <option value="WEB_SOFTWARE">WEB_SOFTWARE (🌐 Venta / Desarrollo Página Web & Software)</option>

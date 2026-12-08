@@ -747,6 +747,7 @@ export function crearOT(
     ticketId?: number
     cotizacionId?: number
     total?: number
+    estadoPago?: OT['estadoPago']
     plantilla: boolean
     creadoPor: number
     tareasPersonalizadas?: {
@@ -759,7 +760,7 @@ export function crearOT(
     }[]
   },
 ) {
-  const { plantilla, creadoPor, total, tareasPersonalizadas, ...rest } = d
+  const { plantilla, creadoPor, total, estadoPago, tareasPersonalizadas, ...rest } = d
   const notaHora = d.horaCita
     ? ` · Hora agendada: ${d.horaCita} hrs (${d.modalidadAtencion === 'DOMICILIO' ? 'Domicilio / Terreno' : 'Laboratorio PCG SPA'})`
     : ''
@@ -772,7 +773,7 @@ export function crearOT(
     ...rest,
     estado: 'RECIBIDO',
     total: total ?? 0,
-    estadoPago: 'PENDIENTE',
+    estadoPago: estadoPago ?? 'PENDIENTE',
     historial: [{ estado: 'RECIBIDO', fecha: ahora(), nota: `OT creada${notaHora}${notaProyecto}` }],
     comentarios: [],
     creado: ahora(),
