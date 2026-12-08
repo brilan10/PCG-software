@@ -63,63 +63,51 @@ export function SpotlightCard({
 export function Tilt3DCard({
   children,
   className,
-  spotlightColor = 'rgba(56, 189, 248, 0.18)',
-  intensity = 10,
+  spotlightColor = 'rgba(16, 185, 129, 0.16)',
 }: {
   children: ReactNode
   className?: string
   spotlightColor?: string
   intensity?: number
 }) {
-  const x = useMotionValue(0)
-  const y = useMotionValue(0)
-  const mouseX = useMotionValue(0)
-  const mouseY = useMotionValue(0)
+  const mouseX = useMotionValue(-300)
+  const mouseY = useMotionValue(-300)
+  const smoothX = useSpring(mouseX, { stiffness: 240, damping: 28 })
+  const smoothY = useSpring(mouseY, { stiffness: 240, damping: 28 })
 
-  const springX = useSpring(x, { stiffness: 260, damping: 22 })
-  const springY = useSpring(y, { stiffness: 260, damping: 22 })
-
-  const rotateX = useTransform(springY, [-0.5, 0.5], [`${intensity}deg`, `-${intensity}deg`])
-  const rotateY = useTransform(springX, [-0.5, 0.5], [`-${intensity}deg`, `${intensity}deg`])
+  const auraBg = useMotionTemplate`radial-gradient(440px circle at ${smoothX}px ${smoothY}px, ${spotlightColor}, rgba(56, 189, 248, 0.11) 42%, rgba(139, 92, 246, 0.07) 66%, transparent 82%)`
+  const borderGlow = useMotionTemplate`radial-gradient(260px circle at ${smoothX}px ${smoothY}px, rgba(16, 185, 129, 0.45), rgba(56, 189, 248, 0.35) 45%, transparent 78%)`
 
   function handleMouseMove(e: MouseEvent<HTMLDivElement>) {
     const rect = e.currentTarget.getBoundingClientRect()
-    const px = e.clientX - rect.left
-    const py = e.clientY - rect.top
-    mouseX.set(px)
-    mouseY.set(py)
-    x.set(px / rect.width - 0.5)
-    y.set(py / rect.height - 0.5)
-  }
-
-  function handleMouseLeave() {
-    x.set(0)
-    y.set(0)
+    mouseX.set(e.clientX - rect.left)
+    mouseY.set(e.clientY - rect.top)
   }
 
   return (
-    <div style={{ perspective: '1100px' }}>
+    <div
+      onMouseMove={handleMouseMove}
+      className={cx(
+        'group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm transition-shadow duration-300 hover:border-emerald-300/80 hover:shadow-lg',
+        className,
+      )}
+    >
+      {/* Halo de borde luminoso tipo IA siguiendo el cursor */}
       <motion.div
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-        style={{ rotateX, rotateY, transformStyle: 'preserve-3d' }}
-        whileHover={{ scale: 1.015 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 24 }}
-        className={cx(
-          'group relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm transition-shadow hover:border-emerald-300/90 hover:shadow-2xl',
-          className,
-        )}
-      >
-        <motion.div
-          className="pointer-events-none absolute -inset-px rounded-2xl opacity-0 transition duration-300 group-hover:opacity-100"
-          style={{
-            background: useMotionTemplate`radial-gradient(420px circle at ${mouseX}px ${mouseY}px, ${spotlightColor}, transparent 75%)`,
-          }}
-        />
-        <div className="relative z-10" style={{ transform: 'translateZ(18px)' }}>
-          {children}
-        </div>
-      </motion.div>
+        className="pointer-events-none absolute inset-0 rounded-2xl p-[1.5px] opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+        style={{
+          background: borderGlow,
+          WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+          WebkitMaskComposite: 'xor',
+          maskComposite: 'exclude',
+        }}
+      />
+      {/* Resplandor de fondo suave tipo IA que sigue el cursor sin mover ni inclinar la tarjeta */}
+      <motion.div
+        className="pointer-events-none absolute -inset-px rounded-2xl opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+        style={{ background: auraBg }}
+      />
+      <div className="relative z-10">{children}</div>
     </div>
   )
 }
