@@ -210,7 +210,7 @@ function getNavigationGroupsForUser(user: Usuario): NavGroup[] {
 }
 
 export default function AppLayout() {
-  const { user, backendStatus, syncWithMySQL, logout, reset, exportBackup, importBackup } = useStore()
+  const { user, backendStatus, liveNotice, dismissLiveNotice, syncWithMySQL, logout, reset, exportBackup, importBackup } = useStore()
   const loc = useLocation()
   const [open, setOpen] = useState(false)
   const [compact, setCompact] = useState(false)
@@ -535,6 +535,35 @@ export default function AppLayout() {
           transition={{ duration: 0.25 }}
           className="flex-1 p-3 pb-24 sm:p-5 md:pb-6 lg:p-6 xl:p-8"
         >
+          <AnimatePresence>
+            {liveNotice && (
+              <motion.div
+                initial={{ opacity: 0, y: -10, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.98 }}
+                className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-teal-50 to-white px-4 py-3 text-xs font-bold text-emerald-950 shadow-sm"
+              >
+                <span>{liveNotice.title}</span>
+                <div className="flex items-center gap-2">
+                  <Link
+                    to={liveNotice.to}
+                    onClick={dismissLiveNotice}
+                    className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-700 transition"
+                  >
+                    Ir a ver →
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={dismissLiveNotice}
+                    className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-200/60 hover:text-slate-800"
+                    aria-label="Cerrar aviso"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
           <Outlet />
         </motion.main>
 

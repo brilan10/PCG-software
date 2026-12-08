@@ -28,6 +28,9 @@ try {
     }
 
     $version = $pdo->query("SELECT VERSION()")->fetchColumn();
+    $latestOtId = (int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM ots")->fetchColumn();
+    $latestTicketId = (int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM tickets")->fetchColumn();
+    $latestMovId = (int)$pdo->query("SELECT COALESCE(MAX(id), 0) FROM movimientos")->fetchColumn();
 
     jsonResponse([
         'status' => 'ONLINE',
@@ -38,6 +41,9 @@ try {
         'total_tables' => count($tables),
         'total_records' => $totalRecords,
         'tables' => $counts,
+        'latest_ot_id' => $latestOtId,
+        'latest_ticket_id' => $latestTicketId,
+        'latest_mov_id' => $latestMovId,
         'timestamp' => date('c'),
     ]);
 } catch (Throwable $e) {

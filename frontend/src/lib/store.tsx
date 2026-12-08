@@ -152,6 +152,8 @@ interface Store {
   user: Usuario | null
   backendStatus: BackendStatus
   backendMessage?: string
+  liveNotice: { title: string; to: string } | null
+  dismissLiveNotice: () => void
   /** Aplica cambios sobre una copia de la base y la sincroniza con MySQL en XAMPP. */
   mutate: (fn: (db: DB) => void) => void
   login: (email: string, password: string) => Promise<Usuario | null>
@@ -160,7 +162,7 @@ interface Store {
   reset: () => void
   exportBackup: () => void
   importBackup: (jsonStr: string) => boolean
-  syncWithMySQL: () => Promise<boolean>
+  syncWithMySQL: (opts?: { silent?: boolean }) => Promise<boolean>
 }
 
 const Ctx = createContext<Store | null>(null)
@@ -169,7 +171,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<DB>(load)
   const [backendStatus, setBackendStatus] = useState<BackendStatus>('syncing')
   const [backendMessage, setBackendMessage] = useState<string>('Conectando a MySQL en XAMPP...')
+  const [liveNotice, setLiveNotice] = useState<{ title: string; to: string } | null>(null)
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const dbRef = useRef<DB>(db)
+  dbRef.current = db
+  const lastMutationAtRef = useRef<number>(0)
+
+  const dismissLiveNotice = useCallback(() => setLiveNotice(null), [])
 
   const [userId, setUserId] = useState<number | null>(() => {
     const s = localStorage.getItem(SESSION)
@@ -177,10 +185,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   })
 
   // Sincronización inicial desde MySQL al montar la aplicación
-  const syncWithMySQL = useCallback(async (): Promise<boolean> => {
+  const syncWithMySQL = useCallback(async (opts?: { silent?: boolean }): Promise<boolean> => {
     try {
-      setBackendStatus('syncing')
-      setBackendMessage('Sincronizando datos desde MySQL...')
+      if (!opts?.silent) {
+        setBackendStatus('syncing')
+        setBackendMessage('Sincronizando datos desde MySQL...')
+      }
       const res = await fetch(`${API_URL}/db.php`, {
         headers: { 'Accept': 'application/json' },
       })
@@ -266,6 +276,70 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     syncWithMySQL()
   }, [syncWithMySQL])
 
+  // Validación inteligente en segundo plano: solo actualiza el tablero si realmente hay OTs, Tickets o Movimientos nuevos
+  useEffect(() => {
+    if (!userId) return
+    let checking = false
+
+    const checkForUpdates = async () => {
+      if (checking) return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      if (Date.now() - lastMutationAtRef.current < 3000) return
+
+      checking = true
+      try {
+        const res = await fetch(`${API_URL}/health.php`, { headers: { Accept: 'application/json' } })
+        if (!res.ok) return
+        const data = await res.json().catch(() => null)
+        if (!data || data.status !== 'ONLINE') return
+
+        const cur = dbRef.current
+        const localMaxOt = cur.ots.reduce((m, o) => Math.max(m, o.id), 0)
+        const localMaxTicket = cur.tickets.reduce((m, t) => Math.max(m, t.id), 0)
+        const localMaxMov = cur.movimientos.reduce((m, x) => Math.max(m, x.id), 0)
+
+        const remoteMaxOt = Number(data.latest_ot_id ?? 0)
+        const remoteOtsCount = Number(data.tables?.ots ?? cur.ots.length)
+        const remoteMaxTicket = Number(data.latest_ticket_id ?? 0)
+        const remoteTicketsCount = Number(data.tables?.tickets ?? cur.tickets.length)
+        const remoteMaxMov = Number(data.latest_mov_id ?? 0)
+
+        const hasNewOt = remoteMaxOt > localMaxOt || remoteOtsCount > cur.ots.length
+        const hasNewTicket = remoteMaxTicket > localMaxTicket || remoteTicketsCount > cur.tickets.length
+        const hasNewMov = remoteMaxMov > localMaxMov
+
+        if (hasNewOt || hasNewTicket || hasNewMov) {
+          const ok = await syncWithMySQL({ silent: true })
+          if (ok) {
+            if (hasNewOt) {
+              setLiveNotice({
+                title: '🆕 ¡Nueva Orden de Trabajo (OT) detectada! Tablero actualizado automáticamente.',
+                to: '/app/ot',
+              })
+            } else if (hasNewTicket) {
+              setLiveNotice({
+                title: '🎫 ¡Nuevo Ticket de Soporte recibido! Bandeja actualizada automáticamente.',
+                to: '/app/tickets',
+              })
+            } else if (hasNewMov) {
+              setLiveNotice({
+                title: '💰 Nuevo movimiento registrado en Finanzas. Caja actualizada.',
+                to: '/app/finanzas',
+              })
+            }
+          }
+        }
+      } catch {
+        // Silencioso si está sin red
+      } finally {
+        checking = false
+      }
+    }
+
+    const intervalId = setInterval(checkForUpdates, 15000)
+    return () => clearInterval(intervalId)
+  }, [userId, syncWithMySQL])
+
   // Guarda en MySQL en segundo plano (debounce 400ms para alta eficiencia)
   const persistToMySQL = useCallback((currentDb: DB) => {
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
@@ -299,6 +373,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const mutate = useCallback((fn: (d: DB) => void) => {
+    lastMutationAtRef.current = Date.now()
     setDb((prev) => {
       const next = structuredClone(prev)
       fn(next)
@@ -444,6 +519,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       user,
       backendStatus,
       backendMessage,
+      liveNotice,
+      dismissLiveNotice,
       mutate,
       login,
       loginAs,
@@ -453,7 +530,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       importBackup,
       syncWithMySQL,
     }),
-    [db, user, backendStatus, backendMessage, mutate, login, loginAs, logout, reset, exportBackup, importBackup, syncWithMySQL],
+    [db, user, backendStatus, backendMessage, liveNotice, dismissLiveNotice, mutate, login, loginAs, logout, reset, exportBackup, importBackup, syncWithMySQL],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
