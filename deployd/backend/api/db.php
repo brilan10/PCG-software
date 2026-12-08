@@ -32,7 +32,15 @@ try {
         // Ignorar si ya existe o no aplica
     }
 
-    $method = $_SERVER['REQUEST_METHOD'];
+    function toMysqlDatetime($val): string {
+    if (empty($val)) {
+        return date('Y-m-d H:i:s');
+    }
+    $ts = strtotime((string)$val);
+    return $ts !== false ? date('Y-m-d H:i:s', $ts) : date('Y-m-d H:i:s');
+}
+
+$method = $_SERVER['REQUEST_METHOD'];
 
     if ($method === 'GET') {
         // ==========================================
@@ -715,7 +723,7 @@ try {
                     ':ot_id' => $tk['otId'] ?? null,
                     ':estado' => $tk['estado'] ?? 'ABIERTO',
                     ':mensajes' => json_encode($tk['mensajes'] ?? [], JSON_UNESCAPED_UNICODE),
-                    ':creado' => !empty($tk['creado']) ? $tk['creado'] : date('Y-m-d H:i:s'),
+                    ':creado' => toMysqlDatetime($tk['creado'] ?? null),
                 ]);
             }
         }
@@ -835,7 +843,7 @@ try {
                     ':datos_facturacion' => isset($o['datosFacturacion']) ? json_encode($o['datosFacturacion'], JSON_UNESCAPED_UNICODE) : null,
                     ':historial' => json_encode($o['historial'] ?? [], JSON_UNESCAPED_UNICODE),
                     ':comentarios' => json_encode($o['comentarios'] ?? [], JSON_UNESCAPED_UNICODE),
-                    ':creado' => !empty($o['creado']) ? $o['creado'] : date('Y-m-d H:i:s'),
+                    ':creado' => toMysqlDatetime($o['creado'] ?? null),
                     ':servicios_realizados' => json_encode($o['serviciosRealizados'] ?? [], JSON_UNESCAPED_UNICODE),
                     ':costo_total' => $o['costoTotal'] ?? 0,
                 ]);
@@ -904,7 +912,7 @@ try {
                     ':cc' => $cor['cc'] ?? null,
                     ':asunto' => $cor['asunto'],
                     ':cuerpo' => $cor['cuerpo'],
-                    ':fecha' => $cor['fecha'] ?? date('Y-m-d H:i:s'),
+                    ':fecha' => toMysqlDatetime($cor['fecha'] ?? null),
                 ]);
             }
         }
