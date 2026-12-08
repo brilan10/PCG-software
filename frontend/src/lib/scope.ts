@@ -20,9 +20,20 @@ export function useScope() {
       ? db.equipos
       : db.equipos.filter((e) => (u.empresaId && e.empresaId === u.empresaId) || e.usuarioId === u.id)
     const equipoIds = new Set(equipos.map((e) => e.id))
-    const ots = staff
+    const isManager = u.rol === 'ADMIN' || u.rol === 'DOC_PROCESS'
+    const ots = isManager
       ? db.ots
-      : db.ots.filter((o) => {
+      : u.rol === 'WORKER'
+        ? db.ots.filter((o) => {
+            if (o.tecnicoId === u.id || o.colaboradorId === u.id) return true
+            if (db.tareas.some((t) => t.otId === o.id && t.asignadoId === u.id)) return true
+            if (o.proyectoId) {
+              const proy = db.proyectosWeb?.find((p) => p.id === o.proyectoId)
+              if (proy && (proy.responsableId === u.id || proy.participantesIds?.includes(u.id))) return true
+            }
+            return false
+          })
+        : db.ots.filter((o) => {
           const otUser = db.usuarios.find((x) => x.id === o.usuarioId)
           const matchesEmail = Boolean(otUser && otUser.email && u.email && otUser.email.toLowerCase() === u.email.toLowerCase())
           if (u.empresaId && o.empresaId === u.empresaId) return true
