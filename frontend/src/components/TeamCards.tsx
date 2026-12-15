@@ -102,6 +102,8 @@ export default function TeamCards() {
                     <img
                       src={photoSrc}
                       alt={m.name}
+                      loading="lazy"
+                      decoding="async"
                       draggable={false}
                       className="h-full w-full scale-110 object-cover object-top transition duration-500 group-hover:scale-115"
                     />

@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 
 const links = [
-  { href: '#equipo', label: 'Nuestro Personal' },
-  { href: '#accesos', label: 'Tickets y Servicios' },
-  { href: '#plataforma', label: 'Plataforma' },
+  { href: '#rutas', label: 'Servicios' },
+  { href: '#trabajos', label: 'Trabajos Reales' },
+  { href: '#resenas', label: 'Reseñas' },
   { href: '#proceso', label: 'Cómo trabajamos' },
+  { href: '#equipo', label: 'Equipo' },
 ]
 
 export default function Navbar() {
@@ -32,16 +33,22 @@ export default function Navbar() {
               {l.label}
             </a>
           ))}
-          <Link to="/estado" className="whitespace-nowrap font-medium text-emerald-400 transition hover:text-emerald-300">
-            Estado de equipo
-          </Link>
         </nav>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <Link
+            to="/estado"
+            className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-2.5 text-xs font-extrabold text-emerald-300 shadow-xs transition hover:bg-emerald-500/25 sm:px-3.5 sm:text-sm"
+            title="Consultar estado de tu Orden de Trabajo por código o QR"
+          >
+            <span>🔍</span>
+            <span className="hidden sm:inline">Seguimiento OT</span>
+            <span className="sm:hidden">Mi OT</span>
+          </Link>
           <Button
             variant="ghost"
             size="sm"
-            className="min-h-[38px] whitespace-nowrap border border-white/15 px-2.5 text-xs text-slate-100 hover:bg-white/10 sm:px-3 sm:text-sm"
+            className="hidden min-h-[38px] whitespace-nowrap border border-white/15 px-2.5 text-xs text-slate-100 hover:bg-white/10 sm:inline-flex sm:px-3 sm:text-sm"
             render={<Link to="/registro" />}
           >
             Crear cuenta
