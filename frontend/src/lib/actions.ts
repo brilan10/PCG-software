@@ -11,9 +11,18 @@ const ahora = () => new Date().toISOString()
 
 export function enviarCorreo(
   db: DB,
-  c: { tipo: DB['correos'][number]['tipo']; de?: string; para: string; cc?: string; asunto: string; cuerpo: string; skipSmtp?: boolean },
+  c: {
+    tipo: DB['correos'][number]['tipo']
+    de?: string
+    para: string
+    cc?: string
+    asunto: string
+    cuerpo: string
+    html?: string
+    skipSmtp?: boolean
+  },
 ) {
-  const { skipSmtp, ...mailFields } = c
+  const { skipSmtp, html, ...mailFields } = c
   const entry = {
     id: nextId(db.correos),
     fecha: ahora(),
@@ -34,6 +43,7 @@ export function enviarCorreo(
         cc: entry.cc ?? db.config.email,
         asunto: entry.asunto,
         cuerpo: entry.cuerpo,
+        ...(html ? { html } : {}),
       }),
     }).catch(() => {
       /* Fallback silencioso en modo local/caché */
@@ -804,7 +814,217 @@ export function crearOT(
     crearTareasPlantilla(db, ot.id, d.tecnicoId, d.inicio, d.tipo, d.equipoIds[0])
   }
 
+  notificarParticipantesNuevaOT(db, ot)
+
   return ot
+}
+
+function escHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function notificarParticipantesNuevaOT(db: DB, ot: OT) {
+  const tareasOt = db.tareas.filter((t) => t.otId === ot.id)
+  const proy = ot.proyectoId ? db.proyectosWeb?.find((p) => p.id === ot.proyectoId) : undefined
+  const emp = ot.empresaId ? db.empresas.find((e) => e.id === ot.empresaId) : undefined
+  const cli = db.usuarios.find((u) => u.id === ot.usuarioId)
+  const equiposOt = (ot.equipoIds ?? [])
+    .map((id) => db.equipos.find((e) => e.id === id))
+    .filter((e): e is Equipo => Boolean(e))
+
+  const idsSet = new Set<number>()
+  if (ot.tecnicoId) idsSet.add(ot.tecnicoId)
+  if (ot.colaboradorId) idsSet.add(ot.colaboradorId)
+  tareasOt.forEach((t) => {
+    if (t.asignadoId) idsSet.add(t.asignadoId)
+  })
+  if (proy?.responsableId) idsSet.add(proy.responsableId)
+  proy?.participantesIds?.forEach((pid) => idsSet.add(pid))
+
+  const participantes = Array.from(idsSet)
+    .map((id) => db.usuarios.find((u) => u.id === id))
+    .filter(
+      (u): u is Usuario =>
+        Boolean(u && u.activo && ['ADMIN', 'DOC_PROCESS', 'WORKER'].includes(u.rol) && u.email && u.email.includes('@')),
+    )
+
+  if (participantes.length === 0) return
+
+  const perteneceA = proy
+    ? `Proyecto ${proy.nombreProyecto} (${proy.codigo}) · Cliente: ${proy.clienteNombre}`
+    : emp
+      ? `Empresa B2B: ${emp.razonSocial} (RUT ${emp.rut})`
+      : ot.titulo.startsWith('[INTERNO')
+        ? 'Trabajo Interno PCG SPA (Sin cobro)'
+        : `Cliente: ${cli?.nombre ?? 'Particular'}`
+
+  const fechaRegistro = ot.inicio
+    ? `${fmtFecha(ot.inicio)}${ot.fin && ot.fin !== ot.inicio ? ` → ${fmtFecha(ot.fin)}` : ''}`
+    : fmtFecha(today())
+  const horaMod = `${ot.horaCita ? `${ot.horaCita} hrs` : 'Sin hora fija'} · ${
+    ot.modalidadAtencion === 'DOMICILIO' ? 'Domicilio / Terreno' : 'Laboratorio PCG SPA'
+  }`
+  const equiposStr =
+    equiposOt.length > 0
+      ? equiposOt.map((e) => `${e.codigo} (${e.marca} ${e.modelo})`).join(', ')
+      : 'No aplica / Sin equipo físico asociado'
+  const linkPortal = `https://pcginformatica.cl/#/app/ot?ot=${ot.id}`
+
+  for (const part of participantes) {
+    const roles: string[] = []
+    if (ot.tecnicoId === part.id) roles.push('Responsable Líder')
+    if (ot.colaboradorId === part.id) roles.push('2° Colaborador')
+    if (tareasOt.some((t) => t.asignadoId === part.id)) roles.push('Ejecutor de Fases/Tareas')
+    if (roles.length === 0) roles.push('Participante del Proyecto')
+    const rolTexto = roles.join(' · ')
+
+    const asunto = `🛠️ Nueva OT Asignada ${ot.codigo}: ${ot.titulo} | ${db.config.razonSocial}`
+
+    const tareasTexto =
+      tareasOt.length > 0
+        ? '\n\nFASES / TAREAS PLANIFICADAS:\n' +
+          tareasOt
+            .map((t, i) => {
+              const resp = db.usuarios.find((u) => u.id === t.asignadoId)?.nombre ?? 'Sin asignar'
+              return `${i + 1}. ${t.titulo} — Resp: ${resp} · Plazo: ${fmtFecha(t.limite)} (${t.hEst} h)`
+            })
+            .join('\n')
+        : ''
+
+    const cuerpo =
+      `Hola ${part.nombre},\n\n` +
+      `Se ha coordinado una nueva Orden de Trabajo en ${db.config.razonSocial} y fuiste agregado como participante:\n\n` +
+      `• Código OT: ${ot.codigo}\n` +
+      `• Trabajo / Título: ${ot.titulo}\n` +
+      `• Pertenece a: ${perteneceA}\n` +
+      `• Tu rol en la OT: ${rolTexto}\n` +
+      `• Tipo y Prioridad: ${ot.tipo} · ${ot.prioridad}\n` +
+      `• Fecha registrada: ${fechaRegistro}\n` +
+      `• Horario y Modalidad: ${horaMod}\n` +
+      `• Equipos: ${equiposStr}` +
+      `${ot.descripcion ? `\n• Descripción: ${ot.descripcion}` : ''}` +
+      tareasTexto +
+      `\n\nRevisa y gestiona esta OT directamente en: ${linkPortal}\n\n` +
+      `Atentamente,\n${db.config.razonSocial}`
+
+    const filasTabla = [
+      ['Código OT', `<strong>${escHtml(ot.codigo)}</strong>`],
+      ['Trabajo / Título', `<strong>${escHtml(ot.titulo)}</strong>`],
+      ['Pertenece a', escHtml(perteneceA)],
+      ['Tu rol asignado', `<span style="color:#047857;font-weight:700;">${escHtml(rolTexto)}</span>`],
+      ['Tipo &amp; Prioridad', `${escHtml(ot.tipo)} · <strong>${escHtml(ot.prioridad)}</strong>`],
+      ['Fecha registrada', `📅 ${escHtml(fechaRegistro)}`],
+      ['Hora y Modalidad', `🕒 ${escHtml(horaMod)}`],
+      ['Equipos vinculados', escHtml(equiposStr)],
+    ]
+      .map(
+        ([k, v], idx) => `
+          <tr style="background-color:${idx % 2 === 0 ? '#ffffff' : '#f8fafc'};">
+            <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:700;color:#475569;width:36%;">${k}</td>
+            <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#0f172a;">${v}</td>
+          </tr>`,
+      )
+      .join('')
+
+    const tablaTareasHtml =
+      tareasOt.length > 0
+        ? `
+          <p style="margin:22px 0 8px;font-size:13px;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:0.5px;">
+            📋 Fases / Tareas Planificadas (${tareasOt.length})
+          </p>
+          <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+            <thead>
+              <tr style="background-color:#0f172a;color:#ffffff;text-align:left;font-size:12px;">
+                <th style="padding:9px 10px;">#</th>
+                <th style="padding:9px 10px;">Fase / Tarea</th>
+                <th style="padding:9px 10px;">Responsable</th>
+                <th style="padding:9px 10px;">Plazo</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tareasOt
+                .map((t, idx) => {
+                  const resp = db.usuarios.find((u) => u.id === t.asignadoId)?.nombre ?? 'Sin asignar'
+                  const esMio = t.asignadoId === part.id
+                  return `
+                    <tr style="background-color:${esMio ? '#ecfdf5' : idx % 2 === 0 ? '#ffffff' : '#f8fafc'};font-size:12px;color:#1e293b;">
+                      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-weight:700;">${idx + 1}</td>
+                      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-weight:${esMio ? '700' : '500'};">${escHtml(t.titulo)}</td>
+                      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${escHtml(resp)}${esMio ? ' ⭐' : ''}</td>
+                      <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${escHtml(fmtFecha(t.limite))} (${t.hEst}h)</td>
+                    </tr>`
+                })
+                .join('')}
+            </tbody>
+          </table>`
+        : ''
+
+    const html = `<!DOCTYPE html>
+<html lang="es">
+<body style="margin:0;padding:0;background-color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#0f172a;padding:28px 12px;">
+    <tr>
+      <td align="center">
+        <table width="620" cellpadding="0" cellspacing="0" style="max-width:620px;width:100%;background-color:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 16px 40px rgba(0,0,0,0.35);">
+          <tr>
+            <td style="background:linear-gradient(135deg,#064e3b 0%,#0f172a 100%);padding:24px 28px;color:#ffffff;">
+              <div style="font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#34d399;">
+                ${escHtml(db.config.razonSocial)} · Coordinación de Orden de Trabajo
+              </div>
+              <h1 style="margin:6px 0 0;font-size:21px;font-weight:800;color:#ffffff;">
+                🛠️ Nueva OT Asignada: ${escHtml(ot.codigo)}
+              </h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 28px;">
+              <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;">
+                Hola <strong>${escHtml(part.nombre)}</strong>,<br/>
+                Se ha coordinado una nueva Orden de Trabajo en el sistema y fuiste agregado/a como participante. Aquí tienes el detalle completo:
+              </p>
+              <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+                ${filasTabla}
+              </table>
+              ${
+                ot.descripcion
+                  ? `<div style="margin-top:16px;padding:12px 14px;background-color:#f8fafc;border-left:4px solid #10b981;border-radius:8px;font-size:13px;color:#334155;">
+                      <strong>📝 Descripción / Alcance:</strong><br/>${escHtml(ot.descripcion)}
+                    </div>`
+                  : ''
+              }
+              ${tablaTareasHtml}
+              <div style="margin-top:24px;text-align:center;">
+                <a href="${linkPortal}" style="display:inline-block;background-color:#10b981;color:#052e16;text-decoration:none;font-size:14px;font-weight:800;padding:12px 24px;border-radius:12px;">
+                  Abrir OT y Marcar Fases en PCG SPA →
+                </a>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#f1f5f9;padding:16px 28px;text-align:center;font-size:12px;color:#64748b;">
+              Enviado automáticamente por <strong>${escHtml(db.config.razonSocial)}</strong> · ${escHtml(db.config.email)}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
+
+    enviarCorreo(db, {
+      tipo: 'ESTADO_OT',
+      para: part.email,
+      cc: db.config.email,
+      asunto,
+      cuerpo,
+      html,
+    })
+  }
 }
 
 export function agendarHoraMantencion(
