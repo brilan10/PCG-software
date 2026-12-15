@@ -4,29 +4,26 @@ const TRABAJOS = [
   {
     titulo: 'Microsoldadura & Diagnóstico en Placa',
     categoria: 'Servicio Técnico Especializado',
+    icon: '🔬',
     detalle:
       'Reparación electrónica a nivel de componente SMD, reemplazo de conectores, limpieza ultrasónica y optimización térmica (reducción de hasta -37 °C en carga).',
     metrica: 'Antes / Después con informe térmico',
-    imgPng: '/img/work-microsoldering.webp',
-    alt: 'Banco de microsoldadura y reparación electrónica de placas en taller PCG SPA Copiapó',
   },
   {
     titulo: 'Armado PC Gamer & Estaciones de Trabajo',
     categoria: 'Hardware de Alto Rendimiento',
+    icon: '🖥️',
     detalle:
       'Ensamblaje profesional, gestión limpia de cables, actualización SSD NVMe / RAM y pruebas de estrés certificadas antes de entregar.',
     metrica: 'Flujo de aire y cableado profesional',
-    imgPng: '/img/work-pc-build.webp',
-    alt: 'Armado profesional de PC Gamer y workstation en PCG SPA Copiapó',
   },
   {
     titulo: 'Sistemas Web, E-Commerce & Software a Medida',
     categoria: 'Desarrollo PCG SPA',
+    icon: '💻',
     detalle:
       'Plataformas rápidas en React, TypeScript y PHP/MySQL con seguimiento de órdenes, facturación y automatización por WhatsApp y correo.',
     metrica: 'En producción: Mainsa, La Romana, Ronnin',
-    imgPng: '/img/work-software-ui.webp',
-    alt: 'Plataforma web y sistema de gestión desarrollado por PCG SPA en Copiapó',
   },
 ]
 
@@ -62,10 +59,10 @@ export default function TrustShowcase() {
               Evidencia real de taller y desarrollo
             </span>
             <h2 className="mt-3 text-3xl font-extrabold text-white sm:text-4xl">
-              Trabajos reales en Copiapó: Microsoldadura, Armados y Software
+              Especialidades en Copiapó: Microsoldadura, Armados y Software
             </h2>
             <p className="mt-2 text-base text-slate-300">
-              Sin fotos genéricas de catálogo: así trabajamos en nuestro laboratorio técnico y en los sistemas que operan hoy para empresas locales.
+              Laboratorio técnico especializado y desarrollo de sistemas que operan hoy para empresas locales de Atacama.
             </p>
           </div>
 
@@ -77,28 +74,22 @@ export default function TrustShowcase() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.08 }}
-                className="flex flex-col overflow-hidden rounded-3xl border border-white/10 bg-slate-900 shadow-xl"
+                className="flex flex-col justify-between overflow-hidden rounded-3xl border border-white/10 bg-slate-900 p-5 shadow-xl sm:p-6"
               >
-                <div className="aspect-[16/10] w-full overflow-hidden bg-slate-800">
-                  <img
-                    src={t.imgPng}
-                    alt={t.alt}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-cover transition duration-500 hover:scale-105"
-                  />
-                </div>
-                <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
-                  <div>
+                <div>
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-xl ring-1 ring-emerald-400/30">
+                      {t.icon}
+                    </span>
                     <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
                       {t.categoria}
                     </span>
-                    <h3 className="mt-1.5 text-lg font-extrabold text-white">{t.titulo}</h3>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-300">{t.detalle}</p>
                   </div>
-                  <div className="mt-4 border-t border-white/10 pt-3 text-xs font-semibold text-sky-300">
-                    ✓ {t.metrica}
-                  </div>
+                  <h3 className="mt-3 text-lg font-extrabold text-white">{t.titulo}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-300">{t.detalle}</p>
+                </div>
+                <div className="mt-4 border-t border-white/10 pt-3 text-xs font-semibold text-sky-300">
+                  ✓ {t.metrica}
                 </div>
               </motion.article>
             ))}
