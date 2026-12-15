@@ -1,9 +1,19 @@
+import { useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { motion, useScroll, useTransform } from 'framer-motion'
 
 const WA_BASE = 'https://wa.me/56972173317'
 
 export default function LandingHeroDual() {
+  const sectionRef = useRef<HTMLElement | null>(null)
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start start', 'end start'],
+  })
+  const heroOpacity = useTransform(scrollYProgress, [0, 0.75, 1], [1, 0.75, 0.25])
+  const heroY = useTransform(scrollYProgress, [0, 1], [0, 48])
+  const heroScale = useTransform(scrollYProgress, [0, 1], [1, 0.97])
+
   const waGeneral = `${WA_BASE}?text=${encodeURIComponent(
     'Hola, necesito cotizar un servicio técnico / proyecto web con PCG SPA.',
   )}`
@@ -16,6 +26,7 @@ export default function LandingHeroDual() {
 
   return (
     <section
+      ref={sectionRef}
       id="rutas"
       className="relative overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 px-4 pb-16 pt-10 text-white sm:pb-20 sm:pt-14"
     >
@@ -23,7 +34,10 @@ export default function LandingHeroDual() {
       <div className="pointer-events-none absolute -left-24 top-0 h-72 w-72 rounded-full bg-emerald-500/15 blur-3xl" />
       <div className="pointer-events-none absolute -right-24 top-10 h-72 w-72 rounded-full bg-sky-500/15 blur-3xl" />
 
-      <div className="relative z-10 mx-auto max-w-7xl">
+      <motion.div
+        style={{ opacity: heroOpacity, y: heroY, scale: heroScale }}
+        className="relative z-10 mx-auto max-w-7xl will-change-transform"
+      >
         {/* Encabezado SEO Local + CTA WhatsApp inmediato */}
         <div className="mx-auto max-w-4xl text-center">
           <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-bold text-emerald-300">
@@ -177,7 +191,7 @@ export default function LandingHeroDual() {
             </div>
           </motion.div>
         </div>
-      </div>
+      </motion.div>
     </section>
   )
 }

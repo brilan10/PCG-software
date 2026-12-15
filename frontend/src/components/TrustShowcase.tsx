@@ -112,14 +112,6 @@ export default function TrustShowcase() {
 
             <div className="flex flex-wrap gap-2.5">
               <a
-                href="https://www.google.com/maps/search/PCG+SPA+Copiapo"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/15"
-              >
-                <span>📍</span> Ver ficha en Google Maps
-              </a>
-              <a
                 href="https://instagram.com/pcg.informatica"
                 target="_blank"
                 rel="noopener noreferrer"
