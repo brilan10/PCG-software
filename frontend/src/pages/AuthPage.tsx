@@ -301,19 +301,20 @@ export default function AuthPage({ mode }: { mode: 'login' | 'registro' }) {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 px-4 py-12">
-      {/* Fondos difuminados responsive: Móvil (celular) vs Computador/iPad (ordenador) */}
-      <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none select-none">
+      {/* Fondos difuminados y desvanecidos responsive: Móvil (celular) vs Computador/iPad */}
+      <div className="pointer-events-none fixed inset-0 -z-10 select-none overflow-hidden bg-slate-950">
         <img
           src="/img/login-mobile.jpg"
           alt="Fondo PCG Móvil"
-          className="block md:hidden h-full w-full object-cover scale-110 filter blur-md sm:blur-lg brightness-[0.35] contrast-105"
+          className="block h-full w-full scale-110 object-cover opacity-55 blur-xl brightness-[0.38] contrast-110 transition-all duration-1000 md:hidden"
         />
         <img
           src="/img/login-desktop.jpg"
           alt="Fondo PCG Ordenador"
-          className="hidden md:block h-full w-full object-cover scale-110 filter blur-md lg:blur-lg brightness-[0.35] contrast-105"
+          className="hidden h-full w-full scale-110 object-cover opacity-55 blur-xl brightness-[0.38] contrast-110 transition-all duration-1000 md:block"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/60 via-slate-950/70 to-slate-950/85" />
+        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/65 via-slate-950/70 to-slate-950/90 backdrop-blur-md" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_15%,rgba(2,6,23,0.85)_85%)]" />
       </div>
 
       <div className="relative z-10 w-full max-w-md">
