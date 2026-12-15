@@ -4,8 +4,7 @@ import { Button } from '@/components/ui/button'
 
 const links = [
   { href: '#rutas', label: 'Servicios' },
-  { href: '#trabajos', label: 'Trabajos Reales' },
-  { href: '#resenas', label: 'Reseñas' },
+  { href: '#trabajos', label: 'Especialidades' },
   { href: '#proceso', label: 'Cómo trabajamos' },
   { href: '#equipo', label: 'Equipo' },
 ]

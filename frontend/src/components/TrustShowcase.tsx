@@ -27,120 +27,82 @@ const TRABAJOS = [
   },
 ]
 
-const RESENAS = [
-  {
-    autor: 'Cercotec Copiapó',
-    tipo: 'Convenio B2B · Flota de 9 equipos',
-    texto:
-      'Excelente coordinación en la mantención preventiva de nuestros notebooks en Copiapó. Entregaron informes individuales y seguimiento claro de cada equipo.',
-  },
-  {
-    autor: 'Mainsa SpA',
-    tipo: 'Software Web & Soporte TI',
-    texto:
-      'Desarrollaron nuestra plataforma web y nos ayudaron con recuperación de equipo tras derrame de líquido. Rápidos, ordenados y siempre disponibles por WhatsApp.',
-  },
-  {
-    autor: 'La Romana & Ronnin Studio',
-    tipo: 'Páginas Web & Diseño',
-    texto:
-      'Sitio web corporativo en línea, rápido en celular y con mantención mensual al día. Muy buena comunicación directa desde el primer presupuesto.',
-  },
-]
-
 export default function TrustShowcase() {
   return (
-    <>
-      {/* Sección de Trabajos Reales */}
-      <section id="trabajos" className="bg-slate-950 px-4 py-16 sm:py-20">
-        <div className="mx-auto max-w-7xl">
-          <div className="mx-auto max-w-3xl text-center">
-            <span className="inline-block rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-emerald-300">
-              Evidencia real de taller y desarrollo
-            </span>
-            <h2 className="mt-3 text-3xl font-extrabold text-white sm:text-4xl">
-              Especialidades en Copiapó: Microsoldadura, Armados y Software
-            </h2>
-            <p className="mt-2 text-base text-slate-300">
-              Laboratorio técnico especializado y desarrollo de sistemas que operan hoy para empresas locales de Atacama.
-            </p>
-          </div>
-
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {TRABAJOS.map((t, i) => (
-              <motion.article
-                key={t.titulo}
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.08 }}
-                className="flex flex-col justify-between overflow-hidden rounded-3xl border border-white/10 bg-slate-900 p-5 shadow-xl sm:p-6"
-              >
-                <div>
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-xl ring-1 ring-emerald-400/30">
-                      {t.icon}
-                    </span>
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
-                      {t.categoria}
-                    </span>
-                  </div>
-                  <h3 className="mt-3 text-lg font-extrabold text-white">{t.titulo}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-300">{t.detalle}</p>
-                </div>
-                <div className="mt-4 border-t border-white/10 pt-3 text-xs font-semibold text-sky-300">
-                  ✓ {t.metrica}
-                </div>
-              </motion.article>
-            ))}
-          </div>
+    <section id="trabajos" className="bg-slate-950 px-4 py-16 sm:py-20">
+      <div className="mx-auto max-w-7xl">
+        <div className="mx-auto max-w-3xl text-center">
+          <motion.span
+            initial={{ opacity: 0, y: 10 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.45 }}
+            className="inline-block rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-emerald-300"
+          >
+            Laboratorio Técnico &amp; Ingeniería TI
+          </motion.span>
+          <motion.h2
+            initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
+            whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.55, delay: 0.05 }}
+            className="mt-3 text-3xl font-extrabold text-white sm:text-4xl"
+          >
+            Especialidades en Copiapó: Microsoldadura, Armados y Software
+          </motion.h2>
+          <motion.p
+            initial={{ opacity: 0, y: 12 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.55, delay: 0.1 }}
+            className="mt-2 text-base text-slate-300"
+          >
+            Laboratorio técnico especializado y desarrollo de sistemas que operan hoy para empresas locales de Atacama.
+          </motion.p>
         </div>
-      </section>
 
-      {/* Sección de Reseñas Reales y Google Business Profile */}
-      <section id="resenas" className="border-t border-white/10 bg-slate-900 px-4 py-16 sm:py-20">
-        <div className="mx-auto max-w-7xl">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-300 ring-1 ring-amber-400/30">
-                ★★★★★ 5.0 · Clientes y Empresas en Atacama
-              </span>
-              <h2 className="mt-3 text-3xl font-extrabold text-white sm:text-4xl">
-                Lo que opinan quienes ya trabajan con PCG SPA
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap gap-2.5">
-              <a
-                href="https://instagram.com/pcg.informatica"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-pink-400/30 bg-pink-500/10 px-4 py-2 text-sm font-bold text-pink-200 transition hover:bg-pink-500/20"
-              >
-                <span>📸</span> Instagram @pcg.informatica
-              </a>
-            </div>
-          </div>
-
-          <div className="mt-8 grid gap-5 md:grid-cols-3">
-            {RESENAS.map((r) => (
-              <div
-                key={r.autor}
-                className="flex flex-col justify-between rounded-2xl border border-white/10 bg-slate-950/70 p-6 shadow-md"
-              >
-                <div>
-                  <div className="text-sm font-bold text-amber-400">★★★★★</div>
-                  <p className="mt-3 text-base leading-relaxed text-slate-200">“{r.texto}”</p>
+        <div className="mt-10 grid gap-6 md:grid-cols-3">
+          {TRABAJOS.map((t, i) => (
+            <motion.article
+              key={t.titulo}
+              initial={{ opacity: 0, y: 26, scale: 0.97, filter: 'blur(6px)' }}
+              whileInView={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: 0.55, delay: i * 0.1, ease: [0.22, 1, 0.36, 1] }}
+              whileHover={{ y: -4 }}
+              className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-b from-slate-900 to-slate-950 p-5 shadow-xl transition-colors hover:border-emerald-400/40 sm:p-6"
+            >
+              <div className="pointer-events-none absolute -right-12 -top-12 h-32 w-32 rounded-full bg-emerald-500/10 blur-2xl transition-opacity duration-300 group-hover:opacity-100 opacity-0" />
+              <div>
+                <div className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-xl ring-1 ring-emerald-400/30 transition-transform duration-300 group-hover:scale-110">
+                    {t.icon}
+                  </span>
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+                    {t.categoria}
+                  </span>
                 </div>
-                <div className="mt-5 border-t border-white/10 pt-3">
-                  <div className="text-sm font-extrabold text-white">{r.autor}</div>
-                  <div className="text-xs font-medium text-emerald-400">{r.tipo}</div>
-                </div>
+                <h3 className="mt-3 text-lg font-extrabold text-white">{t.titulo}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-300">{t.detalle}</p>
               </div>
-            ))}
-          </div>
+              <div className="mt-4 border-t border-white/10 pt-3 text-xs font-semibold text-sky-300">
+                ✓ {t.metrica}
+              </div>
+            </motion.article>
+          ))}
         </div>
-      </section>
-    </>
+
+        <div className="mt-8 flex justify-center">
+          <a
+            href="https://instagram.com/pcg_servicio_tecnico"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-pink-400/30 bg-pink-500/10 px-5 py-2.5 text-sm font-bold text-pink-200 transition hover:bg-pink-500/20"
+          >
+            <span>📸</span> Síguenos en Instagram @pcg_servicio_tecnico
+          </a>
+        </div>
+      </div>
+    </section>
   )
 }

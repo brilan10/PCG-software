@@ -21,12 +21,12 @@ export default function Footer() {
             🔍 Seguimiento OT
           </Link>
           <a
-            href="https://instagram.com/pcg.informatica"
+            href="https://instagram.com/pcg_servicio_tecnico"
             target="_blank"
             rel="noopener noreferrer"
             className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/10"
           >
-            📸 Instagram
+            📸 @pcg_servicio_tecnico
           </a>
           <a
             href="https://wa.me/56972173317"
