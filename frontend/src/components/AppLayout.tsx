@@ -538,28 +538,49 @@ export default function AppLayout() {
           <AnimatePresence>
             {liveNotice && (
               <motion.div
-                initial={{ opacity: 0, y: -10, scale: 0.98 }}
+                initial={{ opacity: 0, y: -16, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-teal-50 to-white px-4 py-3 text-xs font-bold text-emerald-950 shadow-sm"
+                exit={{ opacity: 0, y: -12, scale: 0.96 }}
+                className={`fixed top-3 inset-x-3 sm:inset-x-auto sm:top-4 sm:right-4 z-50 sm:max-w-md flex flex-col gap-2 rounded-2xl border-2 px-4 py-3 text-xs shadow-2xl backdrop-blur-md ${
+                  liveNotice.tone === 'amber'
+                    ? 'border-amber-400 bg-gradient-to-r from-amber-50 via-orange-50 to-white text-amber-950'
+                    : liveNotice.tone === 'rose'
+                      ? 'border-rose-400 bg-gradient-to-r from-rose-50 via-red-50 to-white text-rose-950'
+                      : 'border-emerald-400 bg-gradient-to-r from-emerald-50 via-teal-50 to-white text-emerald-950'
+                }`}
               >
-                <span>{liveNotice.title}</span>
-                <div className="flex items-center gap-2">
-                  <Link
-                    to={liveNotice.to}
-                    onClick={dismissLiveNotice}
-                    className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-700 transition"
-                  >
-                    Ir a ver →
-                  </Link>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <div className="font-black text-sm leading-snug">{liveNotice.title}</div>
+                    {liveNotice.subtitle && (
+                      <div className="text-[11px] font-semibold opacity-80 leading-snug">
+                        {liveNotice.subtitle}
+                      </div>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={dismissLiveNotice}
-                    className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-200/60 hover:text-slate-800"
+                    className="shrink-0 rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-200/60 hover:text-slate-800"
                     aria-label="Cerrar aviso"
                   >
                     ✕
                   </button>
+                </div>
+                <div className="flex justify-end">
+                  <Link
+                    to={liveNotice.to}
+                    onClick={dismissLiveNotice}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-extrabold text-white transition ${
+                      liveNotice.tone === 'amber'
+                        ? 'bg-amber-600 hover:bg-amber-700'
+                        : liveNotice.tone === 'rose'
+                          ? 'bg-rose-600 hover:bg-rose-700'
+                          : 'bg-emerald-600 hover:bg-emerald-700'
+                    }`}
+                  >
+                    Ir a ver →
+                  </Link>
                 </div>
               </motion.div>
             )}

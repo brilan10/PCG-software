@@ -147,12 +147,20 @@ function load(): DB {
   return seed
 }
 
+export interface LiveNotice {
+  title: string
+  subtitle?: string
+  to: string
+  tone?: 'emerald' | 'amber' | 'rose'
+}
+
 interface Store {
   db: DB
   user: Usuario | null
   backendStatus: BackendStatus
   backendMessage?: string
-  liveNotice: { title: string; to: string } | null
+  liveNotice: LiveNotice | null
+  pushLiveNotice: (notice: LiveNotice) => void
   dismissLiveNotice: () => void
   /** Aplica cambios sobre una copia de la base y la sincroniza con MySQL en XAMPP. */
   mutate: (fn: (db: DB) => void) => void
@@ -171,12 +179,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<DB>(load)
   const [backendStatus, setBackendStatus] = useState<BackendStatus>('syncing')
   const [backendMessage, setBackendMessage] = useState<string>('Conectando a MySQL en XAMPP...')
-  const [liveNotice, setLiveNotice] = useState<{ title: string; to: string } | null>(null)
+  const [liveNotice, setLiveNotice] = useState<LiveNotice | null>(null)
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dbRef = useRef<DB>(db)
   dbRef.current = db
   const lastMutationAtRef = useRef<number>(0)
 
+  const pushLiveNotice = useCallback((notice: LiveNotice) => setLiveNotice(notice), [])
   const dismissLiveNotice = useCallback(() => setLiveNotice(null), [])
 
   const [userId, setUserId] = useState<number | null>(() => {
@@ -250,6 +259,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           tickets: data.db.tickets?.length ? data.db.tickets : seed.tickets,
           tareas: data.db.tareas?.length ? data.db.tareas : seed.tareas,
         }
+        dbRef.current = synced
         setDb(synced)
         localStorage.setItem(KEY, JSON.stringify(synced))
         setBackendStatus('connected')
@@ -304,6 +314,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const remoteTicketsCount = Number(data.tables?.tickets ?? cur.tickets.length)
         const remoteMaxMov = Number(data.latest_mov_id ?? 0)
 
+        const prevMovIds = new Set(cur.movimientos.map((m) => m.id))
         const hasNewOt = remoteMaxOt > localMaxOt || remoteOtsCount > cur.ots.length
         const hasNewTicket = remoteMaxTicket > localMaxTicket || remoteTicketsCount > cur.tickets.length
         const hasNewMov = remoteMaxMov > localMaxMov
@@ -322,10 +333,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 to: '/app/tickets',
               })
             } else if (hasNewMov) {
-              setLiveNotice({
-                title: '💰 Nuevo movimiento registrado en Finanzas. Caja actualizada.',
-                to: '/app/finanzas',
-              })
+              const nuevosMovs = dbRef.current.movimientos.filter((m) => !prevMovIds.has(m.id))
+              const mov =
+                nuevosMovs.find((m) => m.nroDocumento?.startsWith('BCH-IMAP-')) ??
+                nuevosMovs[nuevosMovs.length - 1]
+              if (mov) {
+                const montoFmt = new Intl.NumberFormat('es-CL', {
+                  style: 'currency',
+                  currency: 'CLP',
+                  maximumFractionDigits: 0,
+                }).format(mov.monto)
+                const lugar = mov.contraparte || mov.concepto || 'Banco de Chile'
+                const extra = nuevosMovs.length > 1 ? ` (+${nuevosMovs.length - 1} más)` : ''
+                if (mov.tipo === 'EGRESO') {
+                  setLiveNotice({
+                    title: `💳 Se compró / cargó ${montoFmt} en ${lugar}${extra}`,
+                    subtitle: 'Detectado desde correo Banco de Chile · Edítalo para ponerle nombre o cargarlo al personal.',
+                    to: '/app/finanzas',
+                    tone: 'amber',
+                  })
+                } else {
+                  setLiveNotice({
+                    title: `🏦 Ingreso / Abono recibido: +${montoFmt} (${lugar})${extra}`,
+                    subtitle: 'Detectado desde correo Banco de Chile · Caja actualizada automáticamente.',
+                    to: '/app/finanzas',
+                    tone: 'emerald',
+                  })
+                }
+              } else {
+                setLiveNotice({
+                  title: '💰 Nuevo movimiento registrado en Finanzas. Caja actualizada.',
+                  to: '/app/finanzas',
+                })
+              }
             }
           }
         }
@@ -520,6 +560,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       backendStatus,
       backendMessage,
       liveNotice,
+      pushLiveNotice,
       dismissLiveNotice,
       mutate,
       login,
@@ -530,7 +571,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       importBackup,
       syncWithMySQL,
     }),
-    [db, user, backendStatus, backendMessage, liveNotice, dismissLiveNotice, mutate, login, loginAs, logout, reset, exportBackup, importBackup, syncWithMySQL],
+    [db, user, backendStatus, backendMessage, liveNotice, pushLiveNotice, dismissLiveNotice, mutate, login, loginAs, logout, reset, exportBackup, importBackup, syncWithMySQL],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

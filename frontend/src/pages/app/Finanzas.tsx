@@ -5127,6 +5127,7 @@ const SUGERENCIAS_POR_RUBRO: Record<string, string[]> = {
 /* ===================== LECTURA IMAP BANCO DE CHILE ===================== */
 
 function BancoImapSyncCard({ onSynced }: { onSynced: () => void }) {
+  const { pushLiveNotice } = useStore()
   const [loadingCfg, setLoadingCfg] = useState(true)
   const [imapExtEnabled, setImapExtEnabled] = useState<boolean>(true)
   const [activo, setActivo] = useState(false)
@@ -5225,6 +5226,26 @@ function BancoImapSyncCard({ onSynced }: { onSynced: () => void }) {
               ? `✅ Se importaron ${data.imported} movimiento(s) nuevo(s) desde Banco de Chile. Ya puedes editarlos en Caja para ponerles nombre o cargarlos a un trabajador.`
               : `✅ Bandeja revisada (${data.skipped ?? 0} ya registrados, 0 nuevos).`,
         })
+        if ((data.imported ?? 0) > 0 && Array.isArray(data.details) && data.details.length > 0) {
+          const d0 = data.details[0]
+          const montoFmt = fmtCLP(Number(d0.monto) || 0)
+          const extra = data.details.length > 1 ? ` (+${data.details.length - 1} más)` : ''
+          if (d0.tipo === 'EGRESO') {
+            pushLiveNotice({
+              title: `💳 Se compró / cargó ${montoFmt} (${d0.concepto})${extra}`,
+              subtitle: 'Leído desde correo Banco de Chile · Edítalo en Caja para etiquetarlo o cargarlo al personal.',
+              to: '/app/finanzas',
+              tone: 'amber',
+            })
+          } else {
+            pushLiveNotice({
+              title: `🏦 Ingreso / Abono recibido: +${montoFmt} (${d0.concepto})${extra}`,
+              subtitle: 'Leído desde correo Banco de Chile · Caja actualizada.',
+              to: '/app/finanzas',
+              tone: 'emerald',
+            })
+          }
+        }
         onSynced()
       } else {
         setMsg({ ok: false, text: data?.error || data?.message || 'No se pudo sincronizar IMAP.' })
