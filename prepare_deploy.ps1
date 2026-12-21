@@ -1,4 +1,4 @@
-# prepare_deploy.ps1 - Script de Construccion y Empaquetado para Despliegue en WebHost Chile / cPanel
+﻿# prepare_deploy.ps1 - Script de Construccion y Empaquetado para Despliegue en WebHost Chile / cPanel
 $ErrorActionPreference = "Stop"
 $Workspace = $PSScriptRoot
 $DeploydDir = "$Workspace\deployd"
@@ -149,65 +149,53 @@ class DB {
         }
 
         // 2. Perfiles oficiales de WebHost Chile (cPanel: pcginfor_admin)
-        $configs[] = [
-            'host' => 'localhost',
-            'port' => 3306,
-            'db'   => 'pcginfor_basededatos',
-            'user' => 'pcginfor_admin',
-            'pass' => 'abc.1233.abc.123',
+        $prodDbs = [
+            'pcginfor_basededatos',
+            'pcginfor_software',
+            'pcginfor_pcg',
+            'pcginfor_pcgsoftware',
+            'pcginfor_pcg_software',
+            'pcginfor_bd',
+            'pcg_software',
         ];
-        $configs[] = [
-            'host' => 'localhost',
-            'port' => 3306,
-            'db'   => 'pcginfor_software',
-            'user' => 'pcginfor_admin',
-            'pass' => 'abc.1233.abc.123',
-        ];
-        $configs[] = [
-            'host' => 'localhost',
-            'port' => 3306,
-            'db'   => 'pcginfor_pcg',
-            'user' => 'pcginfor_admin',
-            'pass' => 'abc.1233.abc.123',
-        ];
-        $configs[] = [
-            'host' => '127.0.0.1',
-            'port' => 3306,
-            'db'   => 'pcginfor_basededatos',
-            'user' => 'pcginfor_admin',
-            'pass' => 'abc.1233.abc.123',
-        ];
-        $configs[] = [
-            'host' => '127.0.0.1',
-            'port' => 3306,
-            'db'   => 'pcginfor_software',
-            'user' => 'pcginfor_admin',
-            'pass' => 'abc.1233.abc.123',
-        ];
-        $configs[] = [
-            'host' => '127.0.0.1',
-            'port' => 3306,
-            'db'   => 'pcginfor_pcg',
-            'user' => 'pcginfor_admin',
-            'pass' => 'abc.1233.abc.123',
-        ];
+        foreach ($prodDbs as $dbName) {
+            $configs[] = [
+                'host' => 'localhost',
+                'port' => 3306,
+                'db'   => $dbName,
+                'user' => 'pcginfor_admin',
+                'pass' => 'abc.1233.abc.123',
+            ];
+            $configs[] = [
+                'host' => '127.0.0.1',
+                'port' => 3306,
+                'db'   => $dbName,
+                'user' => 'pcginfor_admin',
+                'pass' => 'abc.1233.abc.123',
+            ];
+        }
 
-        // 3. Perfil Local XAMPP
-        $configs[] = [
-            'host' => 'localhost',
-            'port' => 3306,
-            'db'   => 'pcg_software',
-            'user' => 'root',
-            'pass' => '',
-        ];
-        $configs[] = [
-            'host' => '127.0.0.1',
-            'port' => 3306,
-            'db'   => 'pcg_software',
-            'user' => 'root',
-            'pass' => '',
-        ];
+        // 3. Perfil Local XAMPP (solo en localhost/CLI, nunca en producción)
+        $httpHost = $_SERVER['HTTP_HOST'] ?? '';
+        $isLocal = PHP_SAPI === 'cli' || $httpHost === '' || strpos($httpHost, 'localhost') === 0 || strpos($httpHost, '127.0.0.1') === 0;
+        if ($isLocal) {
+            $configs[] = [
+                'host' => 'localhost',
+                'port' => 3306,
+                'db'   => 'pcg_software',
+                'user' => 'root',
+                'pass' => '',
+            ];
+            $configs[] = [
+                'host' => '127.0.0.1',
+                'port' => 3306,
+                'db'   => 'pcg_software',
+                'user' => 'root',
+                'pass' => '',
+            ];
+        }
 
+        $firstError = null;
         $lastError = null;
         foreach ($configs as $cfg) {
             try {
@@ -218,14 +206,17 @@ class DB {
                     return self::$pdo;
                 }
             } catch (PDOException $e) {
-                $lastError = $e->getMessage();
+                if ($firstError === null) {
+                    $firstError = "{$cfg['host']}/{$cfg['db']}: " . $e->getMessage();
+                }
+                $lastError = "{$cfg['host']}/{$cfg['db']}: " . $e->getMessage();
             }
         }
 
         http_response_code(500);
         echo json_encode([
             "ok" => false,
-            "error" => "Error de conexión a la base de datos MySQL en WebHost Chile: " . $lastError
+            "error" => "Error MySQL WebHost Chile (primer intento: {$firstError} | último: {$lastError})"
         ], JSON_UNESCAPED_UNICODE);
         exit();
     }
@@ -234,6 +225,18 @@ class DB {
 
 # Escribir db.php SIN UTF-8 BOM (BOM antes de <?php rompe declare(strict_types=1) en PHP!)
 [System.IO.File]::WriteAllText("$DeploydDir\backend\config\db.php", ($dbProdContent -replace "`r`n", "`n"), $utf8NoBom)
+
+# Asegurar token de lectura IA (no se sube a Git público, solo vive en local y deployd/)
+$iaTokenSrc = "$Workspace\backend\config\ia_token.php"
+if (-not (Test-Path $iaTokenSrc)) {
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $bytes = New-Object byte[] 24
+    $rng.GetBytes($bytes)
+    $genToken = -join ($bytes | ForEach-Object { $_.ToString("x2") })
+    $iaPhp = "<?php`nreturn ['token' => '$genToken'];`n"
+    [System.IO.File]::WriteAllText($iaTokenSrc, $iaPhp, $utf8NoBom)
+}
+Copy-Item -Path $iaTokenSrc -Destination "$DeploydDir\backend\config\ia_token.php" -Force
 
 # Manual de Despliegue para WebHost Chile
 $instrucciones = @"

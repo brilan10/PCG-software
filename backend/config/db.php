@@ -59,22 +59,27 @@ class DB {
             ];
         }
 
-        // Fallback de Desarrollo Local (XAMPP root sin clave)
-        $configs[] = [
-            'host' => 'localhost',
-            'port' => 3306,
-            'db'   => 'pcg_software',
-            'user' => 'root',
-            'pass' => '',
-        ];
-        $configs[] = [
-            'host' => '127.0.0.1',
-            'port' => 3306,
-            'db'   => 'pcg_software',
-            'user' => 'root',
-            'pass' => '',
-        ];
+        // Fallback de Desarrollo Local (solo cuando se ejecuta en localhost/XAMPP, nunca en producción)
+        $httpHost = $_SERVER['HTTP_HOST'] ?? '';
+        $isLocal = PHP_SAPI === 'cli' || $httpHost === '' || str_starts_with($httpHost, 'localhost') || str_starts_with($httpHost, '127.0.0.1');
+        if ($isLocal) {
+            $configs[] = [
+                'host' => 'localhost',
+                'port' => 3306,
+                'db'   => 'pcg_software',
+                'user' => 'root',
+                'pass' => '',
+            ];
+            $configs[] = [
+                'host' => '127.0.0.1',
+                'port' => 3306,
+                'db'   => 'pcg_software',
+                'user' => 'root',
+                'pass' => '',
+            ];
+        }
 
+        $firstError = null;
         $lastError = null;
         foreach ($configs as $cfg) {
             try {
@@ -85,10 +90,13 @@ class DB {
                     return self::$pdo;
                 }
             } catch (PDOException $e) {
-                $lastError = $e->getMessage();
+                if ($firstError === null) {
+                    $firstError = "{$cfg['host']}/{$cfg['db']}: " . $e->getMessage();
+                }
+                $lastError = "{$cfg['host']}/{$cfg['db']}: " . $e->getMessage();
             }
         }
 
-        throw new RuntimeException("Error al conectar con la base de datos MySQL en WebHost Chile / XAMPP: " . $lastError);
+        throw new RuntimeException("Error al conectar con MySQL (primer intento: {$firstError} | último: {$lastError})");
     }
 }
