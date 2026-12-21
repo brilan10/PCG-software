@@ -550,6 +550,8 @@ export interface MovimientoCaja {
   colaboradorId?: number
   esAbonoAdelanto?: boolean
   abonoDescontado?: boolean
+  esPrestamoPersonal?: boolean
+  porEtiquetarBanco?: boolean
   liquidacionId?: number
   esLiquidacionCerrada?: boolean
   devengadoOriginal?: number

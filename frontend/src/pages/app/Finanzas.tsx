@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import ExcelJS from 'exceljs'
-import { useStore } from '@/lib/store'
+import { API_URL, useStore } from '@/lib/store'
 import type {
   DetalleItemMovimiento,
   DireccionFactura,
@@ -663,7 +663,7 @@ function renderChartEvolucionFechasPng(
 }
 
 export default function FinanzasPage() {
-  const { db, user, mutate } = useStore()
+  const { db, user, mutate, syncWithMySQL } = useStore()
   const isClient = user?.rol === 'CLIENTE_EMPRESA' || user?.rol === 'CLIENTE_PERSONA'
 
   const [tab, setTab] = useState<TabFinanzas>(isClient ? 'COBRAR' : 'CAJA')
@@ -2797,7 +2797,18 @@ export default function FinanzasPage() {
                       <div className="mt-0.5 text-[11px] text-slate-400">{m.categoria}</div>
                     </td>
                     <td className={td}>
-                      <div className="font-extrabold text-slate-900">{m.concepto}</div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-extrabold text-slate-900">{m.concepto}</span>
+                        {(m.porEtiquetarBanco ||
+                          (m.nroDocumento?.startsWith('BCH-IMAP-') &&
+                            !m.esPrestamoPersonal &&
+                            (m.concepto.startsWith('Cargo / Compra Banco') ||
+                              m.concepto.startsWith('Abono / Transferencia Banco')))) && (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">
+                            🏷️ Banco · Por etiquetar
+                          </span>
+                        )}
+                      </div>
                       {m.itemComprado && m.itemComprado.trim().toLowerCase() !== m.concepto.trim().toLowerCase() && (
                         <div className="mt-0.5 text-xs text-slate-500">
                           {m.cantidad && m.cantidad > 1 ? `${m.cantidad}x ` : ''}
@@ -2827,6 +2838,15 @@ export default function FinanzasPage() {
                       {(() => {
                         const tec = getTecnicoDeMovimiento(m)
                         if (!tec) return null
+                        if (m.esPrestamoPersonal) {
+                          return (
+                            <div className="mt-1">
+                              <span className="inline-flex items-center gap-1 rounded-md border border-violet-300 bg-violet-50 px-1.5 py-0.5 text-[10px] font-extrabold text-violet-800 shadow-2xs">
+                                💳 Cargado a {tec.nombre}
+                              </span>
+                            </div>
+                          )
+                        }
                         return (
                           <div className="mt-1">
                             <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 shadow-2xs">
@@ -4108,6 +4128,8 @@ export default function FinanzasPage() {
               </Field>
             </div>
 
+            <BancoImapSyncCard onSynced={() => void syncWithMySQL()} />
+
             <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700 space-y-2">
               <div className="font-extrabold text-slate-900">
                 💡 ¿Cómo funciona técnicamente vincular tu banco solo para ver dinero y movimientos en Chile?
@@ -5102,6 +5124,244 @@ const SUGERENCIAS_POR_RUBRO: Record<string, string[]> = {
   ],
 }
 
+/* ===================== LECTURA IMAP BANCO DE CHILE ===================== */
+
+function BancoImapSyncCard({ onSynced }: { onSynced: () => void }) {
+  const [loadingCfg, setLoadingCfg] = useState(true)
+  const [imapExtEnabled, setImapExtEnabled] = useState<boolean>(true)
+  const [activo, setActivo] = useState(false)
+  const [imapHost, setImapHost] = useState('imap.gmail.com')
+  const [imapPort, setImapPort] = useState(993)
+  const [imapSsl, setImapSsl] = useState(true)
+  const [imapEmail, setImapEmail] = useState('')
+  const [imapPass, setImapPass] = useState('')
+  const [imapPassSet, setImapPassSet] = useState(false)
+  const [diasAtras, setDiasAtras] = useState(7)
+  const [ultimaSync, setUltimaSync] = useState<string | null>(null)
+  const [ultimoRes, setUltimoRes] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [syncingNow, setSyncingNow] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch(`${API_URL}/bank_imap_sync.php`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled || !data?.ok) return
+        setImapExtEnabled(Boolean(data.imapExtensionEnabled))
+        const c = data.config ?? {}
+        setActivo(Boolean(c.activo))
+        setImapHost(c.imapHost || 'imap.gmail.com')
+        setImapPort(Number(c.imapPort) || 993)
+        setImapSsl(c.imapSsl !== false)
+        setImapEmail(c.imapEmail || '')
+        setImapPassSet(Boolean(c.imapPassSet))
+        setDiasAtras(Number(c.diasAtras) || 7)
+        setUltimaSync(c.ultimaSincronizacion || null)
+        setUltimoRes(c.ultimoResultado || null)
+      })
+      .catch(() => {
+        if (!cancelled) setMsg({ ok: false, text: 'No se pudo consultar bank_imap_sync.php en el servidor.' })
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCfg(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const handleSave = async () => {
+    setSaving(true)
+    setMsg(null)
+    try {
+      const res = await fetch(`${API_URL}/bank_imap_sync.php`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          activo,
+          banco: 'Banco de Chile',
+          imapHost: imapHost.trim(),
+          imapPort: Number(imapPort) || 993,
+          imapSsl,
+          imapEmail: imapEmail.trim(),
+          imapPass,
+          diasAtras: Math.max(1, Number(diasAtras) || 7),
+        }),
+      })
+      const data = await res.json()
+      if (data?.ok) {
+        setImapPass('')
+        setImapPassSet(Boolean(data.config?.imapPassSet))
+        setMsg({ ok: true, text: 'Configuración IMAP de Banco de Chile guardada correctamente.' })
+      } else {
+        setMsg({ ok: false, text: data?.error || 'Error guardando configuración IMAP.' })
+      }
+    } catch {
+      setMsg({ ok: false, text: 'Error de red guardando configuración IMAP.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleSyncNow = async () => {
+    setSyncingNow(true)
+    setMsg(null)
+    try {
+      const res = await fetch(`${API_URL}/bank_imap_sync.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'sync' }),
+      })
+      const data = await res.json()
+      if (data?.ok) {
+        setUltimaSync(data.ultimaSincronizacion || new Date().toISOString())
+        setUltimoRes(`Importados: ${data.imported ?? 0} · Ya existentes: ${data.skipped ?? 0}`)
+        setMsg({
+          ok: true,
+          text:
+            (data.imported ?? 0) > 0
+              ? `✅ Se importaron ${data.imported} movimiento(s) nuevo(s) desde Banco de Chile. Ya puedes editarlos en Caja para ponerles nombre o cargarlos a un trabajador.`
+              : `✅ Bandeja revisada (${data.skipped ?? 0} ya registrados, 0 nuevos).`,
+        })
+        onSynced()
+      } else {
+        setMsg({ ok: false, text: data?.error || data?.message || 'No se pudo sincronizar IMAP.' })
+      }
+    } catch {
+      setMsg({ ok: false, text: 'Error conectando con bank_imap_sync.php.' })
+    } finally {
+      setSyncingNow(false)
+    }
+  }
+
+  return (
+    <div className="mt-5 rounded-2xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-white to-sky-50/70 p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-sm font-black text-indigo-950">
+            📩 Lector Automático de Correos Banco de Chile (IMAP)
+          </div>
+          <div className="text-[11px] text-slate-600">
+            Lee los avisos de compra, giro o transferencia recibida de Banco de Chile y los agrega al Libro de Caja sin duplicarlos.
+          </div>
+        </div>
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs font-extrabold text-indigo-900">
+          <input
+            type="checkbox"
+            checked={activo}
+            onChange={(e) => setActivo(e.target.checked)}
+            className="h-4 w-4 rounded accent-indigo-600"
+          />
+          <span>{activo ? 'Sincronización Activa' : 'Desactivada'}</span>
+        </label>
+      </div>
+
+      {!loadingCfg && !imapExtEnabled && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+          ⚠️ La extensión PHP <code>imap</code> aparece desactivada en este servidor. En cPanel entra a{' '}
+          <strong>Select PHP Version → Extensions → activar imap</strong> para que el hosting pueda leer correos.
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label="Servidor IMAP">
+          <input
+            className={inputCls}
+            value={imapHost}
+            onChange={(e) => setImapHost(e.target.value)}
+            placeholder="imap.gmail.com o mail.pcginformatica.cl"
+          />
+        </Field>
+        <Field label="Puerto / SSL">
+          <div className="flex gap-2">
+            <input
+              type="number"
+              className={inputCls}
+              value={imapPort}
+              onChange={(e) => setImapPort(Number(e.target.value) || 993)}
+            />
+            <label className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 whitespace-nowrap">
+              <input type="checkbox" checked={imapSsl} onChange={(e) => setImapSsl(e.target.checked)} />
+              SSL
+            </label>
+          </div>
+        </Field>
+        <Field label="Correo Receptor (Banco de Chile)">
+          <input
+            type="email"
+            className={inputCls}
+            value={imapEmail}
+            onChange={(e) => setImapEmail(e.target.value)}
+            placeholder="serviciotecnicopcg@gmail.com"
+          />
+        </Field>
+        <Field label={imapPassSet ? 'Contraseña / App Password (Guardada ✓)' : 'Contraseña / App Password'}>
+          <input
+            type="password"
+            className={inputCls}
+            value={imapPass}
+            onChange={(e) => setImapPass(e.target.value)}
+            placeholder={imapPassSet ? 'Dejar vacío para mantener actual' : 'Clave de aplicación Gmail (16 letras)'}
+          />
+        </Field>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+          <label className="inline-flex items-center gap-1.5 font-bold">
+            <span>Días atrás:</span>
+            <input
+              type="number"
+              min={1}
+              max={60}
+              className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold"
+              value={diasAtras}
+              onChange={(e) => setDiasAtras(Number(e.target.value) || 7)}
+            />
+          </label>
+          {ultimaSync && (
+            <span>
+              Última lectura: <strong>{new Date(ultimaSync).toLocaleString('es-CL')}</strong>
+              {ultimoRes ? ` (${ultimoRes})` : ''}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Btn variant="secondary" onClick={handleSave} disabled={saving || loadingCfg}>
+            {saving ? 'Guardando...' : '💾 Guardar Config IMAP'}
+          </Btn>
+          <Btn variant="primary" onClick={handleSyncNow} disabled={syncingNow || loadingCfg || !imapEmail}>
+            {syncingNow ? 'Leyendo correos...' : '🔄 Leer Correos Banco de Chile ahora'}
+          </Btn>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-[11px] text-slate-600">
+        <strong>Cron automático en cPanel (cada 2 o 5 min):</strong>{' '}
+        <code className="select-all rounded bg-slate-100 px-1.5 py-0.5 text-indigo-800">
+          curl -s &quot;https://pcginformatica.cl/backend/api/bank_imap_sync.php?cron=1&quot; &gt;/dev/null 2&gt;&amp;1
+        </code>
+      </div>
+
+      {msg && (
+        <div
+          className={cx(
+            'rounded-xl border px-3 py-2 text-xs font-bold',
+            msg.ok
+              ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+              : 'border-rose-300 bg-rose-50 text-rose-900',
+          )}
+        >
+          {msg.text}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ModalNuevoMovimiento({
   tipoInicial = 'EGRESO',
   rubroInicial = 'INSUMOS',
@@ -5117,7 +5377,7 @@ function ModalNuevoMovimiento({
   onClose: () => void
   onSuccess?: (alerta: AlertaFinanzas) => void
 }) {
-  const { mutate } = useStore()
+  const { db, mutate } = useStore()
   const esEdicion = Boolean(editando)
   const itemsIniciales: ItemCompraForm[] = editando
     ? (() => {
@@ -5140,6 +5400,10 @@ function ModalNuevoMovimiento({
   const [sumarAInventario, setSumarAInventario] = useState(true)
   const [claveLicenciaCompra, setClaveLicenciaCompra] = useState('')
   const [ubicacionCompra, setUbicacionCompra] = useState('Taller / Bodega PCG')
+  const [cargarAPersonal, setCargarAPersonal] = useState<boolean>(Boolean(editando?.esPrestamoPersonal))
+  const [personalCargoId, setPersonalCargoId] = useState<number>(
+    editando?.tecnicoId ?? db.usuarios[0]?.id ?? 1,
+  )
   const [errorForm, setErrorForm] = useState<string | null>(null)
 
   const rubrosEgreso: RubroMovimiento[] = ['INSUMOS', 'HERRAMIENTAS', 'REPUESTOS', 'EQUIPOS', 'SOFTWARE', 'OPERACION', 'COMBUSTIBLE']
@@ -5281,7 +5545,12 @@ function ModalNuevoMovimiento({
               metodo,
               nroDocumento: nroDocumento.trim() || undefined,
               conciliadoBanco: metodo !== 'EFECTIVO',
+              tecnicoId: tipo === 'EGRESO' && cargarAPersonal ? personalCargoId : editando?.tecnicoId,
+              esPrestamoPersonal: tipo === 'EGRESO' && cargarAPersonal,
+              porEtiquetarBanco: false,
             }
+
+            let targetMovId = editando?.id ?? 0
 
             if (esEdicion && editando) {
               const oldDet = resolveItemsDetalle(editando, d.inventario ?? [])
@@ -5293,6 +5562,7 @@ function ModalNuevoMovimiento({
                   id: editando.id,
                 }
               }
+              targetMovId = editando.id
 
               if (tipo === 'EGRESO' && sumarAInventario && rubro !== 'OPERACION' && d.inventario) {
                 const oldNames = new Set(oldDet.map((od) => od.nombre.trim().toLowerCase()))
@@ -5308,10 +5578,55 @@ function ModalNuevoMovimiento({
                 }
               }
             } else {
+              targetMovId = nextId(d.movimientos)
               d.movimientos.push({
-                id: nextId(d.movimientos),
+                id: targetMovId,
                 ...movBase,
               })
+            }
+
+            const folioPrestamo = `PREST-MOV-${targetMovId}`
+            if (tipo === 'EGRESO' && cargarAPersonal && personalCargoId > 0) {
+              const uCargo = d.usuarios.find((u) => u.id === personalCargoId)
+              const idxFac = d.facturas.findIndex((f) => f.folio === folioPrestamo)
+              if (idxFac !== -1) {
+                const prevFac = d.facturas[idxFac]
+                const pagado = prevFac.montoPagado ?? 0
+                d.facturas[idxFac] = {
+                  ...prevFac,
+                  usuarioId: personalCargoId,
+                  contraparteNombre: uCargo?.nombre ?? prevFac.contraparteNombre,
+                  contraparteRut: uCargo?.rut ?? prevFac.contraparteRut,
+                  concepto: `Cargo tarjeta / Préstamo personal: ${conceptoFinal}`,
+                  fechaEmision: fecha,
+                  montoNeto: totalMonto,
+                  montoIva: 0,
+                  montoTotal: totalMonto,
+                  estado: pagado >= totalMonto ? 'PAGADA' : pagado > 0 ? 'ABONADA' : 'PENDIENTE',
+                }
+              } else {
+                d.facturas.push({
+                  id: nextId(d.facturas),
+                  folio: folioPrestamo,
+                  direccion: 'POR_COBRAR',
+                  tipoDoc: 'NOTA_COBRO',
+                  usuarioId: personalCargoId,
+                  contraparteNombre: uCargo?.nombre ?? 'Personal PCG',
+                  contraparteRut: uCargo?.rut ?? '',
+                  concepto: `Cargo tarjeta / Préstamo personal: ${conceptoFinal}`,
+                  categoria: 'Préstamo / Cargo Personal',
+                  fechaEmision: fecha,
+                  fechaVencimiento: addDays(fecha, 15),
+                  montoNeto: totalMonto,
+                  montoIva: 0,
+                  montoTotal: totalMonto,
+                  montoPagado: 0,
+                  estado: 'PENDIENTE',
+                  notas: `Generado automáticamente desde movimiento #${targetMovId}`,
+                })
+              }
+            } else {
+              d.facturas = d.facturas.filter((f) => f.folio !== folioPrestamo)
             }
 
             const listaInv =
@@ -5728,6 +6043,43 @@ function ModalNuevoMovimiento({
             <input type="date" className={inputCls} value={fecha} onChange={(e) => setFecha(e.target.value)} required />
           </Field>
         </div>
+
+        {tipo === 'EGRESO' && (
+          <div className="rounded-2xl border border-violet-200 bg-violet-50/70 p-3.5 space-y-2.5">
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-extrabold text-violet-950">
+              <input
+                type="checkbox"
+                checked={cargarAPersonal}
+                onChange={(e) => setCargarAPersonal(e.target.checked)}
+                className="h-4 w-4 rounded accent-violet-600"
+              />
+              <span>
+                💳 ¿Alguien del personal usó la tarjeta o pidió este dinero prestado? (Se suma a &ldquo;Me Deben&rdquo;)
+              </span>
+            </label>
+            {cargarAPersonal && (
+              <div className="grid gap-3 sm:grid-cols-2 items-end">
+                <Field label="¿A quién se le descuenta / carga?">
+                  <select
+                    className={inputCls}
+                    value={personalCargoId}
+                    onChange={(e) => setPersonalCargoId(Number(e.target.value))}
+                  >
+                    {db.usuarios.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.nombre} ({u.especialidad || u.rol})
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <div className="rounded-xl border border-violet-200 bg-white/80 px-3 py-2 text-[11px] text-violet-900">
+                  Se creará un cobro automático en <strong>Me Deben (Por Cobrar)</strong> y{' '}
+                  <strong>¿Quién me debe?</strong> vinculado a esta transacción.
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {tipo === 'EGRESO' && rubro !== 'OPERACION' && (
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2.5">

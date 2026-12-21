@@ -1,0 +1,12 @@
+{
+  "activo": false,
+  "banco": "Banco de Chile",
+  "imapHost": "imap.gmail.com",
+  "imapPort": 993,
+  "imapSsl": true,
+  "imapEmail": "",
+  "imapPass": "",
+  "diasAtras": 7,
+  "ultimaSincronizacion": null,
+  "ultimoResultado": null
+}
