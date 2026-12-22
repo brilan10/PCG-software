@@ -13,17 +13,20 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-slate-900/85 backdrop-blur-xl">
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-[#131217]/90 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-4">
-        <a href="#top" className="flex shrink-0 items-center gap-2">
+        <a href="#top" className="flex shrink-0 items-center gap-2.5">
           <img
-            src="/img/logo-pcg.png"
+            src="/img/logo-pcg.png?v=3"
             alt="PC-G"
-            className="h-8 shrink-0 rounded-md bg-white px-1.5 sm:h-9 sm:px-2"
+            className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-[#7b2cbf]/60 shadow-[0_0_14px_rgba(123,44,191,0.4)] sm:h-10 sm:w-10"
           />
-          <span className="hidden whitespace-nowrap text-[11px] font-semibold tracking-wider text-slate-300 xl:inline">
-            INGENIERÍA & SERVICIOS TI
-          </span>
+          <div className="hidden flex-col leading-tight xl:flex">
+            <span className="text-xs font-extrabold tracking-wider text-white">PCG SPA</span>
+            <span className="whitespace-nowrap text-[10px] font-semibold tracking-wider text-purple-300">
+              INGENIERÍA & SERVICIOS TI
+            </span>
+          </div>
         </a>
 
         <nav className="hidden items-center gap-5 text-sm text-slate-300 lg:flex">
@@ -37,7 +40,7 @@ export default function Navbar() {
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Link
             to="/estado"
-            className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-2.5 text-xs font-extrabold text-emerald-300 shadow-xs transition hover:bg-emerald-500/25 sm:px-3.5 sm:text-sm"
+            className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#d0143c]/55 bg-[#d0143c]/15 px-2.5 text-xs font-extrabold text-rose-200 shadow-xs transition duration-150 hover:bg-[#d0143c]/25 active:scale-[0.97] sm:px-3.5 sm:text-sm"
             title="Consultar estado de tu Orden de Trabajo por código o QR"
           >
             <span>🔍</span>
@@ -54,7 +57,7 @@ export default function Navbar() {
           </Button>
           <Button
             size="sm"
-            className="min-h-[38px] whitespace-nowrap bg-pcg-green px-2.5 text-xs text-white hover:bg-pcg-green/90 sm:px-3 sm:text-sm"
+            className="min-h-[38px] whitespace-nowrap bg-gradient-to-r from-[#7b2cbf] to-[#d0143c] px-2.5 text-xs text-white shadow-md shadow-purple-900/30 transition duration-150 hover:brightness-110 active:scale-[0.97] sm:px-3 sm:text-sm"
             render={<Link to="/login" />}
           >
             Iniciar sesión

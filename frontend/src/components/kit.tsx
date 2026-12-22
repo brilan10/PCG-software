@@ -9,11 +9,11 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 const variants: Record<Variant, string> = {
   primary:
-    'bg-gradient-to-r from-emerald-500 via-emerald-600 to-pcg-green text-white shadow-md shadow-emerald-600/25 hover:from-emerald-600 hover:to-emerald-700 hover:shadow-lg hover:shadow-emerald-600/35',
+    'bg-gradient-to-r from-[#7b2cbf] via-[#9333ea] to-[#d0143c] text-white shadow-md shadow-purple-900/25 hover:brightness-110 hover:shadow-lg hover:shadow-purple-900/35',
   secondary:
-    'bg-white text-slate-700 border border-slate-200 shadow-xs hover:border-emerald-400 hover:bg-emerald-50/40 hover:text-emerald-800',
-  danger: 'bg-gradient-to-r from-red-500 to-pcg-red text-white shadow-md shadow-red-600/25 hover:opacity-95',
-  ghost: 'text-slate-600 hover:bg-slate-100',
+    'bg-white text-slate-800 border border-slate-200/90 shadow-xs hover:border-[#7b2cbf]/50 hover:bg-purple-50/50 hover:text-[#5b21b6]',
+  danger: 'bg-gradient-to-r from-[#d0143c] to-[#9f1239] text-white shadow-md shadow-rose-900/25 hover:brightness-110',
+  ghost: 'text-slate-600 hover:bg-purple-50/60 hover:text-[#5b21b6]',
 }
 
 export function Btn({
@@ -26,7 +26,7 @@ export function Btn({
     <button
       {...p}
       className={cx(
-        'inline-flex cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-xl font-semibold transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-xl font-semibold transition-all duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50',
         size === 'sm' ? 'min-h-[36px] px-3 py-1.5 text-xs' : 'min-h-[40px] px-3.5 py-2 text-sm sm:px-4',
         variants[variant],
         className,
@@ -53,19 +53,19 @@ export function Card({
   const mouseY = useMotionValue(0)
 
   const topBar = {
-    emerald: 'from-emerald-500 via-teal-500 to-sky-500',
-    blue: 'from-sky-500 via-blue-500 to-indigo-500',
-    violet: 'from-violet-500 via-purple-500 to-fuchsia-500',
-    amber: 'from-amber-400 via-orange-500 to-rose-500',
-    rose: 'from-rose-500 via-red-500 to-orange-500',
+    emerald: 'from-[#7b2cbf] via-[#a855f7] to-[#d0143c]',
+    blue: 'from-[#7b2cbf] via-indigo-500 to-sky-500',
+    violet: 'from-[#7b2cbf] via-purple-500 to-[#d0143c]',
+    amber: 'from-amber-400 via-orange-500 to-[#d0143c]',
+    rose: 'from-[#d0143c] via-rose-500 to-[#7b2cbf]',
   }[accent]
 
   const spotColor = {
-    emerald: 'rgba(16, 185, 129, 0.11)',
-    blue: 'rgba(56, 189, 248, 0.11)',
-    violet: 'rgba(139, 92, 246, 0.11)',
-    amber: 'rgba(245, 158, 11, 0.11)',
-    rose: 'rgba(244, 63, 94, 0.11)',
+    emerald: 'rgba(123, 44, 191, 0.10)',
+    blue: 'rgba(99, 102, 241, 0.10)',
+    violet: 'rgba(123, 44, 191, 0.12)',
+    amber: 'rgba(245, 158, 11, 0.10)',
+    rose: 'rgba(208, 20, 60, 0.10)',
   }[accent]
 
   function onMouseMove({ currentTarget, clientX, clientY }: MouseEvent<HTMLElement>) {
@@ -77,11 +77,11 @@ export function Card({
   return (
     <motion.section
       onMouseMove={onMouseMove}
-      initial={{ opacity: 0, y: 14 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: 'spring', stiffness: 280, damping: 26 }}
+      transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
       className={cx(
-        'group relative overflow-hidden rounded-2xl border border-slate-200/85 bg-white/95 shadow-sm backdrop-blur transition-all duration-300 hover:border-slate-300/90 hover:shadow-xl',
+        'group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-md transition-all duration-200 hover:border-purple-300/70 hover:shadow-xl',
         className,
       )}
     >
@@ -106,13 +106,13 @@ export function Card({
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: -12 }}
+      initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+      transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
       className="mb-5 flex flex-wrap items-start justify-between gap-3 sm:mb-6 print:hidden"
     >
       <div className="min-w-0">
-        <h1 className="bg-gradient-to-r from-slate-950 via-emerald-900 to-teal-700 bg-clip-text text-xl font-extrabold tracking-tight text-transparent sm:text-2xl lg:text-3xl">
+        <h1 className="bg-gradient-to-r from-[#131217] via-[#5b21b6] to-[#d0143c] bg-clip-text text-xl font-extrabold tracking-tight text-transparent sm:text-2xl lg:text-3xl">
           {title}
         </h1>
         {subtitle && <p className="mt-1 text-xs text-slate-600 sm:text-sm">{subtitle}</p>}
@@ -300,16 +300,16 @@ export function Modal({
       onMouseDown={onClose}
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: -16 }}
+        initial={{ opacity: 0, scale: 0.96, y: -10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+        transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
         className={cx(
           'flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl',
           wide ? 'max-w-3xl' : 'max-w-lg',
         )}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="h-1.5 w-full shrink-0 bg-gradient-to-r from-emerald-500 via-sky-500 to-violet-500" />
+        <div className="h-1.5 w-full shrink-0 bg-gradient-to-r from-[#7b2cbf] via-[#a855f7] to-[#d0143c]" />
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-6 sm:py-4">
           <h2 className="truncate text-base font-bold text-slate-900 sm:text-lg">{title}</h2>
           <button
@@ -387,7 +387,7 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
       className="overflow-x-auto overscroll-x-contain rounded-2xl border border-slate-200/80 bg-white shadow-sm"
     >
       <table className="w-full min-w-[640px] text-left text-xs sm:text-sm">
-        <thead className="bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-[11px] uppercase tracking-wider text-slate-100 sm:text-xs">
+        <thead className="bg-gradient-to-r from-[#131217] via-[#1f142d] to-[#3b1224] text-[11px] uppercase tracking-wider text-slate-100 sm:text-xs">
           <tr>
             {head.map((h) => (
               <th key={h} className="whitespace-nowrap px-3 py-3 font-semibold sm:px-4 sm:py-3.5">

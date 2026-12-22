@@ -150,12 +150,55 @@
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
 @theme {
-  --color-pcg-green: #1fb04a;
-  --color-pcg-red: #d7262b;
+  --color-pcg-purple: #7b2cbf;
+  --color-pcg-purple-light: #a855f7;
+  --color-pcg-crimson: #d0143c;
+  --color-pcg-ink: #131217;
+  --color-pcg-surface: #18161b;
+  --color-pcg-green: #7b2cbf;
+  --color-pcg-red: #d0143c;
+}
+
+:root {
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 150ms;
+  --dur-ui: 220ms;
+  --pcg-purple: oklch(0.46 0.21 305);
+  --pcg-crimson: oklch(0.52 0.22 18);
+  --pcg-ink: oklch(0.18 0.015 295);
 }
 
 html {
   scroll-behavior: smooth;
+  scrollbar-gutter: stable;
+}
+
+/* Scroll craft: scrollbars sobrios acordes a la identidad PC-G */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(123, 44, 191, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(208, 20, 60, 0.55);
+}
+
+/* Emil Kowalski: feedback táctil sutil y respeto a reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 

@@ -19,6 +19,14 @@ interface NavGroup {
   items: NavItem[]
 }
 
+function getSectionBg(section: string): string {
+  const s = section.toLowerCase()
+  if (s.includes('taller') || s.includes('operaciones') || s.includes('trabajo')) return '/img/bg-taller.jpg'
+  if (s.includes('finanzas') || s.includes('comercial') || s.includes('pagos') || s.includes('documentos')) return '/img/bg-finanzas.jpg'
+  if (s.includes('administraci') || s.includes('sistema') || s.includes('cuenta')) return '/img/bg-sistema.jpg'
+  return '/img/bg-principal.jpg'
+}
+
 function getNavigationGroupsForUser(user: Usuario): NavGroup[] {
   if (user.rol === 'ADMIN') {
     return [
@@ -240,27 +248,33 @@ export default function AppLayout() {
 
   const nav = navGroups.flatMap((g) => g.items)
   const quickMobileNav = nav.filter((n) => ['/app', '/app/equipos', '/app/ot', '/app/finanzas'].includes(n.to)).slice(0, 4)
+  const activeGroup = navGroups.find((g) => g.items.some(isItemActive))
+  const activeBg = getSectionBg(activeGroup?.section ?? 'Principal')
 
   const toggleSection = (section: string) => {
     setOpenSections((prev) => ({ ...prev, [section]: !prev[section] }))
   }
 
   return (
-    <div className="flex min-h-dvh bg-gradient-to-br from-slate-100 via-emerald-50/35 to-sky-100/45 text-slate-900">
+    <div className="relative flex min-h-dvh bg-[#f5f3f9] text-slate-900">
       <aside
         className={cx(
-          'fixed inset-y-0 left-0 z-40 flex max-w-[85vw] flex-col border-r border-slate-800 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-slate-200 shadow-2xl transition-all duration-200 print:hidden lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-40 flex max-w-[85vw] flex-col border-r border-white/10 bg-gradient-to-b from-[#131217] via-[#18141f] to-[#110e15] text-slate-200 shadow-2xl transition-all duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] print:hidden lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0',
           compact ? 'w-72 lg:w-20' : 'w-72 lg:w-64',
           open ? 'translate-x-0' : '-translate-x-full',
         )}
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
           <Link to="/" className="flex min-w-0 items-center gap-3">
-            <img src="/img/logo-pcg.png" alt="PC-G" className="h-9 shrink-0 rounded-lg bg-white px-2 py-0.5 shadow" />
+            <img
+              src="/img/logo-pcg.png?v=3"
+              alt="PC-G"
+              className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-[#7b2cbf]/70 shadow-[0_0_16px_rgba(123,44,191,0.45)]"
+            />
             {!compact && (
               <div className="min-w-0">
-                <div className="truncate text-xs font-bold tracking-wider text-white">PCG SPA</div>
-                <div className="truncate text-[10px] font-medium text-emerald-400">PORTAL INTELIGENTE</div>
+                <div className="truncate text-xs font-extrabold tracking-wider text-white">PCG SPA</div>
+                <div className="truncate text-[10px] font-semibold tracking-wide text-purple-300">PORTAL INTELIGENTE</div>
               </div>
             )}
           </Link>
@@ -286,31 +300,59 @@ export default function AppLayout() {
           {navGroups.map((group, gi) => {
             const isSectionOpen = compact || !!openSections[group.section]
             const hasActiveChild = group.items.some(isItemActive)
+            const sectionBg = getSectionBg(group.section)
 
             return (
-              <div key={group.section} className={cx(gi > 0 && 'border-t border-white/10 pt-2.5')}>
+              <div
+                key={group.section}
+                className={cx(
+                  'relative overflow-hidden rounded-2xl border transition-colors duration-200',
+                  gi > 0 && 'mt-2',
+                  hasActiveChild
+                    ? 'border-[#7b2cbf]/35 bg-[#1b1525]/85'
+                    : 'border-white/5 bg-white/[0.02]',
+                  compact && 'lg:border-transparent lg:bg-transparent',
+                )}
+              >
+                {/* Fondo temático desenfocado propio de cada apartado del menú */}
+                {!compact && (
+                  <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                    <img
+                      src={sectionBg}
+                      alt=""
+                      aria-hidden
+                      className={cx(
+                        'h-full w-full scale-110 object-cover blur-[2.5px] transition-opacity duration-300',
+                        hasActiveChild ? 'opacity-28' : isSectionOpen ? 'opacity-18' : 'opacity-12',
+                      )}
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-b from-[#131217]/82 via-[#16111e]/86 to-[#131217]/94" />
+                  </div>
+                )}
+
+                <div className="relative z-10 p-1.5">
                 <button
                   type="button"
                   onClick={() => toggleSection(group.section)}
                   aria-expanded={isSectionOpen}
                   className={cx(
-                    'group flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-left transition hover:bg-white/5',
+                    'group flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left transition hover:bg-white/5',
                     compact && 'lg:hidden',
                   )}
                 >
-                  <span className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 group-hover:text-slate-200">
+                  <span className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-widest text-slate-300 group-hover:text-white">
                     {hasActiveChild && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#d0143c] shadow-[0_0_8px_#d0143c]" />
                     )}
                     <span>{group.section}</span>
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[9px] font-bold text-slate-400">
+                    <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[9px] font-bold text-slate-300">
                       {group.items.length}
                     </span>
                     <motion.span
                       animate={{ rotate: isSectionOpen ? 0 : -90 }}
-                      transition={{ duration: 0.18 }}
+                      transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
                       className="text-[11px] font-bold text-slate-400 group-hover:text-white"
                     >
                       ▾
@@ -325,7 +367,7 @@ export default function AppLayout() {
                       initial={compact ? false : { height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={compact ? undefined : { height: 0, opacity: 0 }}
-                      transition={{ duration: 0.2, ease: 'easeInOut' }}
+                      transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
                       className="overflow-hidden"
                     >
                       <div className="mt-1 space-y-1">
@@ -338,11 +380,11 @@ export default function AppLayout() {
                             onClick={() => setOpen(false)}
                             className={({ isActive }) =>
                               cx(
-                                'group relative flex min-h-[40px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors duration-200',
+                                'group relative flex min-h-[40px] items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium transition-colors duration-150',
                                 compact && 'lg:justify-center lg:px-2',
                                 isActive
                                   ? 'text-white'
-                                  : 'text-slate-400 hover:bg-white/5 hover:text-white',
+                                  : 'text-slate-300/85 hover:bg-white/8 hover:text-white',
                               )
                             }
                           >
@@ -351,15 +393,15 @@ export default function AppLayout() {
                                 {isActive && (
                                   <motion.span
                                     layoutId="sidebar-active-pill"
-                                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                                    className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/25 via-emerald-500/10 to-sky-500/10 shadow-xs ring-1 ring-emerald-400/40"
+                                    transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+                                    className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-[#7b2cbf]/35 via-[#7b2cbf]/18 to-[#d0143c]/25 shadow-xs ring-1 ring-[#a855f7]/45"
                                   >
-                                    <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-gradient-to-b from-emerald-400 to-cyan-400 shadow-[0_0_10px_#34d399]" />
+                                    <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-gradient-to-b from-[#a855f7] to-[#d0143c] shadow-[0_0_10px_#d0143c]" />
                                   </motion.span>
                                 )}
                                 <span
                                   className={cx(
-                                    'relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-xs font-bold text-white shadow-sm transition-transform duration-200 group-hover:scale-110 group-hover:rotate-3',
+                                    'relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-xs font-bold text-white shadow-sm transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-105',
                                     n.color,
                                   )}
                                 >
@@ -374,17 +416,18 @@ export default function AppLayout() {
                     </motion.div>
                   )}
                 </AnimatePresence>
+                </div>
               </div>
             )
           })}
         </nav>
 
-        <div className="border-t border-white/10 bg-slate-950/60 p-3 pb-safe">
+        <div className="border-t border-white/10 bg-[#110e15]/80 p-3 pb-safe">
           <div className={cx('flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2.5 ring-1 ring-white/10', compact && 'lg:justify-center lg:px-2')}>
-            <Avatar name={user.nombre} color={user.color ?? '#1fb04a'} size={36} />
+            <Avatar name={user.nombre} color={user.color ?? '#7b2cbf'} size={36} />
             <div className={cx('min-w-0 flex-1', compact && 'lg:hidden')}>
               <div className="truncate text-sm font-semibold text-white">{user.nombre}</div>
-              <div className="truncate text-xs text-emerald-400">{user.rolEtiqueta ?? ROL_LABEL[user.rol]}</div>
+              <div className="truncate text-xs text-purple-300">{user.rolEtiqueta ?? ROL_LABEL[user.rol]}</div>
               {(user.rol === 'WORKER' || user.especialidad || user.id === 1) && (
                 <div className="mt-1 inline-flex max-w-full items-center gap-1 truncate rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
                   {ESPECIALIDAD_WORKER_META[getWorkerEspecialidad(user)].icon} {ESPECIALIDAD_WORKER_META[getWorkerEspecialidad(user)].label}
@@ -468,8 +511,26 @@ export default function AppLayout() {
         )}
       </AnimatePresence>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/85 px-3 backdrop-blur-md print:hidden sm:h-16 sm:px-5 lg:px-6">
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {/* Fondo ambiental desenfocado según el apartado activo (Analítica, Taller, Finanzas, Sistema) */}
+        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden print:hidden lg:left-64">
+          <AnimatePresence mode="wait">
+            <motion.img
+              key={activeBg}
+              src={activeBg}
+              alt=""
+              aria-hidden
+              initial={{ opacity: 0, scale: 1.06 }}
+              animate={{ opacity: 0.16, scale: 1.03 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
+              className="h-full w-full object-cover blur-xl saturate-125"
+            />
+          </AnimatePresence>
+          <div className="absolute inset-0 bg-gradient-to-br from-[#faf8fd]/88 via-white/84 to-[#fdf4f7]/88" />
+        </div>
+
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-purple-200/50 bg-white/80 px-3 backdrop-blur-md print:hidden sm:h-16 sm:px-5 lg:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl text-slate-700 hover:bg-slate-100 lg:hidden"
@@ -530,10 +591,10 @@ export default function AppLayout() {
 
         <motion.main
           key={loc.pathname + String(user.id)}
-          initial={{ opacity: 0, y: 10 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="flex-1 p-3 pb-24 sm:p-5 md:pb-6 lg:p-6 xl:p-8"
+          transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+          className="relative z-10 flex-1 p-3 pb-24 sm:p-5 md:pb-6 lg:p-6 xl:p-8"
         >
           <AnimatePresence>
             {liveNotice && (
@@ -602,15 +663,15 @@ export default function AppLayout() {
                   {isActive && (
                     <motion.span
                       layoutId="mobile-bottom-active-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-                      className="pointer-events-none absolute inset-1 rounded-xl bg-emerald-500/12 ring-1 ring-emerald-500/30"
+                      transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                      className="pointer-events-none absolute inset-1 rounded-xl bg-gradient-to-r from-[#7b2cbf]/15 to-[#d0143c]/12 ring-1 ring-[#7b2cbf]/35"
                     />
                   )}
                   <motion.span
-                    whileTap={{ scale: 0.85 }}
+                    whileTap={{ scale: 0.9 }}
                     className={cx(
                       'relative z-10 text-base leading-none transition-transform',
-                      isActive ? 'scale-110 text-emerald-600' : 'text-slate-500',
+                      isActive ? 'scale-110 text-[#7b2cbf]' : 'text-slate-500',
                     )}
                   >
                     {item.icon}
@@ -618,7 +679,7 @@ export default function AppLayout() {
                   <span
                     className={cx(
                       'relative z-10 mt-0.5 max-w-[68px] truncate text-[10px] font-bold',
-                      isActive ? 'text-emerald-700' : 'text-slate-500',
+                      isActive ? 'text-[#5b21b6]' : 'text-slate-500',
                     )}
                   >
                     {item.label.split(' ')[0]}

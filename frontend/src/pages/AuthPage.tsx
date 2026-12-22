@@ -300,21 +300,16 @@ export default function AuthPage({ mode }: { mode: 'login' | 'registro' }) {
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 px-4 py-12">
-      {/* Fondos difuminados y desvanecidos responsive: Móvil (celular) vs Computador/iPad */}
-      <div className="pointer-events-none fixed inset-0 -z-10 select-none overflow-hidden bg-slate-950">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#131217] px-4 py-12">
+      {/* Fondo temático difuminado de laboratorio */}
+      <div className="pointer-events-none fixed inset-0 z-0 select-none overflow-hidden bg-[#131217]">
         <img
-          src="/img/login-mobile.jpg"
-          alt="Fondo PCG Móvil"
-          className="block h-full w-full scale-110 object-cover opacity-55 blur-xl brightness-[0.38] contrast-110 transition-all duration-1000 md:hidden"
+          src="/img/bg-login.jpg"
+          alt="Fondo PCG Laboratorio"
+          className="h-full w-full scale-110 object-cover opacity-55 blur-xl brightness-[0.42] contrast-110 transition-all duration-700"
         />
-        <img
-          src="/img/login-desktop.jpg"
-          alt="Fondo PCG Ordenador"
-          className="hidden h-full w-full scale-110 object-cover opacity-55 blur-xl brightness-[0.38] contrast-110 transition-all duration-1000 md:block"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-slate-950/65 via-slate-950/70 to-slate-950/90 backdrop-blur-md" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_15%,rgba(2,6,23,0.85)_85%)]" />
+        <div className="absolute inset-0 bg-gradient-to-br from-[#131217]/80 via-[#2a103d]/65 to-[#3d0a1e]/75 backdrop-blur-md" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_15%,rgba(19,18,23,0.88)_85%)]" />
       </div>
 
       <div className="relative z-10 w-full max-w-md">
@@ -559,11 +554,11 @@ export default function AuthPage({ mode }: { mode: 'login' | 'registro' }) {
                 setCargando(false)
               }
             }}
-            className="space-y-4 rounded-3xl border border-white/10 bg-slate-900/90 p-8 shadow-2xl backdrop-blur-xl"
+            className="space-y-4 rounded-3xl border border-white/15 bg-[#18161b]/90 p-8 shadow-2xl backdrop-blur-xl"
           >
             <div className="text-center">
-              <Link to="/" className="inline-block transition hover:opacity-90">
-                <img src="/img/logo-pcg.png" alt="PC-G" className="mx-auto h-12 rounded-lg bg-white px-2 py-1 shadow-sm" />
+              <Link to="/" className="inline-block transition duration-150 hover:scale-[1.03]">
+                <img src="/img/logo-pcg.png?v=3" alt="PC-G" className="mx-auto h-16 w-16 rounded-full object-cover ring-2 ring-[#7b2cbf]/70 shadow-[0_0_24px_rgba(123,44,191,0.5)]" />
               </Link>
               <h1 className="mt-4 text-2xl font-bold tracking-tight text-white">
                 {isLogin ? 'Iniciar sesión' : 'Crear cuenta de cliente'}
@@ -690,7 +685,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'registro' }) {
             <Button
               type="submit"
               disabled={cargando}
-              className="w-full rounded-xl bg-pcg-green py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-pcg-green/90"
+              className="w-full rounded-xl bg-gradient-to-r from-[#7b2cbf] via-[#9333ea] to-[#d0143c] py-2.5 text-sm font-bold text-white shadow-lg shadow-purple-900/35 transition duration-150 hover:brightness-110 active:scale-[0.98]"
             >
               {cargando
                 ? isLogin
