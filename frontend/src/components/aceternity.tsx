@@ -165,18 +165,18 @@ export function BackgroundBeamsHeader({
   variant?: 'emerald' | 'indigo' | 'cyan'
 }) {
   const gradMap = {
-    emerald: 'from-slate-950 via-emerald-950 to-indigo-950',
-    indigo: 'from-slate-950 via-indigo-950 to-teal-950',
-    cyan: 'from-slate-950 via-sky-950 to-emerald-950',
+    emerald: 'from-[#131217]/90 via-[#2a1242]/82 to-[#4a0e25]/82',
+    indigo: 'from-[#131217]/90 via-[#271447]/82 to-[#3d0e28]/82',
+    cyan: 'from-[#131217]/90 via-[#22123c]/82 to-[#44102a]/82',
   }
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: -14 }}
+      initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+      transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
       className={cx(
-        'relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-r p-6 text-white shadow-2xl ring-1 ring-white/10',
+        'relative mb-6 overflow-hidden rounded-3xl bg-gradient-to-r p-6 text-white shadow-2xl ring-1 ring-white/15 backdrop-blur-md',
         gradMap[variant],
       )}
     >
@@ -197,7 +197,7 @@ export function BackgroundBeamsHeader({
           opacity: [0, 0.55, 0],
         }}
         transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-        className="pointer-events-none absolute -top-10 h-64 w-32 rotate-12 bg-gradient-to-b from-emerald-400/30 via-cyan-400/15 to-transparent blur-2xl"
+        className="pointer-events-none absolute -top-10 h-64 w-32 rotate-12 bg-gradient-to-b from-[#a855f7]/35 via-[#7b2cbf]/15 to-transparent blur-2xl"
       />
       <motion.div
         animate={{
@@ -205,27 +205,27 @@ export function BackgroundBeamsHeader({
           opacity: [0, 0.4, 0],
         }}
         transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut', delay: 1.5 }}
-        className="pointer-events-none absolute -bottom-10 h-64 w-40 -rotate-12 bg-gradient-to-t from-indigo-400/30 via-sky-400/15 to-transparent blur-2xl"
+        className="pointer-events-none absolute -bottom-10 h-64 w-40 -rotate-12 bg-gradient-to-t from-[#d0143c]/35 via-rose-500/15 to-transparent blur-2xl"
       />
 
       {/* Orbes flotantes */}
       <motion.div
         animate={{ scale: [1, 1.18, 1], opacity: [0.22, 0.36, 0.22] }}
         transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
-        className="pointer-events-none absolute -right-12 -top-16 h-60 w-60 rounded-full bg-emerald-500/30 blur-3xl"
+        className="pointer-events-none absolute -right-12 -top-16 h-60 w-60 rounded-full bg-[#7b2cbf]/35 blur-3xl"
       />
       <motion.div
         animate={{ scale: [1, 1.15, 1], opacity: [0.18, 0.3, 0.18] }}
         transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut', delay: 1 }}
-        className="pointer-events-none absolute bottom-0 left-1/3 h-44 w-44 rounded-full bg-sky-500/25 blur-3xl"
+        className="pointer-events-none absolute bottom-0 left-1/3 h-44 w-44 rounded-full bg-[#d0143c]/25 blur-3xl"
       />
 
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-emerald-300 ring-1 ring-white/15 backdrop-blur-xs">
+          <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-purple-200 ring-1 ring-white/15 backdrop-blur-xs">
             <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#d0143c] opacity-75" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-[#d0143c]" />
             </span>
             {badge}
           </span>

@@ -256,7 +256,7 @@ export default function AppLayout() {
   }
 
   return (
-    <div className="relative flex min-h-dvh bg-[#f5f3f9] text-slate-900">
+    <div className="relative flex min-h-dvh bg-[#131217] text-slate-900">
       <aside
         className={cx(
           'fixed inset-y-0 left-0 z-40 flex max-w-[85vw] flex-col border-r border-white/10 bg-gradient-to-b from-[#131217] via-[#18141f] to-[#110e15] text-slate-200 shadow-2xl transition-all duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] print:hidden lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0',
@@ -322,11 +322,11 @@ export default function AppLayout() {
                       alt=""
                       aria-hidden
                       className={cx(
-                        'h-full w-full scale-110 object-cover blur-[2.5px] transition-opacity duration-300',
-                        hasActiveChild ? 'opacity-28' : isSectionOpen ? 'opacity-18' : 'opacity-12',
+                        'h-full w-full scale-110 object-cover blur-[1.5px] transition-opacity duration-300',
+                        hasActiveChild ? 'opacity-65' : isSectionOpen ? 'opacity-45' : 'opacity-35',
                       )}
                     />
-                    <div className="absolute inset-0 bg-gradient-to-b from-[#131217]/82 via-[#16111e]/86 to-[#131217]/94" />
+                    <div className="absolute inset-0 bg-gradient-to-b from-[#131217]/55 via-[#181024]/65 to-[#131217]/82" />
                   </div>
                 )}
 
@@ -512,28 +512,28 @@ export default function AppLayout() {
       </AnimatePresence>
 
       <div className="relative flex min-w-0 flex-1 flex-col">
-        {/* Fondo ambiental desenfocado según el apartado activo (Analítica, Taller, Finanzas, Sistema) */}
-        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden print:hidden lg:left-64">
+        {/* Fondo ambiental desenfocado visible según el apartado activo (Analítica, Taller, Finanzas, Sistema) */}
+        <div className={cx('pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#131217] print:hidden', compact ? 'lg:left-20' : 'lg:left-64')}>
           <AnimatePresence mode="wait">
             <motion.img
               key={activeBg}
               src={activeBg}
               alt=""
               aria-hidden
-              initial={{ opacity: 0, scale: 1.06 }}
-              animate={{ opacity: 0.16, scale: 1.03 }}
+              initial={{ opacity: 0, scale: 1.08 }}
+              animate={{ opacity: 0.82, scale: 1.04 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
-              className="h-full w-full object-cover blur-xl saturate-125"
+              className="h-full w-full object-cover blur-[7px] brightness-[0.62] contrast-110 saturate-125"
             />
           </AnimatePresence>
-          <div className="absolute inset-0 bg-gradient-to-br from-[#faf8fd]/88 via-white/84 to-[#fdf4f7]/88" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[#131217]/55 via-[#221036]/42 to-[#330b1d]/55" />
         </div>
 
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-purple-200/50 bg-white/80 px-3 backdrop-blur-md print:hidden sm:h-16 sm:px-5 lg:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-white/10 bg-[#131217]/75 px-3 text-white backdrop-blur-xl print:hidden sm:h-16 sm:px-5 lg:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl text-slate-700 hover:bg-slate-100 lg:hidden"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl text-slate-200 hover:bg-white/10 lg:hidden"
               onClick={() => setOpen(true)}
               aria-label="Menú"
             >
@@ -542,48 +542,48 @@ export default function AppLayout() {
             {backendStatus === 'connected' && (
               <span
                 onClick={() => syncWithMySQL()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-500/30 transition hover:bg-emerald-500/25 sm:px-3 sm:text-xs"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 ring-1 ring-emerald-400/35 transition hover:bg-emerald-500/30 sm:px-3 sm:text-xs"
                 title="Conectado a MySQL (Haz clic para refrescar)"
               >
                 <span className="relative flex h-2 w-2 shrink-0">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400"></span>
                 </span>
                 <span className="truncate">MySQL Conectado</span>
-                <span className="hidden text-[10px] text-emerald-700 md:inline">· BD en vivo</span>
+                <span className="hidden text-[10px] text-emerald-300/90 md:inline">· BD en vivo</span>
               </span>
             )}
             {backendStatus === 'syncing' && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-800 ring-1 ring-sky-500/30 sm:px-3 sm:text-xs">
-                <span className="h-2.5 w-2.5 animate-spin rounded-full border-2 border-sky-600 border-t-transparent" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 px-2.5 py-1 text-[11px] font-semibold text-sky-200 ring-1 ring-sky-400/35 sm:px-3 sm:text-xs">
+                <span className="h-2.5 w-2.5 animate-spin rounded-full border-2 border-sky-400 border-t-transparent" />
                 <span className="truncate">Sincronizando...</span>
               </span>
             )}
             {backendStatus === 'offline' && (
               <span
                 onClick={() => syncWithMySQL()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-500/30 transition hover:bg-amber-500/25 sm:px-3 sm:text-xs"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-400/35 transition hover:bg-amber-500/30 sm:px-3 sm:text-xs"
                 title="Modo local (Haz clic para conectar a MySQL)"
               >
-                <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
                 <span>Modo Local</span>
               </span>
             )}
             {backendStatus === 'error' && (
               <span
                 onClick={() => syncWithMySQL()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-800 ring-1 ring-rose-500/30 transition hover:bg-rose-500/25 sm:px-3 sm:text-xs"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-200 ring-1 ring-rose-400/35 transition hover:bg-rose-500/30 sm:px-3 sm:text-xs"
                 title={backendMessage || 'Error al sincronizar (Haz clic para reintentar)'}
               >
-                <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
+                <span className="h-2 w-2 shrink-0 rounded-full bg-rose-400" />
                 <span>{backendMessage?.includes('406') ? 'Error 406 (ModSecurity cPanel)' : 'Error MySQL'}</span>
               </span>
             )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2 text-xs">
-            <span className="max-w-[110px] truncate font-semibold text-slate-800 sm:max-w-none">{user.nombre}</span>
-            <span className="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700 md:inline-block">
+            <span className="max-w-[110px] truncate font-semibold text-white sm:max-w-none">{user.nombre}</span>
+            <span className="hidden rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-purple-200 ring-1 ring-white/15 md:inline-block">
               {user.rolEtiqueta ?? ROL_LABEL[user.rol]}
             </span>
           </div>

@@ -96,7 +96,7 @@ function StaffDashboard() {
         title={
           <>
             Hola,{' '}
-            <span className="bg-gradient-to-r from-emerald-300 via-teal-200 to-sky-300 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-purple-300 via-fuchsia-200 to-rose-300 bg-clip-text text-transparent">
               {user!.nombre.split(' ')[0]}
             </span>{' '}
             👋

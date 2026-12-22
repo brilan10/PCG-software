@@ -109,13 +109,13 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-      className="mb-5 flex flex-wrap items-start justify-between gap-3 sm:mb-6 print:hidden"
+      className="mb-5 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-white/15 bg-[#131217]/65 px-5 py-4 shadow-lg backdrop-blur-md sm:mb-6 print:hidden"
     >
       <div className="min-w-0">
-        <h1 className="bg-gradient-to-r from-[#131217] via-[#5b21b6] to-[#d0143c] bg-clip-text text-xl font-extrabold tracking-tight text-transparent sm:text-2xl lg:text-3xl">
+        <h1 className="bg-gradient-to-r from-white via-purple-200 to-rose-200 bg-clip-text text-xl font-extrabold tracking-tight text-transparent sm:text-2xl lg:text-3xl">
           {title}
         </h1>
-        {subtitle && <p className="mt-1 text-xs text-slate-600 sm:text-sm">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-xs text-slate-200/85 sm:text-sm">{subtitle}</p>}
       </div>
       <div className="flex w-full flex-wrap gap-2 sm:w-auto">{actions}</div>
     </motion.div>
@@ -204,7 +204,7 @@ export function Kpi({ label, value, hint, tone = 'slate' }: { label: string; val
       whileHover={{ y: -5, scale: 1.02 }}
       transition={{ type: 'spring', stiffness: 320, damping: 22 }}
       className={cx(
-        'group relative overflow-hidden rounded-2xl border bg-gradient-to-br p-4 shadow-sm transition-shadow hover:shadow-xl',
+        'group relative overflow-hidden rounded-2xl border bg-white/92 bg-gradient-to-br p-4 shadow-md backdrop-blur-md transition-shadow hover:shadow-xl',
         st.bg,
         st.border,
       )}
