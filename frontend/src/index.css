@@ -192,16 +192,169 @@ html {
   background: rgba(208, 20, 60, 0.55);
 }
 
-/* Efecto Glassmorphism real para paneles y tarjetas blancas sobre fondos desenfocados */
-.pcg-glass-workspace :is(div, section, article, aside, form).bg-white,
-.pcg-glass-workspace :is(div, section, article, aside, form).bg-white\/95,
-.pcg-glass-workspace :is(div, section, article, aside, form).bg-white\/90,
-.pcg-glass-workspace :is(div, section, article, aside, form).bg-white\/85 {
-  background-color: rgba(255, 255, 255, 0.72) !important;
-  backdrop-filter: blur(18px) saturate(145%);
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
-  border-color: rgba(255, 255, 255, 0.48);
-  box-shadow: 0 8px 28px rgba(19, 18, 23, 0.2);
+/* Glassmorphism cristal ahumado real sobre fondos desenfocados (sin gris opaco ni parches blancos) */
+@media screen {
+  .pcg-glass-workspace {
+    color: #f1f5f9;
+  }
+
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white,
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white\/95,
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white\/90,
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white\/85,
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white\/80,
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white\/75,
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white\/70,
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-slate-50,
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-slate-50\/80,
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-slate-50\/50,
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-slate-100 {
+    background-color: rgba(24, 19, 36, 0.52) !important;
+    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)) !important;
+    backdrop-filter: blur(22px) saturate(165%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  }
+
+  /* Sub-tarjetas pastel y barras con gradientes claros (Pipeline, Finanzas, Analítica, OT) -> vidrio oscuro tintado */
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-emerald-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-teal-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-cyan-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-sky-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-blue-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-indigo-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-violet-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-purple-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-fuchsia-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-amber-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-orange-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-rose-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="bg-red-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-white"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="via-white"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="to-white"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-slate-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="to-slate-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-emerald-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-teal-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-cyan-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-sky-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-blue-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-indigo-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-violet-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-purple-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-fuchsia-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-amber-50"],
+  .pcg-glass-workspace :is(div, section, article, a)[class*="from-rose-50"] {
+    background-color: rgba(24, 19, 36, 0.50) !important;
+    background-image: linear-gradient(135deg, rgba(123, 44, 191, 0.14), rgba(208, 20, 60, 0.08)) !important;
+    backdrop-filter: blur(18px) saturate(155%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(155%) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+  }
+
+  /* Badges y etiquetas blancas/pastel sueltas (span) */
+  .pcg-glass-workspace span[class*="bg-white"],
+  .pcg-glass-workspace span[class*="bg-slate-100"],
+  .pcg-glass-workspace span[class*="bg-slate-50"],
+  .pcg-glass-workspace span[class*="bg-emerald-50"],
+  .pcg-glass-workspace span[class*="bg-emerald-100"],
+  .pcg-glass-workspace span[class*="bg-sky-50"],
+  .pcg-glass-workspace span[class*="bg-sky-100"],
+  .pcg-glass-workspace span[class*="bg-amber-50"],
+  .pcg-glass-workspace span[class*="bg-amber-100"],
+  .pcg-glass-workspace span[class*="bg-rose-50"],
+  .pcg-glass-workspace span[class*="bg-rose-100"],
+  .pcg-glass-workspace span[class*="bg-violet-50"],
+  .pcg-glass-workspace span[class*="bg-violet-100"] {
+    background-color: rgba(255, 255, 255, 0.10) !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    backdrop-filter: blur(10px);
+  }
+
+  /* Botones secundarios y tabs claros sobre vidrio oscuro */
+  .pcg-glass-workspace button.bg-white,
+  .pcg-glass-workspace button.bg-slate-50,
+  .pcg-glass-workspace button.bg-slate-100 {
+    background-color: rgba(255, 255, 255, 0.10) !important;
+    color: #f8fafc !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    backdrop-filter: blur(12px);
+  }
+  .pcg-glass-workspace button.bg-white:hover,
+  .pcg-glass-workspace button.bg-slate-50:hover,
+  .pcg-glass-workspace button.bg-slate-100:hover {
+    background-color: rgba(123, 44, 191, 0.30) !important;
+    border-color: rgba(168, 85, 247, 0.55) !important;
+  }
+
+  /* Inputs y selects con vidrio oscuro legible */
+  .pcg-glass-workspace :is(input, select, textarea) {
+    background-color: rgba(14, 11, 22, 0.65) !important;
+    color: #f8fafc !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+  }
+  .pcg-glass-workspace :is(input, select, textarea)::placeholder {
+    color: #94a3b8 !important;
+  }
+  .pcg-glass-workspace option {
+    background-color: #181324;
+    color: #f8fafc;
+  }
+
+  /* Tipografía de alto contraste sobre cristal oscuro */
+  .pcg-glass-workspace .text-slate-950,
+  .pcg-glass-workspace .text-slate-900,
+  .pcg-glass-workspace .text-slate-800,
+  .pcg-glass-workspace .text-emerald-950,
+  .pcg-glass-workspace .text-sky-950,
+  .pcg-glass-workspace .text-violet-950,
+  .pcg-glass-workspace .text-amber-950,
+  .pcg-glass-workspace .text-rose-950 {
+    color: #f8fafc !important;
+  }
+  .pcg-glass-workspace .text-slate-700,
+  .pcg-glass-workspace .text-slate-600 {
+    color: #cbd5e1 !important;
+  }
+  .pcg-glass-workspace .text-slate-500,
+  .pcg-glass-workspace .text-slate-400 {
+    color: #94a3b8 !important;
+  }
+  .pcg-glass-workspace .text-emerald-700,
+  .pcg-glass-workspace .text-emerald-800 {
+    color: #6ee7b7 !important;
+  }
+  .pcg-glass-workspace .text-sky-700,
+  .pcg-glass-workspace .text-sky-800,
+  .pcg-glass-workspace .text-blue-700,
+  .pcg-glass-workspace .text-indigo-700 {
+    color: #7dd3fc !important;
+  }
+  .pcg-glass-workspace .text-violet-700,
+  .pcg-glass-workspace .text-violet-800,
+  .pcg-glass-workspace .text-purple-700 {
+    color: #d8b4fe !important;
+  }
+  .pcg-glass-workspace .text-rose-700,
+  .pcg-glass-workspace .text-rose-800,
+  .pcg-glass-workspace .text-red-700 {
+    color: #fda4af !important;
+  }
+  .pcg-glass-workspace .text-amber-700,
+  .pcg-glass-workspace .text-amber-800,
+  .pcg-glass-workspace .text-amber-900 {
+    color: #fcd34d !important;
+  }
+
+  /* Divisores y bordes sutiles en tablas y listas */
+  .pcg-glass-workspace .border-slate-100,
+  .pcg-glass-workspace .border-slate-200,
+  .pcg-glass-workspace .border-slate-300,
+  .pcg-glass-workspace .divide-slate-100 > :not(:last-child) {
+    border-color: rgba(255, 255, 255, 0.10) !important;
+  }
 }
 
 /* Emil Kowalski: feedback táctil sutil y respeto a reduced-motion */

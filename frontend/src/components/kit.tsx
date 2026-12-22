@@ -11,9 +11,9 @@ const variants: Record<Variant, string> = {
   primary:
     'bg-gradient-to-r from-[#7b2cbf] via-[#9333ea] to-[#d0143c] text-white shadow-md shadow-purple-900/25 hover:brightness-110 hover:shadow-lg hover:shadow-purple-900/35',
   secondary:
-    'bg-white text-slate-800 border border-slate-200/90 shadow-xs hover:border-[#7b2cbf]/50 hover:bg-purple-50/50 hover:text-[#5b21b6]',
+    'bg-white/10 text-slate-100 border border-white/20 shadow-xs backdrop-blur-md hover:border-[#a855f7]/60 hover:bg-[#7b2cbf]/25 hover:text-white',
   danger: 'bg-gradient-to-r from-[#d0143c] to-[#9f1239] text-white shadow-md shadow-rose-900/25 hover:brightness-110',
-  ghost: 'text-slate-600 hover:bg-purple-50/60 hover:text-[#5b21b6]',
+  ghost: 'text-slate-200 hover:bg-white/10 hover:text-white',
 }
 
 export function Btn({
@@ -81,7 +81,7 @@ export function Card({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
       className={cx(
-        'group relative overflow-hidden rounded-2xl border border-white/45 bg-white/74 shadow-[0_8px_32px_rgba(19,18,23,0.22)] backdrop-blur-xl transition-all duration-200 hover:border-purple-300/75 hover:shadow-2xl',
+        'group relative overflow-hidden rounded-2xl border border-white/15 bg-[#181324]/55 shadow-[0_12px_36px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl transition-all duration-200 hover:border-purple-400/40 hover:shadow-2xl',
         className,
       )}
     >
@@ -93,8 +93,8 @@ export function Card({
       />
       <div className={cx('relative z-10 h-1 w-full bg-gradient-to-r', topBar)} />
       {(title || action) && (
-        <header className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/50 bg-white/40 px-4 py-3 backdrop-blur-md sm:px-5 sm:py-3.5">
-          <h2 className="text-sm font-bold tracking-tight text-slate-800">{title}</h2>
+        <header className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-white/[0.04] px-4 py-3 backdrop-blur-md sm:px-5 sm:py-3.5">
+          <h2 className="text-sm font-bold tracking-tight text-white">{title}</h2>
           {action}
         </header>
       )}
@@ -127,52 +127,52 @@ export type Tone = 'slate' | 'green' | 'red' | 'amber' | 'blue' | 'violet'
 
 const kpiStyles: Record<Tone, { bg: string; border: string; pill: string; text: string; bar: string; spot: string }> = {
   blue: {
-    bg: 'from-sky-500/12 via-blue-500/5 to-white',
-    border: 'border-sky-200/90 hover:border-sky-400',
-    pill: 'bg-sky-500 text-white shadow-sm shadow-sky-500/40',
-    text: 'text-sky-950',
-    bar: 'from-sky-400 to-blue-600',
-    spot: 'rgba(14, 165, 233, 0.18)',
+    bg: 'from-sky-500/18 via-[#181324]/55 to-[#131217]/50',
+    border: 'border-white/15 hover:border-sky-400/50',
+    pill: 'bg-sky-400 text-white shadow-sm shadow-sky-500/40',
+    text: 'text-white',
+    bar: 'from-sky-400 to-blue-500',
+    spot: 'rgba(56, 189, 248, 0.22)',
   },
   violet: {
-    bg: 'from-violet-500/12 via-fuchsia-500/5 to-white',
-    border: 'border-violet-200/90 hover:border-violet-400',
-    pill: 'bg-violet-600 text-white shadow-sm shadow-violet-500/40',
-    text: 'text-violet-950',
-    bar: 'from-violet-500 to-fuchsia-600',
-    spot: 'rgba(139, 92, 246, 0.18)',
+    bg: 'from-[#7b2cbf]/25 via-[#181324]/55 to-[#131217]/50',
+    border: 'border-white/15 hover:border-purple-400/55',
+    pill: 'bg-[#a855f7] text-white shadow-sm shadow-purple-500/40',
+    text: 'text-white',
+    bar: 'from-[#7b2cbf] to-[#d0143c]',
+    spot: 'rgba(168, 85, 247, 0.24)',
   },
   green: {
-    bg: 'from-emerald-500/12 via-teal-500/5 to-white',
-    border: 'border-emerald-200/90 hover:border-emerald-400',
-    pill: 'bg-emerald-500 text-white shadow-sm shadow-emerald-500/40',
-    text: 'text-emerald-950',
-    bar: 'from-emerald-400 to-teal-600',
-    spot: 'rgba(16, 185, 129, 0.18)',
+    bg: 'from-emerald-500/18 via-[#181324]/55 to-[#131217]/50',
+    border: 'border-white/15 hover:border-emerald-400/50',
+    pill: 'bg-emerald-400 text-white shadow-sm shadow-emerald-500/40',
+    text: 'text-white',
+    bar: 'from-emerald-400 to-teal-500',
+    spot: 'rgba(52, 211, 153, 0.22)',
   },
   amber: {
-    bg: 'from-amber-500/15 via-orange-500/5 to-white',
-    border: 'border-amber-200/90 hover:border-amber-400',
-    pill: 'bg-amber-500 text-white shadow-sm shadow-amber-500/40',
-    text: 'text-amber-950',
+    bg: 'from-amber-500/18 via-[#181324]/55 to-[#131217]/50',
+    border: 'border-white/15 hover:border-amber-400/50',
+    pill: 'bg-amber-400 text-white shadow-sm shadow-amber-500/40',
+    text: 'text-white',
     bar: 'from-amber-400 to-orange-500',
-    spot: 'rgba(245, 158, 11, 0.18)',
+    spot: 'rgba(251, 191, 36, 0.22)',
   },
   red: {
-    bg: 'from-rose-500/15 via-red-500/5 to-white',
-    border: 'border-rose-200/90 hover:border-rose-400',
-    pill: 'bg-rose-600 text-white shadow-sm shadow-rose-500/40',
-    text: 'text-rose-950',
-    bar: 'from-rose-500 to-red-600',
-    spot: 'rgba(244, 63, 94, 0.18)',
+    bg: 'from-[#d0143c]/24 via-[#181324]/55 to-[#131217]/50',
+    border: 'border-white/15 hover:border-rose-400/55',
+    pill: 'bg-[#d0143c] text-white shadow-sm shadow-rose-500/40',
+    text: 'text-white',
+    bar: 'from-[#d0143c] to-rose-500',
+    spot: 'rgba(244, 63, 94, 0.24)',
   },
   slate: {
-    bg: 'from-slate-200/50 via-slate-100/20 to-white',
-    border: 'border-slate-200 hover:border-slate-300',
-    pill: 'bg-slate-700 text-white',
-    text: 'text-slate-900',
-    bar: 'from-slate-400 to-slate-600',
-    spot: 'rgba(100, 116, 139, 0.15)',
+    bg: 'from-white/10 via-[#181324]/55 to-[#131217]/50',
+    border: 'border-white/15 hover:border-white/30',
+    pill: 'bg-slate-400 text-white',
+    text: 'text-white',
+    bar: 'from-slate-400 to-slate-500',
+    spot: 'rgba(148, 163, 184, 0.18)',
   },
 }
 
@@ -204,7 +204,7 @@ export function Kpi({ label, value, hint, tone = 'slate' }: { label: string; val
       whileHover={{ y: -5, scale: 1.02 }}
       transition={{ type: 'spring', stiffness: 320, damping: 22 }}
       className={cx(
-        'group relative overflow-hidden rounded-2xl border border-white/45 bg-white/74 bg-gradient-to-br p-4 shadow-[0_8px_28px_rgba(19,18,23,0.22)] backdrop-blur-xl transition-shadow hover:shadow-2xl',
+        'group relative overflow-hidden rounded-2xl border bg-gradient-to-br p-4 shadow-[0_10px_30px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl transition-shadow hover:shadow-2xl',
         st.bg,
         st.border,
       )}
@@ -217,7 +217,7 @@ export function Kpi({ label, value, hint, tone = 'slate' }: { label: string; val
       />
       <div className={cx('absolute inset-x-0 top-0 h-1 bg-gradient-to-r', st.bar)} />
       <div className="relative z-10 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-slate-600">{label}</span>
+        <span className="text-xs font-semibold text-slate-200">{label}</span>
         <span className="relative flex h-2.5 w-2.5">
           <span className={cx('absolute inline-flex h-full w-full animate-ping rounded-full opacity-60', st.pill)} />
           <span className={cx('relative inline-flex h-2.5 w-2.5 rounded-full', st.pill)} />
@@ -226,14 +226,14 @@ export function Kpi({ label, value, hint, tone = 'slate' }: { label: string; val
       <div className={cx('relative z-10 mt-2 truncate text-2xl font-extrabold tracking-tight sm:text-3xl', st.text)}>
         {typeof value === 'number' ? <SpringCounter value={value} /> : value}
       </div>
-      {hint && <div className="relative z-10 mt-1 text-xs font-medium text-slate-500">{hint}</div>}
+      {hint && <div className="relative z-10 mt-1 text-xs font-medium text-slate-300/85">{hint}</div>}
     </motion.div>
   )
 }
 
 export function Empty({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-dashed border-white/45 bg-white/68 p-8 text-center text-sm text-slate-700 backdrop-blur-lg">
+    <div className="rounded-2xl border border-dashed border-white/20 bg-white/[0.04] p-8 text-center text-sm text-slate-300 backdrop-blur-md">
       {children}
     </div>
   )
@@ -384,7 +384,7 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      className="overflow-x-auto overscroll-x-contain rounded-2xl border border-white/45 bg-white/76 shadow-[0_8px_32px_rgba(19,18,23,0.22)] backdrop-blur-xl"
+      className="overflow-x-auto overscroll-x-contain rounded-2xl border border-white/15 bg-[#181324]/55 shadow-[0_12px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl"
     >
       <table className="w-full min-w-[640px] text-left text-xs sm:text-sm">
         <thead className="bg-gradient-to-r from-[#131217] via-[#1f142d] to-[#3b1224] text-[11px] uppercase tracking-wider text-slate-100 sm:text-xs">

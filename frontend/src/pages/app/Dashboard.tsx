@@ -102,58 +102,58 @@ function StaffDashboard() {
       <div className="mt-4 grid gap-4 sm:grid-cols-3">
         <Link to="/app/finanzas" className="block">
           <SpotlightCard
-            spotlightColor="rgba(16, 185, 129, 0.24)"
-            className="group rounded-2xl border border-white/45 bg-white/74 bg-gradient-to-br from-emerald-100/45 via-white/70 to-teal-100/35 p-4 shadow-[0_8px_30px_rgba(19,18,23,0.22)] backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300/80 hover:shadow-xl"
+            spotlightColor="rgba(52, 211, 153, 0.22)"
+            className="group rounded-2xl border border-white/15 bg-gradient-to-br from-emerald-500/18 via-[#181324]/60 to-[#131217]/55 p-4 shadow-[0_10px_30px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-emerald-400/50 hover:shadow-2xl"
           >
-            <div className="flex items-center justify-between text-xs font-bold text-emerald-700">
+            <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
                 💰 CAJA ACTUAL DISPONIBLE
               </span>
               <span className="transition-transform group-hover:translate-x-1 group-hover:underline">Ver finanzas →</span>
             </div>
-            <div className="mt-1.5 text-2xl font-extrabold tracking-tight text-slate-900">
+            <div className="mt-1.5 text-2xl font-extrabold tracking-tight text-white">
               <AnimatedNumber value={cajaActual} formatCLP />
             </div>
-            <div className="mt-0.5 text-xs text-slate-500">Dinero líquido en cuenta de PCG SPA</div>
+            <div className="mt-0.5 text-xs text-slate-300/85">Dinero líquido en cuenta de PCG SPA</div>
           </SpotlightCard>
         </Link>
 
         <Link to="/app/finanzas" className="block">
           <SpotlightCard
-            spotlightColor="rgba(14, 165, 233, 0.24)"
-            className="group rounded-2xl border border-white/45 bg-white/74 bg-gradient-to-br from-sky-100/45 via-white/70 to-indigo-100/35 p-4 shadow-[0_8px_30px_rgba(19,18,23,0.22)] backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-sky-300/80 hover:shadow-xl"
+            spotlightColor="rgba(56, 189, 248, 0.22)"
+            className="group rounded-2xl border border-white/15 bg-gradient-to-br from-sky-500/18 via-[#181324]/60 to-[#131217]/55 p-4 shadow-[0_10px_30px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-sky-400/50 hover:shadow-2xl"
           >
-            <div className="flex items-center justify-between text-xs font-bold text-sky-700">
+            <div className="flex items-center justify-between text-xs font-bold text-sky-300">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-sky-500" />
+                <span className="h-2 w-2 animate-pulse rounded-full bg-sky-400" />
                 📥 ME DEBEN (CUENTAS POR COBRAR)
               </span>
               <span className="transition-transform group-hover:translate-x-1 group-hover:underline">Cobrar →</span>
             </div>
-            <div className="mt-1.5 text-2xl font-extrabold tracking-tight text-slate-900">
+            <div className="mt-1.5 text-2xl font-extrabold tracking-tight text-white">
               <AnimatedNumber value={meDeben} formatCLP />
             </div>
-            <div className="mt-0.5 text-xs text-slate-500">Facturas y boletas pendientes de clientes</div>
+            <div className="mt-0.5 text-xs text-slate-300/85">Facturas y boletas pendientes de clientes</div>
           </SpotlightCard>
         </Link>
 
         <Link to="/app/finanzas" className="block">
           <SpotlightCard
             spotlightColor="rgba(244, 63, 94, 0.22)"
-            className="group rounded-2xl border border-white/45 bg-white/74 bg-gradient-to-br from-rose-100/45 via-white/70 to-orange-100/35 p-4 shadow-[0_8px_30px_rgba(19,18,23,0.22)] backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-rose-300/80 hover:shadow-xl"
+            className="group rounded-2xl border border-white/15 bg-gradient-to-br from-[#d0143c]/22 via-[#181324]/60 to-[#131217]/55 p-4 shadow-[0_10px_30px_rgba(0,0,0,0.32),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-rose-400/50 hover:shadow-2xl"
           >
-            <div className="flex items-center justify-between text-xs font-bold text-rose-700">
+            <div className="flex items-center justify-between text-xs font-bold text-rose-300">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+                <span className="h-2 w-2 animate-pulse rounded-full bg-[#d0143c]" />
                 📤 DEBO PAGAR (PROVEEDORES)
               </span>
               <span className="transition-transform group-hover:translate-x-1 group-hover:underline">Pagar →</span>
             </div>
-            <div className="mt-1.5 text-2xl font-extrabold tracking-tight text-slate-900">
+            <div className="mt-1.5 text-2xl font-extrabold tracking-tight text-white">
               <AnimatedNumber value={deboPagar} formatCLP />
             </div>
-            <div className="mt-0.5 text-xs text-slate-500">Facturas de repuestos e insumos por pagar</div>
+            <div className="mt-0.5 text-xs text-slate-300/85">Facturas de repuestos e insumos por pagar</div>
           </SpotlightCard>
         </Link>
       </div>
