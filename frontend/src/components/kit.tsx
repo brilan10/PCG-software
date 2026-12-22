@@ -81,7 +81,7 @@ export function Card({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
       className={cx(
-        'group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-md transition-all duration-200 hover:border-purple-300/70 hover:shadow-xl',
+        'group relative overflow-hidden rounded-2xl border border-white/45 bg-white/74 shadow-[0_8px_32px_rgba(19,18,23,0.22)] backdrop-blur-xl transition-all duration-200 hover:border-purple-300/75 hover:shadow-2xl',
         className,
       )}
     >
@@ -93,7 +93,7 @@ export function Card({
       />
       <div className={cx('relative z-10 h-1 w-full bg-gradient-to-r', topBar)} />
       {(title || action) && (
-        <header className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-slate-50/80 to-white px-4 py-3 sm:px-5 sm:py-3.5">
+        <header className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/50 bg-white/40 px-4 py-3 backdrop-blur-md sm:px-5 sm:py-3.5">
           <h2 className="text-sm font-bold tracking-tight text-slate-800">{title}</h2>
           {action}
         </header>
@@ -204,7 +204,7 @@ export function Kpi({ label, value, hint, tone = 'slate' }: { label: string; val
       whileHover={{ y: -5, scale: 1.02 }}
       transition={{ type: 'spring', stiffness: 320, damping: 22 }}
       className={cx(
-        'group relative overflow-hidden rounded-2xl border bg-white/92 bg-gradient-to-br p-4 shadow-md backdrop-blur-md transition-shadow hover:shadow-xl',
+        'group relative overflow-hidden rounded-2xl border border-white/45 bg-white/74 bg-gradient-to-br p-4 shadow-[0_8px_28px_rgba(19,18,23,0.22)] backdrop-blur-xl transition-shadow hover:shadow-2xl',
         st.bg,
         st.border,
       )}
@@ -233,7 +233,7 @@ export function Kpi({ label, value, hint, tone = 'slate' }: { label: string; val
 
 export function Empty({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-8 text-center text-sm text-slate-500">
+    <div className="rounded-2xl border border-dashed border-white/45 bg-white/68 p-8 text-center text-sm text-slate-700 backdrop-blur-lg">
       {children}
     </div>
   )
@@ -384,7 +384,7 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      className="overflow-x-auto overscroll-x-contain rounded-2xl border border-slate-200/80 bg-white shadow-sm"
+      className="overflow-x-auto overscroll-x-contain rounded-2xl border border-white/45 bg-white/76 shadow-[0_8px_32px_rgba(19,18,23,0.22)] backdrop-blur-xl"
     >
       <table className="w-full min-w-[640px] text-left text-xs sm:text-sm">
         <thead className="bg-gradient-to-r from-[#131217] via-[#1f142d] to-[#3b1224] text-[11px] uppercase tracking-wider text-slate-100 sm:text-xs">

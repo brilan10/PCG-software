@@ -12,7 +12,6 @@ import { Avatar, Badge, Btn, Card, Empty, Kpi, prioTone, cx } from '@/components
 import {
   AnimatedNumber,
   BackgroundBeamsHeader,
-  LiveActivityTicker,
   MovingBorderBtn,
   SpotlightCard,
 } from '@/components/aceternity'
@@ -58,36 +57,6 @@ function StaffDashboard() {
     .filter((f) => f.direccion === 'POR_PAGAR' && f.estado !== 'ANULADA')
     .reduce((a, f) => a + Math.max(0, f.montoTotal - f.montoPagado), 0)
 
-  const tickerItems = [
-    ...db.ots.slice(0, 4).map((o) => {
-      const cli = o.empresaId
-        ? db.empresas.find((e) => e.id === o.empresaId)?.razonSocial
-        : db.usuarios.find((u) => u.id === o.usuarioId)?.nombre
-      return {
-        icon: o.horaCita ? '🕒' : '🔧',
-        label: `${o.codigo} · ${cli ?? 'Cliente'}`,
-        tag: o.horaCita ? `Cita ${o.horaCita}` : ESTADO_OT_LABEL[o.estado],
-        tone: o.estado === 'LISTO' || o.estado === 'ENTREGADO' ? 'emerald' : 'violet',
-      }
-    }),
-    ...cotPend.slice(0, 2).map((c) => ({
-      icon: '💲',
-      label: `Cotización ${c.numero} enviada`,
-      tag: fmtCLP(c.total),
-      tone: 'amber',
-    })),
-    ...alertas.slice(0, 2).map((a) => {
-      const eq = db.equipos.find((e) => e.id === a.equipoId)
-      const em = db.empresas.find((e) => e.id === a.empresaId)
-      return {
-        icon: '🔔',
-        label: `Preventiva ${eq?.codigo ?? 'EQ'} (${em?.razonSocial ?? 'B2B'})`,
-        tag: `En ${a.diasRestantes}d`,
-        tone: 'rose',
-      }
-    }),
-  ]
-
   return (
     <>
       {/* Hero Banner Aceternity Background Beams + Moving Border CTA */}
@@ -121,8 +90,6 @@ function StaffDashboard() {
         }
       />
 
-      <LiveActivityTicker items={tickerItems} />
-
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Kpi label="Tickets por atender" value={ticketsAbiertos.length} hint="Solicitudes de clientes" tone="blue" />
         <Kpi label="OT activas" value={activas.length} hint="En taller / desarrollo" tone="violet" />
@@ -136,7 +103,7 @@ function StaffDashboard() {
         <Link to="/app/finanzas" className="block">
           <SpotlightCard
             spotlightColor="rgba(16, 185, 129, 0.24)"
-            className="group rounded-2xl border border-emerald-200/90 bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/50 p-4 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-emerald-300 hover:shadow-lg"
+            className="group rounded-2xl border border-white/45 bg-white/74 bg-gradient-to-br from-emerald-100/45 via-white/70 to-teal-100/35 p-4 shadow-[0_8px_30px_rgba(19,18,23,0.22)] backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300/80 hover:shadow-xl"
           >
             <div className="flex items-center justify-between text-xs font-bold text-emerald-700">
               <span className="inline-flex items-center gap-1.5">
@@ -155,7 +122,7 @@ function StaffDashboard() {
         <Link to="/app/finanzas" className="block">
           <SpotlightCard
             spotlightColor="rgba(14, 165, 233, 0.24)"
-            className="group rounded-2xl border border-sky-200/90 bg-gradient-to-br from-sky-50/90 via-white to-indigo-50/40 p-4 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-sky-300 hover:shadow-lg"
+            className="group rounded-2xl border border-white/45 bg-white/74 bg-gradient-to-br from-sky-100/45 via-white/70 to-indigo-100/35 p-4 shadow-[0_8px_30px_rgba(19,18,23,0.22)] backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-sky-300/80 hover:shadow-xl"
           >
             <div className="flex items-center justify-between text-xs font-bold text-sky-700">
               <span className="inline-flex items-center gap-1.5">
@@ -174,7 +141,7 @@ function StaffDashboard() {
         <Link to="/app/finanzas" className="block">
           <SpotlightCard
             spotlightColor="rgba(244, 63, 94, 0.22)"
-            className="group rounded-2xl border border-rose-200/90 bg-gradient-to-br from-rose-50/90 via-white to-orange-50/40 p-4 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-rose-300 hover:shadow-lg"
+            className="group rounded-2xl border border-white/45 bg-white/74 bg-gradient-to-br from-rose-100/45 via-white/70 to-orange-100/35 p-4 shadow-[0_8px_30px_rgba(19,18,23,0.22)] backdrop-blur-xl transition duration-200 hover:-translate-y-0.5 hover:border-rose-300/80 hover:shadow-xl"
           >
             <div className="flex items-center justify-between text-xs font-bold text-rose-700">
               <span className="inline-flex items-center gap-1.5">

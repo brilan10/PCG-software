@@ -192,6 +192,18 @@ html {
   background: rgba(208, 20, 60, 0.55);
 }
 
+/* Efecto Glassmorphism real para paneles y tarjetas blancas sobre fondos desenfocados */
+.pcg-glass-workspace :is(div, section, article, aside, form).bg-white,
+.pcg-glass-workspace :is(div, section, article, aside, form).bg-white\/95,
+.pcg-glass-workspace :is(div, section, article, aside, form).bg-white\/90,
+.pcg-glass-workspace :is(div, section, article, aside, form).bg-white\/85 {
+  background-color: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  border-color: rgba(255, 255, 255, 0.48);
+  box-shadow: 0 8px 28px rgba(19, 18, 23, 0.2);
+}
+
 /* Emil Kowalski: feedback táctil sutil y respeto a reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
