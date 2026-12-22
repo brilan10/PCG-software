@@ -13,6 +13,10 @@ date_default_timezone_set('America/Santiago');
 require_once __DIR__ . '/../config/cors.php';
 require_once __DIR__ . '/../config/db.php';
 
+if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+    jsonError('Método no permitido. Solo GET.', 405);
+}
+
 $expectedToken = getenv('PCG_IA_TOKEN') ?: '';
 $tokenFile = __DIR__ . '/../config/ia_token.php';
 if ($expectedToken === '' && is_file($tokenFile)) {
@@ -28,22 +32,45 @@ if ($expectedToken === '' && is_file($tgFile)) {
         $expectedToken = trim((string)$tgCfg['iaToken']);
     }
 }
-
-if ($expectedToken === '' || $expectedToken === 'CAMBIAR_ESTE_TOKEN_SEGURO') {
-    jsonError('Token IA no configurado en el servidor (sube backend/config/ia_token.php o configúralo en Admin → Bot Telegram).', 503);
+if ($expectedToken === 'CAMBIAR_ESTE_TOKEN_SEGURO') {
+    $expectedToken = '';
 }
 
 $providedToken = $_SERVER['HTTP_X_PCG_TOKEN'] ?? ($_GET['token'] ?? '');
-if (!is_string($providedToken) || $providedToken === '' || !hash_equals($expectedToken, $providedToken)) {
-    jsonError('No autorizado: token IA inválido o ausente.', 401);
-}
+$tokenOk = is_string($providedToken) && $providedToken !== '' && $expectedToken !== '' && hash_equals($expectedToken, $providedToken);
 
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    jsonError('Método no permitido. Solo GET.', 405);
+$basicUser = $_SERVER['PHP_AUTH_USER'] ?? '';
+$basicPass = $_SERVER['PHP_AUTH_PW'] ?? '';
+if ($basicUser === '' && !empty($_SERVER['HTTP_AUTHORIZATION']) && stripos((string)$_SERVER['HTTP_AUTHORIZATION'], 'Basic ') === 0) {
+    $decodedAuth = base64_decode(substr((string)$_SERVER['HTTP_AUTHORIZATION'], 6));
+    if (is_string($decodedAuth) && strpos($decodedAuth, ':') !== false) {
+        [$basicUser, $basicPass] = explode(':', $decodedAuth, 2);
+    }
+}
+$hasBasic = trim((string)$basicUser) !== '' && (string)$basicPass !== '';
+
+if (!$tokenOk && !$hasBasic) {
+    if ($expectedToken === '') {
+        jsonError('Autorización requerida: usa Basic Auth (usuario Admin PC-G) o configura Token IA en Admin → Bot Telegram.', 401);
+    }
+    jsonError('No autorizado: token IA inválido o credenciales ausentes.', 401);
 }
 
 try {
     $pdo = DB::connect();
+
+    if (!$tokenOk && $hasBasic) {
+        $stmtAuth = $pdo->prepare("SELECT id, password, rol, activo FROM usuarios WHERE LOWER(email) = LOWER(?) LIMIT 1");
+        $stmtAuth->execute([trim((string)$basicUser)]);
+        $uAuth = $stmtAuth->fetch();
+        $pwdHash = (string)($uAuth['password'] ?? '');
+        $validPass = $uAuth && !empty($uAuth['activo'])
+            && in_array((string)($uAuth['rol'] ?? ''), ['ADMIN', 'DOC_PROCESS'], true)
+            && ($pwdHash === $basicPass || password_verify((string)$basicPass, $pwdHash));
+        if (!$validPass) {
+            jsonError('No autorizado: credenciales Admin inválidas.', 401);
+        }
+    }
 
     // Mapa rápido de usuarios y empresas para nombres legibles
     $usuariosMap = [];
