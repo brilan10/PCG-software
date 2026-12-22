@@ -198,17 +198,11 @@ html {
     color: #f1f5f9;
   }
 
-  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white,
-  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white\/95,
-  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white\/90,
-  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white\/85,
-  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white\/80,
-  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white\/75,
-  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-white\/70,
-  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-slate-50,
-  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-slate-50\/80,
-  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-slate-50\/50,
-  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr).bg-slate-100 {
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr)[class*="bg-white"],
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr)[class*="bg-slate-50"],
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr)[class*="bg-slate-100"],
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr)[class*="bg-gray-50"],
+  .pcg-glass-workspace :is(div, section, article, aside, form, a, li, tr)[class*="bg-gray-100"] {
     background-color: rgba(24, 19, 36, 0.52) !important;
     background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)) !important;
     backdrop-filter: blur(22px) saturate(165%) !important;
@@ -273,20 +267,55 @@ html {
     backdrop-filter: blur(10px);
   }
 
-  /* Botones secundarios y tabs claros sobre vidrio oscuro */
-  .pcg-glass-workspace button.bg-white,
-  .pcg-glass-workspace button.bg-slate-50,
-  .pcg-glass-workspace button.bg-slate-100 {
-    background-color: rgba(255, 255, 255, 0.10) !important;
-    color: #f8fafc !important;
-    border-color: rgba(255, 255, 255, 0.18) !important;
+  /* Botones secundarios, acciones de tarjeta y tabs claros sobre vidrio oscuro */
+  .pcg-glass-workspace button[class*="bg-white"],
+  .pcg-glass-workspace button[class*="bg-slate-50"],
+  .pcg-glass-workspace button[class*="bg-slate-100"],
+  .pcg-glass-workspace button[class*="bg-sky-50"],
+  .pcg-glass-workspace button[class*="bg-sky-100"],
+  .pcg-glass-workspace button[class*="bg-blue-50"],
+  .pcg-glass-workspace button[class*="bg-blue-100"],
+  .pcg-glass-workspace button[class*="bg-emerald-50"],
+  .pcg-glass-workspace button[class*="bg-emerald-100"],
+  .pcg-glass-workspace button[class*="bg-rose-50"],
+  .pcg-glass-workspace button[class*="bg-rose-100"],
+  .pcg-glass-workspace button[class*="bg-red-50"],
+  .pcg-glass-workspace button[class*="bg-red-100"],
+  .pcg-glass-workspace button[class*="bg-amber-50"],
+  .pcg-glass-workspace button[class*="bg-amber-100"],
+  .pcg-glass-workspace button[class*="bg-violet-50"],
+  .pcg-glass-workspace button[class*="bg-violet-100"],
+  .pcg-glass-workspace button[class*="bg-purple-50"],
+  .pcg-glass-workspace button[class*="bg-purple-100"],
+  .pcg-glass-workspace button[class*="bg-indigo-50"],
+  .pcg-glass-workspace button[class*="bg-indigo-100"] {
+    background-color: rgba(255, 255, 255, 0.11) !important;
+    border-color: rgba(255, 255, 255, 0.20) !important;
     backdrop-filter: blur(12px);
   }
-  .pcg-glass-workspace button.bg-white:hover,
-  .pcg-glass-workspace button.bg-slate-50:hover,
-  .pcg-glass-workspace button.bg-slate-100:hover {
-    background-color: rgba(123, 44, 191, 0.30) !important;
+  .pcg-glass-workspace button[class*="bg-white"]:hover,
+  .pcg-glass-workspace button[class*="bg-slate-50"]:hover,
+  .pcg-glass-workspace button[class*="bg-slate-100"]:hover,
+  .pcg-glass-workspace button[class*="bg-sky-50"]:hover,
+  .pcg-glass-workspace button[class*="bg-emerald-50"]:hover,
+  .pcg-glass-workspace button[class*="bg-rose-50"]:hover,
+  .pcg-glass-workspace button[class*="bg-amber-50"]:hover,
+  .pcg-glass-workspace button[class*="bg-violet-50"]:hover {
+    background-color: rgba(123, 44, 191, 0.32) !important;
     border-color: rgba(168, 85, 247, 0.55) !important;
+  }
+
+  /* Badges pastel con fondo -100 (como Persona Natural, Empresa B2B, etc.) */
+  .pcg-glass-workspace span[class*="bg-blue-100"],
+  .pcg-glass-workspace span[class*="bg-indigo-100"],
+  .pcg-glass-workspace span[class*="bg-purple-100"],
+  .pcg-glass-workspace span[class*="bg-teal-100"],
+  .pcg-glass-workspace span[class*="bg-red-100"],
+  .pcg-glass-workspace span[class*="bg-orange-100"],
+  .pcg-glass-workspace span[class*="bg-fuchsia-100"] {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    backdrop-filter: blur(10px);
   }
 
   /* Inputs y selects con vidrio oscuro legible */
