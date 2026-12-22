@@ -368,9 +368,12 @@ function tgIngresoCategoriesKeyboard(): array
 function tgGastoCategoriesKeyboard(): array
 {
     return [
-        [['text' => '⛽ Combustible / Traslado', 'callback_data' => 'cat:EGRESO:COMBUSTIBLE:Combustible / Traslado']],
-        [['text' => '🔧 Repuestos / Pasta Térmica', 'callback_data' => 'cat:EGRESO:REPUESTOS:Repuestos / Insumos Taller']],
-        [['text' => '🧰 Herramientas / Insumos', 'callback_data' => 'cat:EGRESO:HERRAMIENTAS:Herramientas / Insumos']],
+        [['text' => '⚡ Gasto Express (1 mensaje)', 'callback_data' => 'menu:gasto_express']],
+        [['text' => '⛽ Combustible / Bencina', 'callback_data' => 'cat:EGRESO:COMBUSTIBLE:Combustible / Bencina']],
+        [['text' => '🍽️ Cena / Viático / Alimentación', 'callback_data' => 'cat:EGRESO:OPERACION:Cena / Viático de terreno']],
+        [['text' => '🧪 Insumos (Pasta / Alcohol)', 'callback_data' => 'cat:EGRESO:INSUMOS:Insumos de Taller (Pasta/Alcohol)']],
+        [['text' => '🔧 Repuestos (SSD / RAM / Piezas)', 'callback_data' => 'cat:EGRESO:REPUESTOS:Repuestos / Insumos Taller']],
+        [['text' => '🧰 Herramientas Taller', 'callback_data' => 'cat:EGRESO:HERRAMIENTAS:Herramientas de Taller']],
         [['text' => '💻 Licencias / Software', 'callback_data' => 'cat:EGRESO:SOFTWARE:Licencias / Software']],
         [['text' => '📦 Gasto Operativo / Otro', 'callback_data' => 'cat_custom:EGRESO']],
         [['text' => '⬅️ Volver al menú', 'callback_data' => 'menu:home']],
@@ -626,6 +629,133 @@ function calcularResumenCaja(PDO $pdo): array
         'egresos' => $egr,
         'caja' => $ing - $egr,
         'netoHoy' => $netoHoy,
+    ];
+}
+
+function tgCategoriaPorRubro(string $rubro, string $tipo = 'EGRESO'): string
+{
+    if ($tipo === 'INGRESO') {
+        return $rubro === 'INGRESO_CONVENIO' ? 'Convenios B2B' : 'Servicios TI';
+    }
+    $map = [
+        'COMBUSTIBLE' => 'Combustible, Bencina y Peajes (Movilidad)',
+        'REPUESTOS' => 'Repuestos (SSD/RAM)',
+        'HERRAMIENTAS' => 'Herramientas de Taller',
+        'INSUMOS' => 'Insumos de Taller (Pasta/Alcohol)',
+        'SOFTWARE' => 'Software / Licencias',
+        'EQUIPOS' => 'Compra de Equipos, PC, Servidores y Racks',
+        'OPERACION' => 'Gastos Operacionales (Internet, Arriendo, Transporte)',
+    ];
+    return $map[$rubro] ?? 'Gastos Operacionales (Internet, Arriendo, Transporte)';
+}
+
+/**
+ * Detecta gastos escritos de forma natural o con /gasto en un solo mensaje:
+ * Ej: "gaste 25000 en bencina copec", "15 lucas cena terreno efectivo", "/gasto 20k copec"
+ */
+function detectarGastoNatural(string $rawText, bool $forceCmd = false): ?array
+{
+    $text = trim($rawText);
+    if ($text === '') {
+        return null;
+    }
+
+    $isSlashGasto = (bool)preg_match('/^\/gasto\b/i', $text);
+    $clean = preg_replace('/^\/gasto\b\s*/i', '', $text) ?? $text;
+    $norm = tgNormalizeText($clean);
+
+    $hasExpenseVerb = (bool)preg_match('/\b(gaste|gasto|pague|pago|compre|compra|eche|echo|cargue|cargo|transferi|me salio|sali[oó])\b/', $norm);
+    $hasExpenseNoun = (bool)preg_match('/\b(bencina|combustible|petroleo|diesel|copec|shell|petrobras|aramco|peaje|tag|estacionamiento|cena|almuerzo|comida|desayuno|once|colacion|viatico|restaurante|cafe|supermercado|pasta termica|alcohol|isopropilico|repuesto|ssd|ram|herramienta|cautin|hosting|dominio|uber|pasaje)\b/', $norm);
+
+    if (!$forceCmd && !$isSlashGasto && !$hasExpenseVerb && !$hasExpenseNoun) {
+        return null;
+    }
+
+    // Extraer monto (soporta "25.000", "25000", "20 lucas", "20 mil", "20k")
+    $monto = 0;
+    if (preg_match('/(?:\$\s*)?(\d+(?:[\.,]\d+)?)\s*(lucas?|mil(?:es)?|k)\b/i', $clean, $mm)) {
+        $num = (float)str_replace(',', '.', $mm[1]);
+        $monto = (int)round($num * 1000);
+        $descRaw = trim(str_replace($mm[0], ' ', $clean));
+    } elseif (preg_match('/(?:\$\s*)?(\d{1,3}(?:[\.\,]\d{3})+|\d{3,8})\b/', $clean, $mm)) {
+        $monto = (int)preg_replace('/[^\d]/', '', $mm[1]);
+        $descRaw = trim(str_replace($mm[0], ' ', $clean));
+    } else {
+        return null;
+    }
+
+    if ($monto <= 0) {
+        return null;
+    }
+
+    // Detectar método de pago
+    $metodo = 'TARJETA';
+    if (preg_match('/\b(efectivo|cash|billete|moneda)\b/', $norm)) {
+        $metodo = 'EFECTIVO';
+    } elseif (preg_match('/\b(transferencia|transf|banco)\b/', $norm)) {
+        $metodo = 'TRANSFERENCIA';
+    } elseif (preg_match('/\b(tarjeta|debito|credito|redcompra|mach|tenpo)\b/', $norm)) {
+        $metodo = 'TARJETA';
+    }
+
+    // Limpiar palabras de relleno del concepto
+    $descClean = preg_replace('/^\s*(gast[eé]|gasto|pagu[eé]|pago|compr[eé]|compra|ech[eé]|cargu[eé]|transfer[ií])\s+/iu', '', $descRaw) ?? $descRaw;
+    $descClean = preg_replace('/\b(en|por|de|con|tarjeta|debito|credito|efectivo|transferencia|pesos|clp)\b/iu', ' ', $descClean) ?? $descClean;
+    $descClean = trim(preg_replace('/\s+/', ' ', $descClean) ?? '');
+
+    // Clasificar rubro + categoría exacta de Finanzas.tsx
+    $rubro = 'OPERACION';
+    $contraparte = 'Comercio / Compra Rápida';
+    $prefix = '';
+
+    if (preg_match('/\b(bencina|combustible|petroleo|diesel|copec|shell|petrobras|aramco|peaje|tag|estacionamiento)\b/', $norm)) {
+        $rubro = 'COMBUSTIBLE';
+        if (strpos($norm, 'copec') !== false) $contraparte = 'Copec';
+        elseif (strpos($norm, 'shell') !== false) $contraparte = 'Shell';
+        elseif (strpos($norm, 'petrobras') !== false) $contraparte = 'Petrobras';
+        elseif (strpos($norm, 'aramco') !== false) $contraparte = 'Aramco';
+        else $contraparte = 'Estación de Servicio / Movilidad';
+        if ($descClean === '') $descClean = 'Carga de combustible / movilidad';
+    } elseif (preg_match('/\b(cena|almuerzo|comida|desayuno|once|colacion|viatico|restaurante|cafe|supermercado|empanada|completo|pizza|hamburguesa)\b/', $norm)) {
+        $rubro = 'OPERACION';
+        $contraparte = 'Alimentación / Viático Terreno';
+        $prefix = '[Viático / Alimentación] ';
+        if ($descClean === '') $descClean = 'Alimentación / cena de terreno';
+    } elseif (preg_match('/\b(pasta|alcohol|isopropilico|pad|guantes|insumo|limpieza|flux|estano)\b/', $norm)) {
+        $rubro = 'INSUMOS';
+        $contraparte = 'Proveedor Insumos Taller';
+        if ($descClean === '') $descClean = 'Insumos de taller';
+    } elseif (preg_match('/\b(ssd|nvme|ram|ddr|disco|fuente|pantalla|bateria|teclado|repuesto|cargador|ventilador|cooler)\b/', $norm)) {
+        $rubro = 'REPUESTOS';
+        $contraparte = 'Proveedor Repuestos';
+        if ($descClean === '') $descClean = 'Repuesto hardware';
+    } elseif (preg_match('/\b(herramienta|cautin|soldador|estacion|multimetro|destornillador|pinza|microscopio)\b/', $norm)) {
+        $rubro = 'HERRAMIENTAS';
+        $contraparte = 'Proveedor Herramientas';
+        if ($descClean === '') $descClean = 'Herramienta de taller';
+    } elseif (preg_match('/\b(licencia|software|hosting|dominio|cloud|antivirus|windows|office|adobe|gemini)\b/', $norm)) {
+        $rubro = 'SOFTWARE';
+        $contraparte = 'Plataforma Digital / Software';
+        if ($descClean === '') $descClean = 'Software / Licencia';
+    } elseif (preg_match('/\b(notebook|laptop|pc|computador|monitor|impresora|servidor|rack)\b/', $norm)) {
+        $rubro = 'EQUIPOS';
+        $contraparte = 'Proveedor Equipos';
+        if ($descClean === '') $descClean = 'Compra de equipo';
+    }
+
+    if ($descClean === '') {
+        $descClean = $clean;
+    }
+    $conceptoFinal = $prefix . mb_strtoupper(mb_substr($descClean, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($descClean, 1, null, 'UTF-8');
+
+    return [
+        'tipo' => 'EGRESO',
+        'rubro' => $rubro,
+        'categoria' => tgCategoriaPorRubro($rubro, 'EGRESO'),
+        'concepto' => $conceptoFinal,
+        'contraparte' => $contraparte,
+        'monto' => $monto,
+        'metodo' => $metodo,
     ];
 }
 
@@ -1670,6 +1800,41 @@ try {
             jsonResponse(['ok' => true]);
         }
 
+        if ($callbackData === 'menu:gasto_express') {
+            tgSaveSession($chatId, null);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "⚡ <b>Gasto Inmediato en 1 Mensaje</b>\n\n" .
+                "No necesitas tocar botones ni entrar a la web. Solo escríbeme directo lo que gastaste, por ejemplo:\n" .
+                "• <code>gaste 25000 en bencina copec</code>\n" .
+                "• <code>15 lucas en cena terreno efectivo</code>\n" .
+                "• <code>compre 12000 alcohol isopropilico</code>\n" .
+                "• <code>/gasto 30 mil ssd nvme transferencia</code>\n\n" .
+                "Yo detecto el monto, el rubro (<b>Combustible</b>, <b>Viático/Cena</b>, <b>Insumos</b>, <b>Repuestos</b>, etc.), lo guardo en <b>Finanzas</b> al tiro y te doy botón para deshacer si te equivocas.",
+                [[['text' => '⬅️ Volver al menú', 'callback_data' => 'menu:home']]]
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if (str_starts_with($callbackData, 'del_mov:')) {
+            $delId = (int)substr($callbackData, 8);
+            if ($delId > 0) {
+                $stmtDel = $pdo->prepare("DELETE FROM movimientos WHERE id = :id LIMIT 1");
+                $stmtDel->execute([':id' => $delId]);
+            }
+            $res = calcularResumenCaja($pdo);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "🗑️ <b>Movimiento #{$delId} eliminado.</b>\n📊 <b>Caja Actual restaurada:</b> <b>" . fmtClp($res['caja']) . "</b>",
+                tgMainMenuKeyboard()
+            );
+            jsonResponse(['ok' => true]);
+        }
+
         // --- FLUJO FINANZAS (INGRESOS / GASTOS) ---
         if (str_starts_with($callbackData, 'cat:')) {
             $parts = explode(':', $callbackData, 4);
@@ -1682,7 +1847,7 @@ try {
                 'step' => 'metodo',
                 'tipo' => $tipo,
                 'rubro' => $rubro,
-                'categoria' => $tipo === 'INGRESO' ? 'Servicios TI' : 'Operación',
+                'categoria' => tgCategoriaPorRubro($rubro, $tipo),
                 'concepto' => $concepto,
                 'metodo' => '',
                 'monto' => 0,
@@ -2270,10 +2435,33 @@ try {
             jsonResponse(['ok' => true]);
         }
 
-        if (preg_match('/^\/(ingreso|gasto)\s+([\d\.\,]+)\s+(.+)$/i', $text, $m)) {
-            $tipo = strtolower($m[1]) === 'ingreso' ? 'INGRESO' : 'EGRESO';
-            $monto = (int)preg_replace('/[^\d]/', '', $m[2]);
-            $concepto = trim($m[3]);
+        if (preg_match('/^\/gasto\s+(.+)$/i', $text, $mg)) {
+            $gasto = detectarGastoNatural($text, true);
+            if ($gasto === null) {
+                tgSend($token, $chatId, "⚠️ No pude leer el monto. Ejemplo: <code>/gasto 20000 bencina copec</code> o <code>gaste 15 lucas en cena</code>.");
+                jsonResponse(['ok' => true]);
+            }
+            $movId = insertarMovimientoEnBd($pdo, $gasto, $linkedUserId, $linkedUserName);
+            $res = calcularResumenCaja($pdo);
+            tgSend(
+                $token,
+                $chatId,
+                "💸 <b>¡Gasto #{$movId} registrado al instante!</b>\n" .
+                "🏷️ <b>Rubro:</b> " . h($gasto['categoria']) . "\n" .
+                "📝 <b>Concepto:</b> " . h($gasto['concepto']) . "\n" .
+                "💵 <b>Monto:</b> <b>-" . fmtClp((int)$gasto['monto']) . "</b> ({$gasto['metodo']})\n" .
+                "📊 <b>Nueva Caja Actual:</b> <b>" . fmtClp($res['caja']) . "</b>",
+                [
+                    [['text' => "🗑️ Deshacer gasto #{$movId}", 'callback_data' => "del_mov:{$movId}"]],
+                    [['text' => '⬅️ Menú Principal', 'callback_data' => 'menu:home']],
+                ]
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if (preg_match('/^\/ingreso\s+([\d\.\,]+)\s+(.+)$/i', $text, $m)) {
+            $monto = (int)preg_replace('/[^\d]/', '', $m[1]);
+            $concepto = trim($m[2]);
 
             if ($monto <= 0) {
                 tgSend($token, $chatId, "⚠️ El monto debe ser mayor a 0.");
@@ -2281,9 +2469,9 @@ try {
             }
 
             $movId = insertarMovimientoEnBd($pdo, [
-                'tipo' => $tipo,
-                'rubro' => $tipo === 'INGRESO' ? 'INGRESO_OT' : 'OPERACION',
-                'categoria' => $tipo === 'INGRESO' ? 'Servicios TI' : 'Operación',
+                'tipo' => 'INGRESO',
+                'rubro' => 'INGRESO_OT',
+                'categoria' => 'Servicios TI',
                 'concepto' => $concepto,
                 'contraparte' => 'Cliente Particular',
                 'monto' => $monto,
@@ -2291,15 +2479,17 @@ try {
             ], $linkedUserId, $linkedUserName);
 
             $res = calcularResumenCaja($pdo);
-            $signo = $tipo === 'INGRESO' ? '+' : '-';
             tgSend(
                 $token,
                 $chatId,
-                "🎉 <b>¡Movimiento #{$movId} guardado en Finanzas!</b>\n" .
-                "✅ " . h($concepto) . ": <b>{$signo}" . fmtClp($monto) . "</b>\n" .
+                "🎉 <b>¡Ingreso #{$movId} guardado en Finanzas!</b>\n" .
+                "✅ " . h($concepto) . ": <b>+" . fmtClp($monto) . "</b>\n" .
                 "👤 Cuenta: <b>{$linkedUserName}</b>\n" .
                 "📊 <b>Caja Actual:</b> <b>" . fmtClp($res['caja']) . "</b>",
-                tgMainMenuKeyboard()
+                [
+                    [['text' => "🗑️ Deshacer ingreso #{$movId}", 'callback_data' => "del_mov:{$movId}"]],
+                    [['text' => '⬅️ Menú Principal', 'callback_data' => 'menu:home']],
+                ]
             );
             jsonResponse(['ok' => true]);
         }
@@ -2441,10 +2631,31 @@ try {
             }
         }
 
+        // Registro inmediato en lenguaje natural (si no hay un flujo guiado abierto)
+        $gastoAuto = detectarGastoNatural($text, false);
+        if ($gastoAuto !== null) {
+            $movId = insertarMovimientoEnBd($pdo, $gastoAuto, $linkedUserId, $linkedUserName);
+            $res = calcularResumenCaja($pdo);
+            tgSend(
+                $token,
+                $chatId,
+                "💸 <b>¡Gasto #{$movId} registrado al instante!</b>\n" .
+                "🏷️ <b>Rubro:</b> " . h($gastoAuto['categoria']) . "\n" .
+                "📝 <b>Concepto:</b> " . h($gastoAuto['concepto']) . "\n" .
+                "💵 <b>Monto:</b> <b>-" . fmtClp((int)$gastoAuto['monto']) . "</b> ({$gastoAuto['metodo']})\n" .
+                "📊 <b>Nueva Caja Actual:</b> <b>" . fmtClp($res['caja']) . "</b>",
+                [
+                    [['text' => "🗑️ Deshacer gasto #{$movId}", 'callback_data' => "del_mov:{$movId}"]],
+                    [['text' => '⬅️ Menú Principal', 'callback_data' => 'menu:home']],
+                ]
+            );
+            jsonResponse(['ok' => true]);
+        }
+
         tgSend(
             $token,
             $chatId,
-            "👋 <b>¡Hola {$linkedUserName}!</b> Elige una opción para actualizar PCG SPA 👇:",
+            "👋 <b>¡Hola {$linkedUserName}!</b> Elige una opción o escríbeme directo un gasto (ej: <i>gaste 20000 en bencina</i>) 👇:",
             tgMainMenuKeyboard()
         );
     }
