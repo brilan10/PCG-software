@@ -22,9 +22,11 @@ const TIPOS_EQUIPO_NATURAL: TipoHw[] = ['LAPTOP', 'DESKTOP', 'IMPRESORA', 'TARJE
 export default function AgendarHoraModal({
   onClose,
   onSuccess,
+  fechaInicial,
 }: {
   onClose: () => void
   onSuccess?: (otId: number) => void
+  fechaInicial?: string
 }) {
   const { db, user, mutate } = useStore()
   const isStaff = user!.rol === 'ADMIN' || user!.rol === 'DOC_PROCESS' || user!.rol === 'WORKER'
@@ -142,8 +144,9 @@ export default function AgendarHoraModal({
   const planActual = planesMantencion.find((p) => p.id === planSel) ?? planesMantencion[0]
 
   // Fecha, bloque horario y modalidad
-  const proximosDias = Array.from({ length: 10 }, (_, i) => addDays(today(), i + 1))
-  const [fechaCita, setFechaCita] = useState(proximosDias[0])
+  const baseDias = Array.from({ length: 10 }, (_, i) => addDays(today(), i + 1))
+  const proximosDias = fechaInicial && !baseDias.includes(fechaInicial) ? [fechaInicial, ...baseDias] : baseDias
+  const [fechaCita, setFechaCita] = useState(fechaInicial || baseDias[0])
   const [horaCita, setHoraCita] = useState('10:30')
   const [modalidad, setModalidad] = useState<'LABORATORIO' | 'DOMICILIO'>('LABORATORIO')
   const [direccionRetiro, setDireccionRetiro] = useState(defaultEmp?.direccion || '')

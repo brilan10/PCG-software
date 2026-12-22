@@ -88,6 +88,7 @@ function Planner() {
   const [q, setQ] = useState('')
   const [nueva, setNueva] = useState(() => params.get('nueva') === '1')
   const [agendarHora, setAgendarHora] = useState(() => params.get('agendar') === '1')
+  const [fechaAgendar, setFechaAgendar] = useState<string | undefined>(undefined)
   const [showReporteTecnicos, setShowReporteTecnicos] = useState(false)
   const [repTecnicoId, setRepTecnicoId] = useState<string>('')
   const [repFechaDesde, setRepFechaDesde] = useState<string>('2026-11-01')
@@ -712,14 +713,27 @@ function Planner() {
       {view === 'todas' && <AllOTsView ots={ots} open={open} />}
       {view === 'tablero' && <Board ots={ots} open={open} />}
       {view === 'trabajador' && <Lanes ots={ots} open={open} />}
-      {view === 'calendario' && <CalendarView ots={ots} open={open} />}
+      {view === 'calendario' && (
+        <CalendarView
+          ots={ots}
+          open={open}
+          onAgendar={(fecha) => {
+            setFechaAgendar(fecha)
+            setAgendarHora(true)
+          }}
+        />
+      )}
       {view === 'gantt' && <Gantt ots={ots} open={open} />}
       {view === 'lista' && <ListView ots={ots} open={open} />}
 
       <OTDrawer otId={openId} initialTab={openTab} onClose={() => open(null)} />
       {agendarHora && (
         <AgendarHoraModal
-          onClose={() => setAgendarHora(false)}
+          fechaInicial={fechaAgendar}
+          onClose={() => {
+            setAgendarHora(false)
+            setFechaAgendar(undefined)
+          }}
           onSuccess={(newOtId) => open(newOtId)}
         />
       )}
@@ -1069,7 +1083,15 @@ function Lanes({ ots, open }: { ots: OT[]; open: (id: number) => void }) {
 }
 
 // ---------- Calendario ----------
-function CalendarView({ ots, open }: { ots: OT[]; open: (id: number) => void }) {
+function CalendarView({
+  ots,
+  open,
+  onAgendar,
+}: {
+  ots: OT[]
+  open: (id: number) => void
+  onAgendar: (fecha: string) => void
+}) {
   const { db } = useStore()
   const [cursor, setCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const first = new Date(cursor)
@@ -1080,15 +1102,18 @@ function CalendarView({ ots, open }: { ots: OT[]; open: (id: number) => void }) 
   const hoy = today()
   return (
     <Card className="!p-0">
-      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-        <h3 className="text-sm font-semibold capitalize">{new Intl.DateTimeFormat('es-CL', { month: 'long', year: 'numeric' }).format(cursor)}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+        <div>
+          <h3 className="text-sm font-semibold capitalize text-white">{new Intl.DateTimeFormat('es-CL', { month: 'long', year: 'numeric' }).format(cursor)}</h3>
+          <p className="text-[11px] text-slate-400">Haz clic en cualquier día para agendar una hora / OT en esa fecha</p>
+        </div>
         <div className="flex gap-1">
           <Btn size="sm" variant="secondary" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}>‹</Btn>
           <Btn size="sm" variant="secondary" onClick={() => setCursor(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Hoy</Btn>
           <Btn size="sm" variant="secondary" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}>›</Btn>
         </div>
       </div>
-      <div className="grid grid-cols-7 border-b border-slate-100 text-center text-xs font-medium text-slate-500">
+      <div className="grid grid-cols-7 border-b border-white/10 text-center text-xs font-medium text-slate-400">
         {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d) => <div key={d} className="py-2">{d}</div>)}
       </div>
       <div className="grid grid-cols-7">
@@ -1101,20 +1126,39 @@ function CalendarView({ ots, open }: { ots: OT[]; open: (id: number) => void }) 
           })
           const al = alertas.filter((a) => a.programada === d)
           return (
-            <div key={d} className={cx('min-h-28 border-b border-r border-slate-100 p-1.5', !inMonth && 'bg-slate-50/60')}>
-              <div className={cx('mb-1 text-xs', d === hoy ? 'inline-flex h-5 w-5 items-center justify-center rounded-full bg-pcg-green font-semibold text-white' : inMonth ? 'text-slate-600' : 'text-slate-300')}>{Number(d.slice(8))}</div>
-              <div className="space-y-0.5">
+            <div
+              key={d}
+              onClick={() => onAgendar(d)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAgendar(d) } }}
+              title={`Agendar hora para el ${d}`}
+              className={cx(
+                'group min-h-28 cursor-pointer border-b border-r border-white/10 p-1.5 transition-colors duration-150 hover:bg-[#7b2cbf]/18',
+                !inMonth && 'bg-black/25 opacity-65',
+              )}
+            >
+              <div className="mb-1 flex items-center justify-between gap-1">
+                <span className={cx('text-xs', d === hoy ? 'inline-flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-r from-[#7b2cbf] to-[#d0143c] font-bold text-white shadow-sm' : inMonth ? 'font-medium text-slate-200' : 'text-slate-500')}>
+                  {Number(d.slice(8))}
+                </span>
+                <span className="rounded-md bg-[#7b2cbf]/35 px-1.5 py-0.5 text-[10px] font-bold text-purple-100 opacity-0 ring-1 ring-purple-400/40 transition-opacity duration-150 group-hover:opacity-100">
+                  + Agendar
+                </span>
+              </div>
+              <div className="space-y-1">
                 {list.slice(0, 5).map((o) => (
                   <button
                     key={o.id}
-                    onClick={() => open(o.id)}
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); open(o.id) }}
                     className={cx(
-                      'block w-full truncate rounded px-1.5 py-0.5 text-left text-[11px] font-medium transition',
+                      'block w-full truncate rounded-md px-1.5 py-0.5 text-left text-[11px] font-semibold transition',
                       o.estado === 'ENTREGADO'
-                        ? 'bg-teal-50 text-teal-700 hover:bg-teal-100'
+                        ? 'bg-teal-500/25 text-teal-100 ring-1 ring-teal-400/35 hover:bg-teal-500/40'
                         : o.estado === 'CANCELADA'
-                          ? 'bg-rose-50 text-rose-600 line-through'
-                          : 'bg-emerald-100 text-emerald-900 hover:bg-emerald-200',
+                          ? 'bg-rose-500/25 text-rose-200 line-through ring-1 ring-rose-400/35 hover:bg-rose-500/35'
+                          : 'bg-[#7b2cbf]/35 text-purple-100 ring-1 ring-purple-400/40 hover:bg-[#7b2cbf]/55',
                     )}
                     title={`${o.codigo} · ${o.horaCita ? `${o.horaCita} hrs · ` : ''}${o.titulo}`}
                   >
@@ -1122,7 +1166,7 @@ function CalendarView({ ots, open }: { ots: OT[]; open: (id: number) => void }) 
                   </button>
                 ))}
                 {list.length > 5 && <div className="text-[11px] text-slate-400">+{list.length - 5} más</div>}
-                {al.length > 0 && <div className="truncate rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800" title="Mantención preventiva sugerida">◔ {al.length} preventiva{al.length > 1 ? 's' : ''}</div>}
+                {al.length > 0 && <div className="truncate rounded bg-amber-500/25 px-1.5 py-0.5 text-[11px] text-amber-200 ring-1 ring-amber-400/35" title="Mantención preventiva sugerida">◔ {al.length} preventiva{al.length > 1 ? 's' : ''}</div>}
               </div>
             </div>
           )
