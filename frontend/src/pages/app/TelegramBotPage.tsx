@@ -18,6 +18,7 @@ interface TelegramAutorizado {
 interface TelegramConfig {
   botToken: string
   geminiApiKey?: string
+  iaToken?: string
   botActivo: boolean
   defaultTecnicoId: number
   webhookUrl: string
@@ -29,6 +30,7 @@ const LOCAL_TG_KEY = 'pcg-telegram-config-v1'
 const DEFAULT_CONFIG: TelegramConfig = {
   botToken: '',
   geminiApiKey: '',
+  iaToken: '',
   botActivo: true,
   defaultTecnicoId: 1,
   webhookUrl: 'https://pcginformatica.cl/backend/api/telegram_webhook.php',
@@ -495,6 +497,19 @@ export default function TelegramBotPage() {
                 placeholder="AIza... (opcional: permite pedir cualquier análisis libre por Telegram)"
                 value={cfg.geminiApiKey ?? ''}
                 onChange={(e) => setCfg({ ...cfg, geminiApiKey: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                🔐 Token Lectura IA para n8n (X-PCG-Token en resumen_ia.php)
+              </label>
+              <input
+                type={showToken ? 'text' : 'password'}
+                placeholder="Token secreto compartido con n8n (si no subiste ia_token.php)"
+                value={cfg.iaToken ?? ''}
+                onChange={(e) => setCfg({ ...cfg, iaToken: e.target.value })}
                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
               />
             </div>

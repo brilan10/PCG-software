@@ -21,9 +21,16 @@ if ($expectedToken === '' && is_file($tokenFile)) {
         $expectedToken = (string)$cfg['token'];
     }
 }
+$tgFile = __DIR__ . '/../config/telegram_config.json';
+if ($expectedToken === '' && is_file($tgFile)) {
+    $tgCfg = json_decode((string)@file_get_contents($tgFile), true);
+    if (is_array($tgCfg) && !empty($tgCfg['iaToken'])) {
+        $expectedToken = trim((string)$tgCfg['iaToken']);
+    }
+}
 
 if ($expectedToken === '' || $expectedToken === 'CAMBIAR_ESTE_TOKEN_SEGURO') {
-    jsonError('Token IA no configurado en el servidor (falta backend/config/ia_token.php).', 503);
+    jsonError('Token IA no configurado en el servidor (sube backend/config/ia_token.php o configúralo en Admin → Bot Telegram).', 503);
 }
 
 $providedToken = $_SERVER['HTTP_X_PCG_TOKEN'] ?? ($_GET['token'] ?? '');

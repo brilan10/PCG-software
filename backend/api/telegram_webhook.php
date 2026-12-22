@@ -26,6 +26,7 @@ function tgGetConfig(): array
     $defaults = [
         'botToken' => '',
         'geminiApiKey' => '',
+        'iaToken' => '',
         'botActivo' => true,
         'defaultTecnicoId' => 1,
         'webhookUrl' => 'https://pcginformatica.cl/backend/api/telegram_webhook.php',
@@ -1216,6 +1217,7 @@ if ($method === 'GET') {
         'config' => [
             'botToken' => $cfg['botToken'],
             'geminiApiKey' => $cfg['geminiApiKey'] ?? '',
+            'iaToken' => $cfg['iaToken'] ?? '',
             'botActivo' => (bool)$cfg['botActivo'],
             'defaultTecnicoId' => (int)$cfg['defaultTecnicoId'],
             'webhookUrl' => $cfg['webhookUrl'],
@@ -1236,6 +1238,9 @@ if ($method === 'PUT') {
     }
     if (array_key_exists('geminiApiKey', $input)) {
         $cfg['geminiApiKey'] = trim((string)$input['geminiApiKey']);
+    }
+    if (array_key_exists('iaToken', $input)) {
+        $cfg['iaToken'] = trim((string)$input['iaToken']);
     }
     if (array_key_exists('botActivo', $input)) {
         $cfg['botActivo'] = (bool)$input['botActivo'];
