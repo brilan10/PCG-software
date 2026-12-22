@@ -26,6 +26,7 @@ class DB {
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES   => false,
+            PDO::ATTR_TIMEOUT            => 3,
         ];
 
         $dbNames = [
@@ -81,7 +82,11 @@ class DB {
 
         $firstError = null;
         $lastError = null;
+        $deadHosts = [];
         foreach ($configs as $cfg) {
+            if (!empty($deadHosts[$cfg['host']])) {
+                continue;
+            }
             try {
                 $dsn = "mysql:host={$cfg['host']};port={$cfg['port']};dbname={$cfg['db']};charset=utf8mb4";
                 $pdo = new PDO($dsn, $cfg['user'], $cfg['pass'], $options);
@@ -94,6 +99,9 @@ class DB {
                     $firstError = "{$cfg['host']}/{$cfg['db']}: " . $e->getMessage();
                 }
                 $lastError = "{$cfg['host']}/{$cfg['db']}: " . $e->getMessage();
+                if (str_contains($e->getMessage(), '[2002]')) {
+                    $deadHosts[$cfg['host']] = true;
+                }
             }
         }
 
