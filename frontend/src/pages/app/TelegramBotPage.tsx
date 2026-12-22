@@ -17,6 +17,7 @@ interface TelegramAutorizado {
 
 interface TelegramConfig {
   botToken: string
+  geminiApiKey?: string
   botActivo: boolean
   defaultTecnicoId: number
   webhookUrl: string
@@ -27,6 +28,7 @@ const LOCAL_TG_KEY = 'pcg-telegram-config-v1'
 
 const DEFAULT_CONFIG: TelegramConfig = {
   botToken: '',
+  geminiApiKey: '',
   botActivo: true,
   defaultTecnicoId: 1,
   webhookUrl: 'https://pcginformatica.cl/backend/api/telegram_webhook.php',
@@ -485,6 +487,19 @@ export default function TelegramBotPage() {
             </div>
 
             <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                🤖 Gemini API Key (para Informes y Análisis Libre IA en Telegram)
+              </label>
+              <input
+                type={showToken ? 'text' : 'password'}
+                placeholder="AIza... (opcional: permite pedir cualquier análisis libre por Telegram)"
+                value={cfg.geminiApiKey ?? ''}
+                onChange={(e) => setCfg({ ...cfg, geminiApiKey: e.target.value })}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">URL del Webhook (Producción HTTPS)</label>
               <input
                 type="text"
@@ -535,6 +550,12 @@ export default function TelegramBotPage() {
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-xs font-bold text-emerald-300">3</span>
               <span>
                 Agrega tu número arriba asociado a <strong className="text-white">Brilan</strong>, abre tu bot en Telegram, envía <code className="rounded bg-white/10 px-1.5 py-0.5 text-emerald-300">/start</code> y toca <strong className="text-white">📱 Verificar mi número autorizado</strong>. ¡Quedará vinculado al instante!
+              </span>
+            </li>
+            <li className="flex gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-500/20 text-xs font-bold text-sky-300">📈</span>
+              <span>
+                Toca <strong className="text-white">📈 Informes y Análisis IA</strong> en el menú (o envía <code className="rounded bg-white/10 px-1.5 py-0.5 text-sky-300">/informe tu consulta</code>) para pedir reportes de OTs, finanzas, facturas o análisis personalizados.
               </span>
             </li>
           </ol>

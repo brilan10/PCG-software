@@ -13,6 +13,8 @@
 
 declare(strict_types=1);
 
+date_default_timezone_set('America/Santiago');
+
 require_once __DIR__ . '/../config/cors.php';
 require_once __DIR__ . '/../config/db.php';
 
@@ -23,6 +25,7 @@ function tgGetConfig(): array
 {
     $defaults = [
         'botToken' => '',
+        'geminiApiKey' => '',
         'botActivo' => true,
         'defaultTecnicoId' => 1,
         'webhookUrl' => 'https://pcginformatica.cl/backend/api/telegram_webhook.php',
@@ -150,6 +153,42 @@ function tgEditOrSend(string $token, string $chatId, ?int $messageId, string $te
         }
     }
     tgSend($token, $chatId, $text, $keyboard);
+}
+
+function tgSendLong(string $token, string $chatId, string $text, ?array $inlineKeyboard = null): void
+{
+    $maxLen = 3800;
+    if (mb_strlen($text, 'UTF-8') <= $maxLen) {
+        tgSend($token, $chatId, $text, $inlineKeyboard);
+        return;
+    }
+
+    $lines = explode("\n", $text);
+    $chunks = [];
+    $curr = '';
+    foreach ($lines as $line) {
+        if (mb_strlen($curr . "\n" . $line, 'UTF-8') > $maxLen) {
+            if ($curr !== '') {
+                $chunks[] = $curr;
+                $curr = '';
+            }
+            while (mb_strlen($line, 'UTF-8') > $maxLen) {
+                $chunks[] = mb_substr($line, 0, $maxLen, 'UTF-8');
+                $line = mb_substr($line, $maxLen, null, 'UTF-8');
+            }
+            $curr = $line;
+        } else {
+            $curr = $curr === '' ? $line : ($curr . "\n" . $line);
+        }
+    }
+    if ($curr !== '') {
+        $chunks[] = $curr;
+    }
+
+    $lastIdx = count($chunks) - 1;
+    foreach ($chunks as $idx => $chunk) {
+        tgSend($token, $chatId, $chunk, $idx === $lastIdx ? $inlineKeyboard : null);
+    }
 }
 
 function fmtClp(int $amount): string
@@ -292,6 +331,21 @@ function tgMainMenuKeyboard(): array
             ['text' => '📋 OTs Activas', 'callback_data' => 'menu:ots'],
             ['text' => '🧾 Últimos 5', 'callback_data' => 'menu:ultimos'],
         ],
+        [
+            ['text' => '📈 Informes y Análisis IA', 'callback_data' => 'menu:informes'],
+        ],
+    ];
+}
+
+function tgInformesKeyboard(): array
+{
+    return [
+        [['text' => '🛠️ Informe de OTs (Realizadas y Activas)', 'callback_data' => 'inf:ots']],
+        [['text' => '💰 Informe Financiero, Caja y Facturas', 'callback_data' => 'inf:finanzas']],
+        [['text' => '🌐 Proyectos Web, Tickets y Stock', 'callback_data' => 'inf:proyectos']],
+        [['text' => '📑 Informe Ejecutivo Completo', 'callback_data' => 'inf:ejecutivo']],
+        [['text' => '🤖 Pedir Análisis / Informe Libre con IA', 'callback_data' => 'inf:ia_libre']],
+        [['text' => '⬅️ Volver al menú', 'callback_data' => 'menu:home']],
     ];
 }
 
@@ -848,6 +902,305 @@ function buscarAutorizadoPorChatId(array $autorizados, string $chatId): ?array
 }
 
 // ============================================================================
+// INFORMES Y ANÁLISIS IA (SQL EN VIVO + GEMINI)
+// ============================================================================
+function tgGetGeminiKey(array $cfg): string
+{
+    $k = trim((string)($cfg['geminiApiKey'] ?? ''));
+    if ($k !== '') {
+        return $k;
+    }
+    $env = trim((string)(getenv('GEMINI_API_KEY') ?: ''));
+    if ($env !== '') {
+        return $env;
+    }
+    $iaFile = __DIR__ . '/../config/ia_token.php';
+    if (is_file($iaFile)) {
+        $ia = require $iaFile;
+        if (is_array($ia) && !empty($ia['geminiApiKey'])) {
+            return trim((string)$ia['geminiApiKey']);
+        }
+    }
+    return '';
+}
+
+function generarSnapshotPcG(PDO $pdo): array
+{
+    $usuarios = [];
+    foreach ($pdo->query("SELECT id, nombre, rol, especialidad FROM usuarios WHERE activo = 1")->fetchAll() as $u) {
+        $usuarios[(int)$u['id']] = ['nombre' => $u['nombre'], 'rol' => $u['rol'], 'especialidad' => $u['especialidad']];
+    }
+    $empresas = [];
+    foreach ($pdo->query("SELECT id, razon_social, rut, ciudad FROM empresas")->fetchAll() as $e) {
+        $empresas[(int)$e['id']] = $e;
+    }
+
+    $ots = $pdo->query("SELECT id, codigo, titulo, tipo, prioridad, estado, usuario_id, empresa_id, tecnico_id, inicio, fin, total, costo_total, estado_pago, servicios_realizados FROM ots ORDER BY id DESC LIMIT 40")->fetchAll();
+    $otsClean = [];
+    $otStats = ['total' => 0, 'realizadas' => 0, 'entregadas' => 0, 'listas' => 0, 'activas' => 0, 'canceladas' => 0, 'monto_total' => 0, 'monto_pagado' => 0, 'monto_pendiente' => 0];
+    foreach ($ots as $o) {
+        $est = (string)($o['estado'] ?? 'RECIBIDO');
+        $monto = (int)($o['total'] ?? 0);
+        $pago = strtoupper((string)($o['estado_pago'] ?? 'PENDIENTE'));
+        $otStats['total']++;
+        if ($est === 'ENTREGADO') {
+            $otStats['entregadas']++;
+            $otStats['realizadas']++;
+        } elseif ($est === 'LISTO') {
+            $otStats['listas']++;
+            $otStats['realizadas']++;
+        } elseif ($est === 'CANCELADA') {
+            $otStats['canceladas']++;
+        } else {
+            $otStats['activas']++;
+        }
+        if ($est !== 'CANCELADA') {
+            $otStats['monto_total'] += $monto;
+            if ($pago === 'PAGADO' || $pago === 'PAGADA') {
+                $otStats['monto_pagado'] += $monto;
+            } else {
+                $otStats['monto_pendiente'] += $monto;
+            }
+        }
+        $cli = ($o['empresa_id'] !== null && isset($empresas[(int)$o['empresa_id']]))
+            ? $empresas[(int)$o['empresa_id']]['razon_social']
+            : ($usuarios[(int)$o['usuario_id']]['nombre'] ?? 'Cliente');
+        $tec = ($o['tecnico_id'] !== null && isset($usuarios[(int)$o['tecnico_id']]))
+            ? $usuarios[(int)$o['tecnico_id']]['nombre']
+            : 'Sin asignar';
+        $otsClean[] = [
+            'codigo' => $o['codigo'],
+            'titulo' => $o['titulo'],
+            'tipo' => $o['tipo'],
+            'estado' => $est,
+            'prioridad' => $o['prioridad'],
+            'cliente' => $cli,
+            'tecnico' => $tec,
+            'inicio' => $o['inicio'],
+            'fin' => $o['fin'],
+            'total_clp' => $monto,
+            'costo_clp' => (int)($o['costo_total'] ?? 0),
+            'estado_pago' => $pago,
+        ];
+    }
+
+    $caja = calcularResumenCaja($pdo);
+    $mesActual = date('Y-m');
+    $mesAnterior = date('Y-m', strtotime('-1 month'));
+    $movMensual = [];
+    foreach ($pdo->query("SELECT DATE_FORMAT(fecha, '%Y-%m') AS ym, tipo, SUM(monto) AS tot, COUNT(*) AS cnt FROM movimientos GROUP BY ym, tipo ORDER BY ym DESC LIMIT 12")->fetchAll() as $m) {
+        $movMensual[] = ['mes' => $m['ym'], 'tipo' => $m['tipo'], 'total_clp' => (int)$m['tot'], 'cantidad' => (int)$m['cnt']];
+    }
+    $ultMovs = $pdo->query("SELECT fecha, tipo, categoria, concepto, contraparte, monto, metodo FROM movimientos ORDER BY id DESC LIMIT 25")->fetchAll();
+    $facturas = $pdo->query("SELECT folio, direccion, contraparte_nombre, concepto, fecha_emision, fecha_vencimiento, monto_total, monto_pagado, estado FROM facturas ORDER BY id DESC LIMIT 20")->fetchAll();
+    $proyectos = $pdo->query("SELECT codigo, cliente_nombre, tipo, nombre_proyecto, estado, valor_proyecto, monto_cobrado, estado_cobro, url_dominio, fecha_entrega FROM proyectos_web ORDER BY id DESC LIMIT 20")->fetchAll();
+    $tickets = $pdo->query("SELECT codigo, tipo, asunto, estado, fecha_cita, modalidad_atencion FROM tickets ORDER BY id DESC LIMIT 20")->fetchAll();
+    $tareasStats = $pdo->query("SELECT estado, COUNT(*) AS cnt FROM tareas GROUP BY estado")->fetchAll();
+    $bajoStock = $pdo->query("SELECT codigo, nombre, categoria, stock_actual, stock_minimo FROM inventario WHERE stock_actual <= stock_minimo ORDER BY stock_actual ASC LIMIT 15")->fetchAll();
+
+    return [
+        'fecha_consulta' => date('Y-m-d H:i:s'),
+        'mes_actual' => $mesActual,
+        'mes_anterior' => $mesAnterior,
+        'resumen_caja' => $caja,
+        'ots_resumen' => $otStats,
+        'ots_detalle' => $otsClean,
+        'movimientos_por_mes' => $movMensual,
+        'ultimos_movimientos' => $ultMovs,
+        'facturas' => $facturas,
+        'proyectos_web' => $proyectos,
+        'tickets' => $tickets,
+        'tareas_por_estado' => $tareasStats,
+        'inventario_bajo_stock' => $bajoStock,
+    ];
+}
+
+function renderInformeOts(PDO $pdo): string
+{
+    $snap = generarSnapshotPcG($pdo);
+    $st = $snap['ots_resumen'];
+    $lines = [
+        "🛠️ <b>INFORME DE ÓRDENES DE TRABAJO (OT) — PCG SPA</b>",
+        "📅 <i>Actualizado: {$snap['fecha_consulta']}</i>\n",
+        "📊 <b>Resumen General:</b>",
+        "• Total OTs: <b>{$st['total']}</b>",
+        "• ✅ Realizadas (Listas/Entregadas): <b>{$st['realizadas']}</b> ({$st['entregadas']} entregadas, {$st['listas']} listas)",
+        "• 🔧 En curso / Taller: <b>{$st['activas']}</b>",
+        "• 💰 Total facturable OTs: <b>" . fmtClp($st['monto_total']) . "</b> (Pagado: " . fmtClp($st['monto_pagado']) . " · Pendiente: " . fmtClp($st['monto_pendiente']) . ")\n",
+    ];
+
+    $activas = array_filter($snap['ots_detalle'], fn($x) => !in_array($x['estado'], ['ENTREGADO', 'LISTO', 'CANCELADA'], true));
+    $hechas = array_filter($snap['ots_detalle'], fn($x) => in_array($x['estado'], ['ENTREGADO', 'LISTO'], true));
+
+    if (!empty($activas)) {
+        $lines[] = "🔧 <b>En Taller / Activas:</b>";
+        foreach (array_slice($activas, 0, 8) as $o) {
+            $lines[] = "• <b>{$o['codigo']}</b> [{$o['estado']}] — " . h($o['titulo']) . "\n  <i>" . h($o['cliente']) . " · Resp: " . h($o['tecnico']) . " · " . fmtClp($o['total_clp']) . "</i>";
+        }
+        $lines[] = "";
+    }
+
+    if (!empty($hechas)) {
+        $lines[] = "✅ <b>Últimas OTs Realizadas / Entregadas:</b>";
+        foreach (array_slice($hechas, 0, 8) as $o) {
+            $lines[] = "• <b>{$o['codigo']}</b> [{$o['estado']}/{$o['estado_pago']}] — " . h($o['titulo']) . "\n  <i>" . h($o['cliente']) . " · Fin: {$o['fin']} · " . fmtClp($o['total_clp']) . "</i>";
+        }
+    }
+
+    return implode("\n", $lines);
+}
+
+function renderInformeFinanzas(PDO $pdo): string
+{
+    $snap = generarSnapshotPcG($pdo);
+    $c = $snap['resumen_caja'];
+    $lines = [
+        "💰 <b>INFORME FINANCIERO Y FACTURACIÓN — PCG SPA</b>",
+        "📅 <i>Actualizado: {$snap['fecha_consulta']}</i>\n",
+        "💵 <b>Caja Acumulada:</b> <b>" . fmtClp($c['caja']) . "</b>",
+        "• 📈 Ingresos totales: " . fmtClp($c['ingresos']),
+        "• 📉 Egresos totales: " . fmtClp($c['egresos']),
+        "• 📆 Balance hoy: " . fmtClp($c['netoHoy']) . "\n",
+    ];
+
+    if (!empty($snap['movimientos_por_mes'])) {
+        $lines[] = "🗓️ <b>Resumen por Mes:</b>";
+        foreach (array_slice($snap['movimientos_por_mes'], 0, 6) as $m) {
+            $ic = $m['tipo'] === 'INGRESO' ? '🟢' : '🔴';
+            $lines[] = "{$ic} {$m['mes']} ({$m['tipo']}): <b>" . fmtClp($m['total_clp']) . "</b> ({$m['cantidad']} mov.)";
+        }
+        $lines[] = "";
+    }
+
+    $pendFact = array_filter($snap['facturas'], fn($f) => !in_array(strtoupper((string)$f['estado']), ['PAGADA', 'ANULADA'], true));
+    if (!empty($pendFact)) {
+        $lines[] = "🧾 <b>Facturas Pendientes de Cobro:</b>";
+        foreach (array_slice($pendFact, 0, 8) as $f) {
+            $saldo = max(0, (int)$f['monto_total'] - (int)$f['monto_pagado']);
+            $lines[] = "• <b>" . h((string)$f['folio']) . "</b> — " . h((string)$f['contraparte_nombre']) . ": <b>" . fmtClp($saldo) . "</b> (Vence: {$f['fecha_vencimiento']})";
+        }
+    } else {
+        $lines[] = "✅ <b>Sin facturas pendientes de cobro.</b>";
+    }
+
+    return implode("\n", $lines);
+}
+
+function renderInformeProyectosStock(PDO $pdo): string
+{
+    $snap = generarSnapshotPcG($pdo);
+    $lines = [
+        "🌐 <b>PROYECTOS WEB, TICKETS Y STOCK — PCG SPA</b>",
+        "📅 <i>Actualizado: {$snap['fecha_consulta']}</i>\n",
+    ];
+
+    if (!empty($snap['proyectos_web'])) {
+        $lines[] = "💻 <b>Proyectos Web & Software:</b>";
+        foreach (array_slice($snap['proyectos_web'], 0, 8) as $p) {
+            $pend = max(0, (int)$p['valor_proyecto'] - (int)$p['monto_cobrado']);
+            $cobStr = $pend > 0 ? "Por cobrar: " . fmtClp($pend) : "Pagado";
+            $lines[] = "• <b>{$p['codigo']}</b> — " . h((string)$p['nombre_proyecto']) . "\n  <i>" . h((string)$p['cliente_nombre']) . " · {$p['estado']} · Valor: " . fmtClp((int)$p['valor_proyecto']) . " ({$cobStr})</i>";
+        }
+        $lines[] = "";
+    }
+
+    $tPend = array_filter($snap['tickets'], fn($t) => !in_array($t['estado'], ['CERRADO', 'CANCELADO', 'ACEPTADO'], true));
+    $lines[] = "🎫 <b>Tickets abiertos/pendientes:</b> <b>" . count($tPend) . "</b> (de " . count($snap['tickets']) . " recientes)";
+    foreach (array_slice($tPend, 0, 5) as $t) {
+        $lines[] = "• <b>{$t['codigo']}</b> [{$t['estado']}]: " . h((string)$t['asunto']);
+    }
+
+    $lines[] = "\n📦 <b>Alertas de Stock Mínimo:</b>";
+    if (empty($snap['inventario_bajo_stock'])) {
+        $lines[] = "✅ Todo el inventario sobre el mínimo.";
+    } else {
+        foreach (array_slice($snap['inventario_bajo_stock'], 0, 8) as $inv) {
+            $lines[] = "• <b>" . h((string)$inv['nombre']) . "</b>: quedan <b>{$inv['stock_actual']}</b> (mín: {$inv['stock_minimo']})";
+        }
+    }
+
+    return implode("\n", $lines);
+}
+
+function renderInformeEjecutivo(PDO $pdo): string
+{
+    $snap = generarSnapshotPcG($pdo);
+    $st = $snap['ots_resumen'];
+    $c = $snap['resumen_caja'];
+    $pendFact = array_filter($snap['facturas'], fn($f) => !in_array(strtoupper((string)$f['estado']), ['PAGADA', 'ANULADA'], true));
+    $saldoFact = 0;
+    foreach ($pendFact as $f) {
+        $saldoFact += max(0, (int)$f['monto_total'] - (int)$f['monto_pagado']);
+    }
+    $proyCobrar = 0;
+    foreach ($snap['proyectos_web'] as $p) {
+        $proyCobrar += max(0, (int)$p['valor_proyecto'] - (int)$p['monto_cobrado']);
+    }
+
+    $lines = [
+        "📑 <b>INFORME EJECUTIVO — PCG SPA</b>",
+        "📅 <i>{$snap['fecha_consulta']}</i>\n",
+        "🛠️ <b>OTs:</b> {$st['total']} totales · ✅ <b>{$st['realizadas']}</b> realizadas · 🔧 <b>{$st['activas']}</b> en curso",
+        "💰 <b>Caja actual:</b> <b>" . fmtClp($c['caja']) . "</b> (Ing: " . fmtClp($c['ingresos']) . " / Egr: " . fmtClp($c['egresos']) . ")",
+        "🧾 <b>Por cobrar:</b> " . count($pendFact) . " factura(s) = <b>" . fmtClp($saldoFact) . "</b>",
+        "🌐 <b>Proyectos Web:</b> " . count($snap['proyectos_web']) . " registrados (saldo por cobrar: " . fmtClp($proyCobrar) . ")",
+        "📦 <b>Stock bajo mínimo:</b> " . count($snap['inventario_bajo_stock']) . " ítem(s)\n",
+        "<i>Tip: escribe <code>/informe</code> seguido de lo que quieras analizar (ej: <code>/informe analiza las ganancias por cliente</code>) para un análisis detallado con IA.</i>",
+    ];
+    return implode("\n", $lines);
+}
+
+function llamarGeminiInforme(string $geminiKey, array $snapshot, string $solicitud): array
+{
+    $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent';
+    $sys = "Eres el analista ejecutivo y director de operaciones IA de PCG SpA (Copiapó, Chile). Respondes por Telegram usando EXCLUSIVAMENTE los datos reales del JSON de MySQL entregado. Reglas:\n" .
+           "1. Nunca inventes cifras, clientes ni fechas; si un dato no está en el JSON, dilo claro.\n" .
+           "2. Formatea montos en pesos chilenos CLP (ej: $390.000).\n" .
+           "3. Usa español claro, directo y bien estructurado en texto simple con emojis (sin sintaxis Markdown como ** o ## ni etiquetas HTML).\n" .
+           "4. Responde el análisis o informe solicitado de forma útil y accionable (máximo 2500 caracteres).";
+
+    $body = json_encode([
+        'system_instruction' => ['parts' => [['text' => $sys]]],
+        'contents' => [[
+            'role' => 'user',
+            'parts' => [[
+                'text' => "SOLICITUD DEL USUARIO:\n{$solicitud}\n\nDATOS REALES DE PCG SPA (MYSQL EN VIVO):\n" . json_encode($snapshot, JSON_UNESCAPED_UNICODE),
+            ]],
+        ]],
+        'generationConfig' => ['temperature' => 0.2],
+    ], JSON_UNESCAPED_UNICODE);
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $body,
+            CURLOPT_HTTPHEADER => [
+                'Content-Type: application/json',
+                'x-goog-api-key: ' . $geminiKey,
+            ],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 30,
+        ]);
+        $res = curl_exec($ch);
+        $err = curl_error($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($res === false) {
+            return ['ok' => false, 'error' => 'Error de conexión con Gemini: ' . $err];
+        }
+        $json = json_decode((string)$res, true);
+        if ($code >= 400 || empty($json['candidates'][0]['content']['parts'][0]['text'])) {
+            $apiErr = $json['error']['message'] ?? ("HTTP {$code}");
+            return ['ok' => false, 'error' => 'Error Gemini: ' . $apiErr];
+        }
+        return ['ok' => true, 'text' => trim((string)$json['candidates'][0]['content']['parts'][0]['text'])];
+    }
+
+    return ['ok' => false, 'error' => 'Extensión cURL no disponible en PHP para consultar Gemini.'];
+}
+
+// ============================================================================
 // HANDLER HTTP: GET (Leer config) / PUT (Guardar config desde Panel Admin)
 // ============================================================================
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -862,6 +1215,7 @@ if ($method === 'GET') {
         'tokenConfigurado' => $tokenConfigured,
         'config' => [
             'botToken' => $cfg['botToken'],
+            'geminiApiKey' => $cfg['geminiApiKey'] ?? '',
             'botActivo' => (bool)$cfg['botActivo'],
             'defaultTecnicoId' => (int)$cfg['defaultTecnicoId'],
             'webhookUrl' => $cfg['webhookUrl'],
@@ -879,6 +1233,9 @@ if ($method === 'PUT') {
 
     if (array_key_exists('botToken', $input)) {
         $cfg['botToken'] = trim((string)$input['botToken']);
+    }
+    if (array_key_exists('geminiApiKey', $input)) {
+        $cfg['geminiApiKey'] = trim((string)$input['geminiApiKey']);
     }
     if (array_key_exists('botActivo', $input)) {
         $cfg['botActivo'] = (bool)$input['botActivo'];
@@ -1243,6 +1600,68 @@ try {
                 $msg = implode("\n", $lines);
             }
             tgEditOrSend($token, $chatId, $messageId, $msg, tgMainMenuKeyboard());
+            jsonResponse(['ok' => true]);
+        }
+
+        // --- INFORMES Y ANÁLISIS IA ---
+        if ($callbackData === 'menu:informes') {
+            tgSaveSession($chatId, null);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "📈 <b>Centro de Informes y Análisis — PCG SPA</b>\n\nElige un informe instantáneo o pide cualquier análisis libre con IA 👇:",
+                tgInformesKeyboard()
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if ($callbackData === 'inf:ots') {
+            tgEditOrSend($token, $chatId, $messageId, renderInformeOts($pdo), tgInformesKeyboard());
+            jsonResponse(['ok' => true]);
+        }
+
+        if ($callbackData === 'inf:finanzas') {
+            tgEditOrSend($token, $chatId, $messageId, renderInformeFinanzas($pdo), tgInformesKeyboard());
+            jsonResponse(['ok' => true]);
+        }
+
+        if ($callbackData === 'inf:proyectos') {
+            tgEditOrSend($token, $chatId, $messageId, renderInformeProyectosStock($pdo), tgInformesKeyboard());
+            jsonResponse(['ok' => true]);
+        }
+
+        if ($callbackData === 'inf:ejecutivo') {
+            tgEditOrSend($token, $chatId, $messageId, renderInformeEjecutivo($pdo), tgInformesKeyboard());
+            jsonResponse(['ok' => true]);
+        }
+
+        if ($callbackData === 'inf:ia_libre') {
+            $gemKey = tgGetGeminiKey($cfg);
+            if ($gemKey === '') {
+                tgEditOrSend(
+                    $token,
+                    $chatId,
+                    $messageId,
+                    "⚠️ <b>Falta configurar tu Gemini API Key</b> para análisis libre con IA.\n\n" .
+                    "Pégala en el panel web: <b>Admin → Bot Telegram → Gemini API Key</b> (o mientras tanto usa los 4 informes instantáneos de abajo 👇):",
+                    tgInformesKeyboard()
+                );
+                jsonResponse(['ok' => true]);
+            }
+            tgSaveSession($chatId, ['flow' => 'informe', 'step' => 'informe_ia_libre']);
+            tgEditOrSend(
+                $token,
+                $chatId,
+                $messageId,
+                "🤖 <b>Análisis / Informe Libre con IA (Gemini)</b>\n\n" .
+                "Escríbeme exactamente qué informe o análisis necesitas sobre tus datos reales de PCG.\n\n" .
+                "<i>Ejemplos:</i>\n" .
+                "• <i>¿Qué clientes nos deben y cuánto falta por cobrar?</i>\n" .
+                "• <i>Analiza las OTs realizadas, ingresos vs egresos y rentabilidad</i>\n" .
+                "• <i>Hazme un reporte de los trabajos hechos en noviembre y diciembre</i>",
+                [[['text' => '❌ Cancelar', 'callback_data' => 'menu:cancel']]]
+            );
             jsonResponse(['ok' => true]);
         }
 
@@ -1813,6 +2232,39 @@ try {
             jsonResponse(['ok' => true]);
         }
 
+        if ($lower === '/informes' || $lower === '/informe' || $lower === '/analisis') {
+            tgSaveSession($chatId, null);
+            tgSend(
+                $token,
+                $chatId,
+                "📈 <b>Centro de Informes y Análisis — PCG SPA</b>\n\nElige un informe o toca <b>🤖 Análisis Libre con IA</b> (o escribe <code>/informe tu consulta</code>) 👇:",
+                tgInformesKeyboard()
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if (preg_match('/^\/(?:informe|analisis)\s+(.+)$/is', $text, $im)) {
+            $solicitud = trim($im[1]);
+            $gemKey = tgGetGeminiKey($cfg);
+            if ($gemKey === '') {
+                tgSend(
+                    $token,
+                    $chatId,
+                    "⚠️ Para análisis libre falta tu <b>Gemini API Key</b> en <b>Admin → Bot Telegram</b>.\n\nTe envío el resumen ejecutivo actual mientras tanto:\n\n" . renderInformeEjecutivo($pdo),
+                    tgInformesKeyboard()
+                );
+                jsonResponse(['ok' => true]);
+            }
+            $snap = generarSnapshotPcG($pdo);
+            $ai = llamarGeminiInforme($gemKey, $snap, $solicitud);
+            if (!empty($ai['ok'])) {
+                tgSendLong($token, $chatId, "🤖 <b>Informe IA — PCG SPA</b>\n\n" . h($ai['text']), tgInformesKeyboard());
+            } else {
+                tgSend($token, $chatId, "⚠️ " . h((string)$ai['error']) . "\n\n" . renderInformeEjecutivo($pdo), tgInformesKeyboard());
+            }
+            jsonResponse(['ok' => true]);
+        }
+
         if (preg_match('/^\/(ingreso|gasto)\s+([\d\.\,]+)\s+(.+)$/i', $text, $m)) {
             $tipo = strtolower($m[1]) === 'ingreso' ? 'INGRESO' : 'EGRESO';
             $monto = (int)preg_replace('/[^\d]/', '', $m[2]);
@@ -1962,6 +2414,24 @@ try {
                 $session['step'] = 'ot_modalidad';
                 tgSaveSession($chatId, $session);
                 tgSend($token, $chatId, "🛠️ Trabajo: <b>" . h($text) . "</b>\n👤 Responsable sugerido: <b>" . h($autoResp['nombre']) . "</b>\n\n📍 <b>Paso 2/6:</b> ¿Cuál es la modalidad de atención?", tgOtModalidadKeyboard());
+                jsonResponse(['ok' => true]);
+            }
+
+            // Flujo Informe Libre con IA
+            if ($step === 'informe_ia_libre') {
+                tgSaveSession($chatId, null);
+                $gemKey = tgGetGeminiKey($cfg);
+                if ($gemKey === '') {
+                    tgSend($token, $chatId, "⚠️ Falta configurar <b>Gemini API Key</b> en <b>Admin → Bot Telegram</b>.\n\n" . renderInformeEjecutivo($pdo), tgInformesKeyboard());
+                    jsonResponse(['ok' => true]);
+                }
+                $snap = generarSnapshotPcG($pdo);
+                $ai = llamarGeminiInforme($gemKey, $snap, $text);
+                if (!empty($ai['ok'])) {
+                    tgSendLong($token, $chatId, "🤖 <b>Informe IA — PCG SPA</b>\n\n" . h($ai['text']), tgInformesKeyboard());
+                } else {
+                    tgSend($token, $chatId, "⚠️ " . h((string)$ai['error']), tgInformesKeyboard());
+                }
                 jsonResponse(['ok' => true]);
             }
         }
