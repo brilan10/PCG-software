@@ -1007,6 +1007,54 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
             . "_Responde *menu* si necesitas otra cosa o *5* para hablar directo con un asesor._";
     }
 
+    // Paso: confirmación rápida de cita agendada para mañana (recordatorio 24h)
+    $pendingCita = $state['pendingConfirmations'][$chatKey] ?? null;
+    if (is_array($pendingCita) && (int)($pendingCita['expiresAt'] ?? 0) > $now) {
+        $esConfirma = in_array($norm, ['confirmo', 'confirmado', 'si confirmo', 'si', 'ok', 'dale', 'perfecto', 'listo'], true)
+            || str_contains($norm, 'confirmo');
+        $esReagenda = str_contains($norm, 'reagend') || str_contains($norm, 'cambiar hora') || str_contains($norm, 'no puedo') || $norm === 'cancelar';
+
+        if ($esConfirma) {
+            unset($state['pendingConfirmations'][$chatKey]);
+            foreach ($cfg['autorizados'] ?? [] as $auth) {
+                if (!empty($auth['activo']) && !empty($auth['telefono']) && waFormatDigits((string)$auth['telefono']) !== $chatKey) {
+                    waEnqueueMessage(
+                        (string)$auth['telefono'],
+                        "✅ *Cita confirmada por WhatsApp*\n"
+                        . "• Cliente: *{$pendingCita['clienteNombre']}*\n"
+                        . "• OT: *{$pendingCita['codigo']}*\n"
+                        . "• Fecha: *{$pendingCita['fecha']}* a las *{$pendingCita['hora']}*\n"
+                        . "• Modalidad: {$pendingCita['modalidad']}",
+                        'cita_confirmed_admin'
+                    );
+                    break;
+                }
+            }
+            $pNom = explode(' ', (string)$pendingCita['clienteNombre'])[0] ?: 'Cliente';
+            return "✅ ¡Perfecto *{$pNom}*! Tu cita ({$pendingCita['codigo']}) para mañana *{$pendingCita['fecha']}* a las *{$pendingCita['hora']}* ({$pendingCita['modalidad']}) quedó *confirmada*.\n\n¡Nos vemos mañana! 🙌";
+        }
+
+        if ($esReagenda) {
+            unset($state['pendingConfirmations'][$chatKey]);
+            $muteMins = max(10, (int)($cfg['autoSilencioHumanoMinutos'] ?? 60));
+            $state['mutedChats'][$chatKey] = $now + ($muteMins * 60);
+            foreach ($cfg['autorizados'] ?? [] as $auth) {
+                if (!empty($auth['activo']) && !empty($auth['telefono']) && waFormatDigits((string)$auth['telefono']) !== $chatKey) {
+                    waEnqueueMessage(
+                        (string)$auth['telefono'],
+                        "🔄 *Cliente solicita reagendar/cambiar cita de mañana*\n"
+                        . "• Cliente: *{$pendingCita['clienteNombre']}* (+{$chatKey})\n"
+                        . "• OT: *{$pendingCita['codigo']}* ({$pendingCita['fecha']} · {$pendingCita['hora']})\n"
+                        . "• Mensaje: \"{$text}\"",
+                        'cita_reschedule_admin'
+                    );
+                    break;
+                }
+            }
+            return "🔄 ¡Entendido! Ya le avisé a *Brilan / equipo PCG SPA* para coordinar un nuevo horario contigo por este mismo chat. 🙌";
+        }
+    }
+
     // Paso: esperando código de OT/equipo
     if (($sess['step'] ?? '') === 'client_wait_code') {
         $foundCode = waLookupCode($pdo, $text);
@@ -1191,6 +1239,161 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
     return null;
 }
 
+function waDispatchAppointmentReminders(PDO $pdo, array $cfg, array &$state, bool $force = false): array
+{
+    if (empty($cfg['botActivo'])) {
+        return ['checked' => false, 'sent' => 0, 'reason' => 'bot_inactive'];
+    }
+
+    $now = time();
+    $hour = (int)date('G');
+    if (!$force && ($hour < 9 || $hour >= 21)) {
+        return ['checked' => false, 'sent' => 0, 'reason' => 'outside_hours'];
+    }
+
+    $lastCheck = (int)($state['lastReminderCheck'] ?? 0);
+    if (!$force && ($now - $lastCheck) < 1800) {
+        return ['checked' => false, 'sent' => 0, 'reason' => 'throttled'];
+    }
+
+    $state['lastReminderCheck'] = $now;
+    $tomorrow = date('Y-m-d', strtotime('+1 day'));
+    $tomorrowFmt = date('d/m/Y', strtotime('+1 day'));
+
+    $cols = $pdo->query("SHOW COLUMNS FROM ots")->fetchAll(PDO::FETCH_COLUMN);
+    $hasHora = in_array('hora_cita', $cols, true);
+    $hasMod = in_array('modalidad_atencion', $cols, true);
+    $selectCols = 'id, codigo, titulo, descripcion, estado, inicio, usuario_id, empresa_id'
+        . ($hasHora ? ', hora_cita' : '')
+        . ($hasMod ? ', modalidad_atencion' : '');
+
+    $st = $pdo->prepare(
+        "SELECT {$selectCols} FROM ots WHERE inicio = :tomorrow AND estado NOT IN ('CANCELADA', 'ENTREGADO') ORDER BY id ASC"
+    );
+    $st->execute([':tomorrow' => $tomorrow]);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+
+    if (!isset($state['remindedOts']) || !is_array($state['remindedOts'])) {
+        $state['remindedOts'] = [];
+    }
+    if (!isset($state['pendingConfirmations']) || !is_array($state['pendingConfirmations'])) {
+        $state['pendingConfirmations'] = [];
+    }
+
+    $botNombre = (string)($cfg['botNombre'] ?? 'Fernanda Saúl');
+    $direccionTaller = (string)($cfg['direccionTexto'] ?? 'Copiapó, Región de Atacama · Taller PCG SPA');
+    $sentList = [];
+
+    foreach ($rows as $ot) {
+        $otId = (int)$ot['id'];
+        $otKey = "ot_{$otId}_{$tomorrow}";
+        if (!empty($state['remindedOts'][$otKey])) {
+            continue;
+        }
+
+        // Buscar teléfono y nombre del cliente
+        $clienteNombre = 'Cliente';
+        $telefono = '';
+        $direccionFallback = '';
+
+        if (!empty($ot['usuario_id'])) {
+            $stU = $pdo->prepare("SELECT nombre, telefono FROM usuarios WHERE id = :id LIMIT 1");
+            $stU->execute([':id' => (int)$ot['usuario_id']]);
+            $u = $stU->fetch(PDO::FETCH_ASSOC);
+            if ($u) {
+                $clienteNombre = trim((string)($u['nombre'] ?? 'Cliente')) ?: 'Cliente';
+                $telefono = trim((string)($u['telefono'] ?? ''));
+            }
+        }
+        if (!empty($ot['empresa_id'])) {
+            $stE = $pdo->prepare("SELECT razon_social, telefono, direccion, ciudad FROM empresas WHERE id = :id LIMIT 1");
+            $stE->execute([':id' => (int)$ot['empresa_id']]);
+            $e = $stE->fetch(PDO::FETCH_ASSOC);
+            if ($e) {
+                if ($clienteNombre === 'Cliente' && !empty($e['razon_social'])) {
+                    $clienteNombre = (string)$e['razon_social'];
+                }
+                if ($telefono === '' && !empty($e['telefono'])) {
+                    $telefono = trim((string)$e['telefono']);
+                }
+                $direccionFallback = trim(((string)($e['direccion'] ?? '')) . (!empty($e['ciudad']) ? ', ' . $e['ciudad'] : ''), ', ');
+            }
+        }
+
+        $digits = waFormatDigits($telefono);
+        if (strlen($digits) < 9) {
+            continue;
+        }
+
+        $primerNombre = explode(' ', $clienteNombre)[0] ?: $clienteNombre;
+        $codigo = (string)($ot['codigo'] ?? "OT-{$otId}");
+        $titulo = (string)($ot['titulo'] ?? 'Servicio técnico');
+        $horaCita = trim((string)($ot['hora_cita'] ?? ''));
+        $horaTexto = $horaCita !== '' ? "{$horaCita} hrs" : 'horario acordado';
+        $modRaw = strtoupper(trim((string)($ot['modalidad_atencion'] ?? 'LABORATORIO')));
+        $esDomicilio = str_contains($modRaw, 'DOMICILIO');
+
+        // Intentar extraer dirección desde la descripción si existe
+        $dirDomicilio = $direccionFallback;
+        $desc = (string)($ot['descripcion'] ?? '');
+        if ($esDomicilio && preg_match('/(?:Direcci[oó]n|Retiro[^:]*):\s*([^\n]+)/iu', $desc, $m)) {
+            $dirDomicilio = trim($m[1]);
+        }
+
+        if ($esDomicilio) {
+            $modalidadLabel = 'Retiro / entrega a domicilio';
+            $detalleLugar = "🚗 *Modalidad:* Retiro / entrega *a domicilio*\n"
+                . ($dirDomicilio !== '' ? "📍 *Dirección:* {$dirDomicilio}\n" : '');
+        } else {
+            $modalidadLabel = 'Entrega en Taller / Laboratorio PCG';
+            $detalleLugar = "🛠️ *Modalidad:* Entrega presencial en *Taller / Laboratorio PCG*\n"
+                . "📍 *Ubicación:* {$direccionTaller}\n";
+        }
+
+        $msg = "¡Hola *{$primerNombre}*! 👋 Te escribe *{$botNombre}* de *PCG SPA*.\n\n"
+            . "Te recordamos tu cita programada para *mañana ({$tomorrowFmt})* a las *{$horaTexto}*:\n"
+            . "🔧 *Servicio:* {$titulo} ({$codigo})\n"
+            . $detalleLugar . "\n"
+            . "Por favor respóndenos *\"CONFIRMO\"* para asegurar tu bloque, o *\"REAGENDAR\"* si necesitas cambiar la hora. ¡Nos vemos mañana! 🙌";
+
+        waEnqueueMessage($digits, $msg, 'cita_reminder_24h');
+        $state['remindedOts'][$otKey] = $now;
+        $state['pendingConfirmations'][$digits] = [
+            'otId' => $otId,
+            'codigo' => $codigo,
+            'clienteNombre' => $clienteNombre,
+            'fecha' => $tomorrowFmt,
+            'hora' => $horaTexto,
+            'modalidad' => $modalidadLabel,
+            'expiresAt' => $now + (36 * 3600),
+        ];
+        $sentList[] = "• *{$clienteNombre}* ({$codigo}) · {$horaTexto} · {$modalidadLabel}";
+    }
+
+    // Limpiar recordatorios antiguos (> 7 días)
+    foreach ($state['remindedOts'] as $k => $ts) {
+        if ($now - (int)$ts > 7 * 86400) {
+            unset($state['remindedOts'][$k]);
+        }
+    }
+
+    // Avisar al admin en WhatsApp qué confirmaciones se enviaron hoy para mañana
+    if (!empty($sentList)) {
+        foreach ($cfg['autorizados'] ?? [] as $auth) {
+            if (!empty($auth['activo']) && !empty($auth['telefono'])) {
+                waEnqueueMessage(
+                    (string)$auth['telefono'],
+                    "📅 *Recordatorios de citas enviados para mañana ({$tomorrowFmt}):*\n" . implode("\n", $sentList),
+                    'cita_reminder_admin_summary'
+                );
+                break;
+            }
+        }
+    }
+
+    return ['checked' => true, 'sent' => count($sentList), 'date' => $tomorrow];
+}
+
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $cfg = waGetConfig();
 
@@ -1279,7 +1482,24 @@ if ($method === 'POST') {
         exit;
     }
 
+    if ($action === 'dispatch_reminders') {
+        $pdo = DB::connect();
+        $res = waDispatchAppointmentReminders($pdo, $cfg, $state, true);
+        waSaveJsonFile(PCG_WA_STATE_FILE, $state);
+        echo json_encode(['ok' => true, 'reminders' => $res], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if ($action === 'poll_outbox') {
+        try {
+            $pdo = DB::connect();
+            $rem = waDispatchAppointmentReminders($pdo, $cfg, $state, false);
+            if (!empty($rem['checked'])) {
+                waSaveJsonFile(PCG_WA_STATE_FILE, $state);
+            }
+        } catch (Throwable $e) {
+            // No bloquear el poll_outbox si falla la consulta
+        }
         $outbox = waLoadJsonFile(PCG_WA_OUTBOX_FILE, []);
         $batch = array_slice($outbox, 0, 5);
         echo json_encode(['ok' => true, 'messages' => $batch], JSON_UNESCAPED_UNICODE);

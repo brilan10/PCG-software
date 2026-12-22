@@ -162,6 +162,9 @@ export default function AgendarHoraModal({
 
   return (
     <Modal open onClose={onClose} title="📅 Agendar Hora (Reserva de Cita y Creación de OT)" wide>
+      <div className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-700">
+        📲 <strong>Confirmación automática por WhatsApp:</strong> 1 día antes de la cita, tu bot enviará un mensaje al cliente recordando la hora y si es <strong>retiro a domicilio</strong> o <strong>entrega en taller</strong> para que responda <em>CONFIRMO</em>.
+      </div>
       <form
         className="space-y-4"
         onSubmit={(e) => {
