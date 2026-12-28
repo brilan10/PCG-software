@@ -1276,7 +1276,6 @@ function GanttRow({ label, children, hoy, span }: { label: React.ReactNode; chil
 // ---------- Lista ----------
 function ListView({ ots, open }: { ots: OT[]; open: (id: number) => void }) {
   const { db, user, mutate } = useStore()
-  const [qrOpen, setQrOpen] = useState(false)
   const canManage = user?.rol === 'ADMIN' || user?.rol === 'DOC_PROCESS'
   return (
     <Table head={['OT', 'Título y Modalidad', 'Cliente / Tipo', 'Proyecto / Planner', 'Estado', 'Prioridad', 'Técnico', 'Fecha / Hora Cita', 'Monto', 'Acción rápida Admin']}>
