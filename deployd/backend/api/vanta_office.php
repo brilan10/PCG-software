@@ -416,9 +416,9 @@ function vantaRunAgent(string $agentId, string $prompt, ?PDO $pdo = null): array
         }
     }
 
-    // 3) Respaldo gratuito automático: OpenRouter (NVIDIA Nemotron 3 Ultra :free -> Llama 3.3 :free)
+    // 3) Respaldo gratuito automático: OpenRouter (NVIDIA Nemotron 3.5 Super VL :free -> Lightning :free -> router :free)
     if ($orKey !== '') {
-        foreach (['nvidia/nemotron-3-ultra-550b-a55b:free', 'meta-llama/llama-3.3-70b-instruct:free'] as $orModel) {
+        foreach (['nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free', 'openrouter/free'] as $orModel) {
             $o = vantaCallOpenAICompat('https://openrouter.ai/api/v1/chat/completions', $orKey, $orModel, $fullPrompt);
             if (!empty($o['ok'])) {
                 return ['ok' => true, 'mode' => 'openrouter:' . $orModel, 'agent' => $agent, 'reply' => $o['reply'], 'live' => $live];
