@@ -153,6 +153,25 @@ function waEnqueueMessage(string $to, string $text, string $source = 'system'): 
     return $item;
 }
 
+function waEnqueueStatus(string $mediaType, string $mediaUrl, string $caption = '', string $source = 'n8n_reels'): array
+{
+    $outbox = waLoadJsonFile(PCG_WA_OUTBOX_FILE, []);
+    $item = [
+        'id' => 'wast_' . bin2hex(random_bytes(5)),
+        'type' => $mediaType === 'image' ? 'status_image' : 'status_video',
+        'mediaUrl' => trim($mediaUrl),
+        'caption' => mb_substr(trim($caption), 0, 700, 'UTF-8'),
+        'source' => $source,
+        'createdAt' => time(),
+    ];
+    $outbox[] = $item;
+    if (count($outbox) > 200) {
+        $outbox = array_slice($outbox, -200);
+    }
+    waSaveJsonFile(PCG_WA_OUTBOX_FILE, $outbox);
+    return $item;
+}
+
 function waEstadoOtLabel(string $estado): string
 {
     $map = [
@@ -1513,6 +1532,20 @@ if ($method === 'POST') {
     }
 
     $state = waLoadJsonFile(PCG_WA_STATE_FILE, []);
+
+    if ($action === 'enqueue_status') {
+        $mediaUrl = trim((string)($input['mediaUrl'] ?? $input['videoUrl'] ?? ''));
+        $mediaType = strtolower(trim((string)($input['mediaType'] ?? 'video')));
+        $caption = (string)($input['caption'] ?? '');
+        if ($mediaUrl === '' || !preg_match('/^https?:\/\//i', $mediaUrl)) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Falta mediaUrl válida (http/https) para publicar Estado.']);
+            exit;
+        }
+        $item = waEnqueueStatus($mediaType === 'image' ? 'image' : 'video', $mediaUrl, $caption, (string)($input['source'] ?? 'n8n_reels'));
+        echo json_encode(['ok' => true, 'queued' => $item], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
     if ($action === 'heartbeat') {
         $state['tiny'] = [

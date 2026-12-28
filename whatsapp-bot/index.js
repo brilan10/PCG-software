@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import fs from 'fs'
 import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
@@ -13,6 +14,26 @@ const SEND_DELAY_MS = Math.max(1500, Number(process.env.PCG_SEND_DELAY_MS || 250
 
 const logger = pino({ level: 'warn' })
 const sentByBotIds = new Set()
+const STATUS_CONTACTS_FILE = './status_contacts.json'
+const statusContacts = new Set()
+
+try {
+  if (fs.existsSync(STATUS_CONTACTS_FILE)) {
+    const saved = JSON.parse(fs.readFileSync(STATUS_CONTACTS_FILE, 'utf8'))
+    if (Array.isArray(saved)) saved.forEach((j) => statusContacts.add(j))
+  }
+} catch {}
+
+function rememberContactJid(jid) {
+  if (!jid || typeof jid !== 'string') return
+  if (!jid.endsWith('@s.whatsapp.net') || jid === 'status@broadcast') return
+  if (!statusContacts.has(jid)) {
+    statusContacts.add(jid)
+    try {
+      fs.writeFileSync(STATUS_CONTACTS_FILE, JSON.stringify([...statusContacts].slice(-1000)))
+    } catch {}
+  }
+}
 
 let sock = null
 let isConnected = false
@@ -77,6 +98,31 @@ function formatToJid(rawPhone) {
   return `${digits}@s.whatsapp.net`
 }
 
+async function sendStatusMedia(item) {
+  if (!sock || !isConnected || !item?.mediaUrl) return false
+  try {
+    const res = await fetch(item.mediaUrl)
+    if (!res.ok) throw new Error(`HTTP ${res.status} descargando media`)
+    const buf = Buffer.from(await res.arrayBuffer())
+    const myJid = connectedPhone ? `${connectedPhone}@s.whatsapp.net` : null
+    if (myJid) rememberContactJid(myJid)
+    const jidList = [...statusContacts]
+    const content =
+      item.type === 'status_image'
+        ? { image: buf, caption: item.caption || '' }
+        : { video: buf, caption: item.caption || '', mimetype: 'video/mp4' }
+    await sock.sendMessage('status@broadcast', content, {
+      broadcast: true,
+      statusJidList: jidList.length ? jidList : myJid ? [myJid] : [],
+    })
+    console.log(`📣 Estado de WhatsApp publicado (${item.type}) para ${jidList.length} contacto(s): ${item.mediaUrl}`)
+    return true
+  } catch (err) {
+    console.error('[WA STATUS ERROR]', item?.mediaUrl, err?.message || err)
+    return false
+  }
+}
+
 async function startWhatsApp() {
   const { state, saveCreds } = await useMultiFileAuthState('./auth_info')
   const { version } = await fetchLatestBaileysVersion()
@@ -90,6 +136,15 @@ async function startWhatsApp() {
   })
 
   sock.ev.on('creds.update', saveCreds)
+  sock.ev.on('contacts.upsert', (list) => {
+    for (const c of list || []) rememberContactJid(c?.id)
+  })
+  sock.ev.on('contacts.update', (list) => {
+    for (const c of list || []) rememberContactJid(c?.id)
+  })
+  sock.ev.on('chats.upsert', (list) => {
+    for (const c of list || []) rememberContactJid(c?.id)
+  })
 
   sock.ev.on('connection.update', async (update) => {
     const { connection, lastDisconnect, qr } = update
@@ -141,6 +196,7 @@ async function startWhatsApp() {
       try {
         const jid = msg.key?.remoteJid || ''
         if (!jid || jid.endsWith('@g.us') || jid === 'status@broadcast') continue
+        rememberContactJid(jid)
 
         const msgId = msg.key?.id
         if (msgId && sentByBotIds.has(msgId)) continue
@@ -188,6 +244,12 @@ setInterval(async () => {
     if (list.length > 0) {
       const ackIds = []
       for (const item of list) {
+        if (item.type === 'status_video' || item.type === 'status_image') {
+          const ok = await sendStatusMedia(item)
+          if (ok && item.id) ackIds.push(item.id)
+          await sleep(SEND_DELAY_MS)
+          continue
+        }
         const jid = formatToJid(item.to)
         if (jid && item.text) {
           const ok = await sendSafeText(jid, item.text)
