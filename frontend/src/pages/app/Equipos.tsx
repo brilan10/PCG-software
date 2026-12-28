@@ -9,6 +9,7 @@ import { ES_COMPUTO, TIPO_HW_META, TIPO_CONTRATO_SERVICIO_META } from '@/lib/typ
 import type { Equipo, Intervencion, TipoHw, ContratoServicio, TipoContratoServicio } from '@/lib/types'
 import { CHECKLIST_MANT, addMonths, addDays, fmtFecha, nextId, semaforo } from '@/lib/util'
 import { Avatar, Badge, Btn, Card, Empty, Field, Modal, PageHeader, Table, cx, inputCls, td } from '@/components/kit'
+import QrEtiquetaModal from '@/components/QrEtiquetaModal'
 
 const MAIN_TYPES: TipoHw[] = ['DESKTOP', 'LAPTOP', 'SERVIDOR', 'IMPRESORA', 'CAMARA', 'RED', 'UPS']
 
@@ -1626,6 +1627,7 @@ export function EquipoDetailPage() {
   const nav = useNavigate()
   const [addOpen, setAddOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
+  const [qrOpen, setQrOpen] = useState(false)
 
   const eq = sc.equipos.find((e) => e.id === Number(id))
   if (!eq) return <Empty>Equipo no encontrado o sin acceso.</Empty>
@@ -1642,6 +1644,9 @@ export function EquipoDetailPage() {
         subtitle={`${meta.label} · ${emp ? emp.razonSocial + ' · ' : ''}${eq.area} · Serie ${eq.serie || 'S/N'}`}
         actions={
           <>
+            <Btn variant="secondary" onClick={() => setQrOpen(true)}>
+              📱 Etiqueta QR
+            </Btn>
             <Btn variant="secondary" onClick={() => nav(`/app/tickets?nuevo=1&equipos=${eq.id}`)}>
               Solicitar servicio / cotización
             </Btn>
@@ -1777,6 +1782,14 @@ export function EquipoDetailPage() {
           }}
         />
       )}
+
+      <QrEtiquetaModal
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        codigo={eq.codigo}
+        titulo={`${eq.marca} ${eq.modelo}`}
+        subtitulo={eq.serie ? `S/N: ${eq.serie}` : emp?.razonSocial}
+      />
     </>
   )
 }

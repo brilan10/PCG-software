@@ -1,20 +1,33 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useStore } from '@/lib/store'
 import { ESTADOS_OT, ESTADO_OT_LABEL } from '@/lib/types'
 import { fmtFecha, fmtFechaHora } from '@/lib/util'
 import { Badge, Btn, cx, inputCls } from '@/components/kit'
+import QrEtiquetaModal from '@/components/QrEtiquetaModal'
 import { otTone } from '@/lib/tones'
 
 export default function EstadoPublico() {
   const { db } = useStore()
-  const [codigo, setCodigo] = useState(db.ots[0]?.codigo ?? '')
+  const [params] = useSearchParams()
+  const fromUrl = params.get('codigo') || params.get('ot') || params.get('serie') || ''
+  const [codigo, setCodigo] = useState(fromUrl || db.ots[0]?.codigo || '')
+  const [qrOpen, setQrOpen] = useState(false)
+
+  useEffect(() => {
+    if (fromUrl) setCodigo(fromUrl)
+  }, [fromUrl])
+
   const clean = codigo.trim().toLowerCase()
   const ot = db.ots.find((o) => {
     if (o.codigo.toLowerCase() === clean) return true
     return o.equipoIds.some((eqId) => {
       const e = db.equipos.find((x) => x.id === eqId)
-      return e?.serie && e.serie.trim().toLowerCase() === clean
+      if (!e) return false
+      return (
+        (e.codigo && e.codigo.trim().toLowerCase() === clean) ||
+        (e.serie && e.serie.trim().toLowerCase() === clean)
+      )
     })
   })
   const idx = ot ? ESTADOS_OT.indexOf(ot.estado) : -1
@@ -64,7 +77,10 @@ export default function EstadoPublico() {
                 <div className="text-xs font-semibold text-slate-400">{ot.codigo}</div>
                 <h2 className="text-lg font-bold">{ot.titulo}</h2>
               </div>
-              <Badge tone={otTone[ot.estado]}>{ESTADO_OT_LABEL[ot.estado]}</Badge>
+              <div className="flex items-center gap-2">
+                <Btn size="sm" variant="secondary" onClick={() => setQrOpen(true)}>📱 Ver / Imprimir QR</Btn>
+                <Badge tone={otTone[ot.estado]}>{ESTADO_OT_LABEL[ot.estado]}</Badge>
+              </div>
             </div>
 
             <div className="mt-6 flex items-center">
@@ -117,6 +133,15 @@ export default function EstadoPublico() {
           </div>
         )}
       </div>
+      {ot && (
+        <QrEtiquetaModal
+          open={qrOpen}
+          onClose={() => setQrOpen(false)}
+          codigo={ot.codigo}
+          titulo={ot.titulo}
+          subtitulo={`Estado actual: ${ESTADO_OT_LABEL[ot.estado]}`}
+        />
+      )}
     </div>
   )
 }

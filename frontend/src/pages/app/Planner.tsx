@@ -18,6 +18,7 @@ import OTSchedulerCalendar from '@/components/OTSchedulerCalendar'
 import type { OTScheduleValue } from '@/components/OTSchedulerCalendar'
 import SelectorCarteraCliente from '@/components/SelectorCarteraCliente'
 import AgendarHoraModal from '@/components/AgendarHoraModal'
+import QrEtiquetaModal from '@/components/QrEtiquetaModal'
 import { Avatar, Badge, Btn, Card, Empty, Field, Modal, PageHeader, Table, cx, inputCls, prioTone, td } from '@/components/kit'
 
 type View = 'todas' | 'tablero' | 'trabajador' | 'calendario' | 'gantt' | 'lista'
@@ -821,6 +822,7 @@ function OTCard({
   showStateBadge?: boolean
 }) {
   const { db, user, mutate } = useStore()
+  const [qrOpen, setQrOpen] = useState(false)
   const canManage = user?.rol === 'ADMIN' || user?.rol === 'DOC_PROCESS'
   const canWork = canManage || user?.rol === 'WORKER'
   const tec = db.usuarios.find((u) => u.id === ot.tecnicoId)
@@ -832,6 +834,7 @@ function OTCard({
   const pct = tareas.length > 0 ? Math.round((hechas / tareas.length) * 100) : (ot.estado === 'ENTREGADO' ? 100 : 0)
   const atrasada = ot.fin < today() && ot.estado !== 'LISTO' && ot.estado !== 'ENTREGADO' && ot.estado !== 'CANCELADA'
   return (
+    <>
     <motion.div
       layout
       initial={{ opacity: 0, scale: 0.96 }}
@@ -851,7 +854,20 @@ function OTCard({
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-1">
-        <span className="text-xs font-bold text-indigo-700">{ot.codigo}</span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs font-bold text-indigo-700">{ot.codigo}</span>
+          <button
+            type="button"
+            title={`Ver etiqueta QR de ${ot.codigo}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              setQrOpen(true)
+            }}
+            className="rounded-md border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[10px] font-bold text-purple-700 hover:bg-purple-100"
+          >
+            📱 QR
+          </button>
+        </div>
         <div className="flex items-center gap-1">
           {showStateBadge && <Badge tone={otTone[ot.estado]}>{ESTADO_OT_LABEL[ot.estado]}</Badge>}
           <Badge tone={prioTone[ot.prioridad]}>{ot.prioridad}</Badge>
@@ -974,6 +990,14 @@ function OTCard({
         </div>
       )}
     </motion.div>
+    <QrEtiquetaModal
+      open={qrOpen}
+      onClose={() => setQrOpen(false)}
+      codigo={ot.codigo}
+      titulo={ot.titulo}
+      subtitulo={emp?.razonSocial ?? cli?.nombre}
+    />
+    </>
   )
 }
 
@@ -1252,6 +1276,7 @@ function GanttRow({ label, children, hoy, span }: { label: React.ReactNode; chil
 // ---------- Lista ----------
 function ListView({ ots, open }: { ots: OT[]; open: (id: number) => void }) {
   const { db, user, mutate } = useStore()
+  const [qrOpen, setQrOpen] = useState(false)
   const canManage = user?.rol === 'ADMIN' || user?.rol === 'DOC_PROCESS'
   return (
     <Table head={['OT', 'Título y Modalidad', 'Cliente / Tipo', 'Proyecto / Planner', 'Estado', 'Prioridad', 'Técnico', 'Fecha / Hora Cita', 'Monto', 'Acción rápida Admin']}>
