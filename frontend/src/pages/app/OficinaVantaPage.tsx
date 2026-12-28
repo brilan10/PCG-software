@@ -38,6 +38,10 @@ const DEFAULT_AGENTS: VantaAgent[] = [
   { id: 'nico', name: 'NICO', role: 'Investigación', emoji: '🔎', color: '#60a5fa', summary: 'Competencia, mercado local en Atacama y oportunidades Compra Ágil.' },
   { id: 'emma', name: 'EMMA', role: 'Asistente Personal', emoji: '🗓️', color: '#fbbf24', summary: 'Prioridades del día, OTs urgentes y agenda por bloques.' },
   { id: 'max', name: 'MAX', role: 'Analista de Números', emoji: '📊', color: '#34d399', summary: 'Caja del mes, ingresos/egresos, cuentas por cobrar y alertas financieras.' },
+  { id: 'mateo', name: 'MATEO', role: 'Jefe de Proyecto (PMO)', emoji: '📋', color: '#f59e0b', summary: 'Planifica proyectos de software, asigna turnos (Leo/Maia/Dante) y redacta informes técnicos.' },
+  { id: 'leo', name: 'LEO', role: 'Full-Stack #1 (Backend/BD)', emoji: '⚙️', color: '#0ea5e9', summary: 'Arquitectura, MySQL/SQLite, APIs PHP/Node/Python y seguridad RBAC.' },
+  { id: 'maia', name: 'MAIA', role: 'Full-Stack #2 (Frontend/UI)', emoji: '🎨', color: '#ec4899', summary: 'React, TypeScript, Vite, Tailwind, React Native y diseño responsivo.' },
+  { id: 'dante', name: 'DANTE', role: 'Full-Stack #3 (QA/Deploy)', emoji: '🛡️', color: '#10b981', summary: 'Integraciones (WhatsApp/Telegram/n8n), Playwright, seguridad y deployd.' },
 ]
 
 const QUICK_PROMPTS: Record<string, string[]> = {
@@ -72,6 +76,22 @@ const QUICK_PROMPTS: Record<string, string[]> = {
   max: [
     'Analiza la caja del mes actual, ingresos vs egresos y qué monto queda por cobrar en OTs',
     'Dame 3 alertas o acciones financieras para esta semana según los números reales de PCG',
+  ],
+  mateo: [
+    'Redacta un informe ejecutivo de avance técnico para entregar a un cliente empresa de PCG SpA',
+    'Arma el roadmap por turnos (Leo -> Maia -> Dante) para crear un sistema web a medida para una pyme',
+  ],
+  leo: [
+    'Diseña el esquema MySQL y endpoints PHP/REST para un módulo nuevo con RBAC',
+    'Revisa qué tablas y endpoints se necesitan para conectar un sistema nuevo a cPanel WebHost Chile',
+  ],
+  maia: [
+    'Propón el DESIGN.md y estructura de pantallas responsivas (PC, tablet y móvil) para una nueva app React',
+    'Diseña un panel limpio y rápido para mostrar avance de proyectos a clientes',
+  ],
+  dante: [
+    'Arma el checklist de QA, pruebas Playwright y seguridad antes de subir a producción',
+    'Propón cómo integrar notificaciones automáticas por WhatsApp y Telegram en un proyecto nuevo',
   ],
 }
 
