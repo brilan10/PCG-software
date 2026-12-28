@@ -112,7 +112,8 @@ export default function OficinaVantaPage() {
     telegramConfigured: false,
   })
   const [waPhone, setWaPhone] = useState('+56972173317')
-  const [sendingChannel, setSendingChannel] = useState<'' | 'wa' | 'tg'>('')
+  const [sendingChannel, setSendingChannel] = useState<'' | 'wa' | 'tg' | 'emma'>('')
+  const [notifyClients, setNotifyClients] = useState(false)
   const [statusMsg, setStatusMsg] = useState<{ tone: 'ok' | 'err' | 'info'; text: string } | null>(null)
 
   const currentAgent = agents.find((a) => a.id === selected) ?? agents[0]
@@ -211,6 +212,38 @@ export default function OficinaVantaPage() {
     }
   }
 
+  const dispatchEmmaDigest = async () => {
+    setSendingChannel('emma')
+    setStatusMsg(null)
+    try {
+      const res = await fetch(`${API_URL}/emma_notificador.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: waPhone,
+          sendTelegram: integ.telegramConfigured,
+          notifyReadyClients: notifyClients,
+        }),
+      })
+      const data = await res.json().catch(() => null)
+      if (data?.ok) {
+        const extra = data.lunaClientNotices?.length
+          ? ` + Luna avisó a ${data.lunaClientNotices.length} cliente(s) con OT lista.`
+          : ''
+        setStatusMsg({
+          tone: 'ok',
+          text: `Emma envió el resumen de ${data.digest?.totalActivas ?? 0} OTs y horarios al WhatsApp (+${data.whatsapp?.to || waPhone})${extra}`,
+        })
+      } else {
+        setStatusMsg({ tone: 'err', text: data?.error || 'No se pudo enviar el aviso de Emma.' })
+      }
+    } catch {
+      setStatusMsg({ tone: 'err', text: 'Error al conectar con emma_notificador.php.' })
+    } finally {
+      setSendingChannel('')
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Encabezado */}
@@ -296,6 +329,37 @@ export default function OficinaVantaPage() {
         </div>
       )}
 
+      {/* Barra rápida de Emma -> WhatsApp / Luna */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/80 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="text-sm font-black text-amber-950">
+            🗓️ Emma · Coordinadora de Avisos OT, Horarios y Puente con Luna
+          </div>
+          <p className="text-xs text-amber-900/80">
+            Envía por WhatsApp PCG cuántas OTs activas tiene cada técnico, la hora de citas de hoy/mañana y le avisa a Luna qué OTs quedaron listas.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-950">
+            <input
+              type="checkbox"
+              checked={notifyClients}
+              onChange={(e) => setNotifyClients(e.target.checked)}
+              className="h-4 w-4 rounded accent-amber-600"
+            />
+            Que Luna avise a clientes con OT lista
+          </label>
+          <button
+            type="button"
+            disabled={sendingChannel !== ''}
+            onClick={dispatchEmmaDigest}
+            className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-amber-700 disabled:opacity-50"
+          >
+            {sendingChannel === 'emma' ? 'Enviando aviso...' : '📲 Enviar aviso de OTs ahora'}
+          </button>
+        </div>
+      </div>
+
       {tab === '3d' ? (
         <div className="overflow-hidden rounded-3xl border border-slate-200/80 bg-slate-950 shadow-xl">
           <iframe
@@ -314,7 +378,39 @@ export default function OficinaVantaPage() {
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
               {agents.map((a) => {
                 const active = a.id === selected
-                return (
+                const dispatchEmmaDigest = async () => {
+    setSendingChannel('emma')
+    setStatusMsg(null)
+    try {
+      const res = await fetch(`${API_URL}/emma_notificador.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: waPhone,
+          sendTelegram: integ.telegramConfigured,
+          notifyReadyClients: notifyClients,
+        }),
+      })
+      const data = await res.json().catch(() => null)
+      if (data?.ok) {
+        const extra = data.lunaClientNotices?.length
+          ? ` + Luna avisó a ${data.lunaClientNotices.length} cliente(s) con OT lista.`
+          : ''
+        setStatusMsg({
+          tone: 'ok',
+          text: `Emma envió el resumen de ${data.digest?.totalActivas ?? 0} OTs y horarios al WhatsApp (+${data.whatsapp?.to || waPhone})${extra}`,
+        })
+      } else {
+        setStatusMsg({ tone: 'err', text: data?.error || 'No se pudo enviar el aviso de Emma.' })
+      }
+    } catch {
+      setStatusMsg({ tone: 'err', text: 'Error al conectar con emma_notificador.php.' })
+    } finally {
+      setSendingChannel('')
+    }
+  }
+
+  return (
                   <button
                     key={a.id}
                     type="button"
