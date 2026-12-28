@@ -2389,6 +2389,44 @@ try {
             jsonResponse(['ok' => true]);
         }
 
+        if ($lower === '/vanta') {
+            tgSaveSession($chatId, null);
+            tgSend(
+                $token,
+                $chatId,
+                "🏢 <b>Oficina Vanta · PCG SpA</b>\n\n" .
+                "Habla directo con cualquiera de tus 8 agentes usando:\n" .
+                "<code>/vanta bruno tu pedido</code> (Director)\n" .
+                "<code>/vanta sofi tu pedido</code> (Copywriter)\n" .
+                "<code>/vanta valen tu pedido</code> (Reels / Creativos)\n" .
+                "<code>/vanta tomi tu pedido</code> (Web)\n" .
+                "<code>/vanta luna tu pedido</code> (Atención al cliente)\n" .
+                "<code>/vanta nico tu pedido</code> (Investigación)\n" .
+                "<code>/vanta emma tu pedido</code> (Agenda / Pendientes)\n" .
+                "<code>/vanta max tu pedido</code> (Números / Caja en vivo)",
+                tgMainMenuKeyboard()
+            );
+            jsonResponse(['ok' => true]);
+        }
+
+        if (preg_match('/^\/vanta\s+([a-z]+)\s+(.+)$/is', $text, $vm)) {
+            if (!defined('PCG_VANTA_LIB_ONLY')) {
+                define('PCG_VANTA_LIB_ONLY', true);
+            }
+            require_once __DIR__ . '/vanta_office.php';
+            $ag = strtolower(trim($vm[1]));
+            $pedido = trim($vm[2]);
+            $resVanta = vantaRunAgent($ag, $pedido, $pdo);
+            if (!empty($resVanta['ok'])) {
+                $agInfo = $resVanta['agent'];
+                $msgTxt = "{$agInfo['emoji']} <b>{$agInfo['name']} ({$agInfo['role']})</b>\n\n" . htmlspecialchars((string)$resVanta['reply'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                tgSendLong($token, $chatId, $msgTxt, tgMainMenuKeyboard());
+            } else {
+                tgSend($token, $chatId, "⚠️ Error en Oficina Vanta: " . htmlspecialchars((string)($resVanta['error'] ?? 'Error desconocido'), ENT_QUOTES, 'UTF-8'), tgMainMenuKeyboard());
+            }
+            jsonResponse(['ok' => true]);
+        }
+
         if ($lower === '/caja') {
             $res = calcularResumenCaja($pdo);
             tgSend(

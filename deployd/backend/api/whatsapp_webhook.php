@@ -27,7 +27,7 @@ function waGetConfig(): array
 {
     $defaults = [
         'botActivo' => true,
-        'botNombre' => 'Fernanda Saúl',
+        'botNombre' => 'Luna',
         'apiKey' => 'pcg_wa_tiny_2026_secret_9842',
         'modoClientes' => true,
         'modoAdmin' => true,
@@ -35,7 +35,7 @@ function waGetConfig(): array
         'cooldownBienvenidaMinutos' => 180,
         'horarioTexto' => 'Lunes a Viernes 09:30 a 19:00 hrs · Sábados 10:00 a 14:00 hrs',
         'direccionTexto' => 'Copiapó, Región de Atacama · Atención presencial y remota',
-        'mensajeBienvenida' => "Soy *Fernanda Saúl*, Asistente Virtual de *PCG SPA Informática & Desarrollo*.\n¿En qué te puedo ayudar hoy?\n\nResponde con el número de la opción:\n*1.* 🔍 Consultar estado de mi equipo u OT\n*2.* 🛠️ Solicitar Soporte / Crear Ticket\n*3.* 💻 Servicios TI, Diseño y Páginas Web\n*4.* 📍 Horarios y contacto\n*5.* 👨‍🔧 Hablar con Brilan / Javier (atención humana)",
+        'mensajeBienvenida' => "Soy *Luna*, Encargada de Atención al Cliente de *PCG SPA Informática & Desarrollo*.\n¿En qué te puedo ayudar hoy?\n\nPuedes escribirme tu consulta directo o responder con un número:\n*1.* 🔍 Consultar estado de mi equipo u OT\n*2.* 🛠️ Solicitar Soporte / Crear Ticket\n*3.* 💻 Servicios TI, Diseño y Páginas Web\n*4.* 📍 Horarios y contacto\n*5.* 👨‍🔧 Hablar con Brilan / Javier (atención humana)",
         'autorizados' => [],
     ];
     if (file_exists(PCG_WA_CONFIG_FILE)) {
@@ -540,6 +540,26 @@ function waHandleAdminCommand(PDO $pdo, string $chatKey, string $text, array $ad
         return "❌ Operación cancelada.\n\n" . waAdminMenuText($nombre, $botNombre);
     }
 
+    // Comando Oficina Vanta desde WhatsApp Admin: "vanta bruno ...", "vanta luna ...", "vanta max ..."
+    if ($norm === 'vanta' || $norm === '/vanta') {
+        return "🏢 *Oficina Vanta · PCG SpA*\n\nEscribe `vanta <agente> <tu pedido>`:\n"
+            . "• *bruno* (Director)\n• *sofi* (Textos)\n• *valen* (Reels)\n• *tomi* (Web)\n"
+            . "• *luna* (Atención cliente)\n• *nico* (Investigación)\n• *emma* (Agenda)\n• *max* (Números / Caja)\n\n"
+            . "_Ejemplo:_ `vanta max cómo va la caja de este mes`";
+    }
+    if (preg_match('/^\/?vanta\s+([a-z]+)\s+(.+)$/is', trim($text), $vm)) {
+        if (!defined('PCG_VANTA_LIB_ONLY')) {
+            define('PCG_VANTA_LIB_ONLY', true);
+        }
+        require_once __DIR__ . '/vanta_office.php';
+        $resVanta = vantaRunAgent(strtolower(trim($vm[1])), trim($vm[2]), $pdo);
+        if (!empty($resVanta['ok'])) {
+            $ag = $resVanta['agent'];
+            return "{$ag['emoji']} *{$ag['name']} ({$ag['role']})*\n\n" . mb_substr((string)$resVanta['reply'], 0, 3200, 'UTF-8');
+        }
+        return "⚠️ Oficina Vanta: " . (string)($resVanta['error'] ?? 'Error al consultar agente.');
+    }
+
     // Flujos paso a paso que ESCRIBEN en MySQL
     if (is_array($sess) && !empty($sess['step'])) {
         $step = $sess['step'];
@@ -822,12 +842,12 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
     $norm = waNormalizeText($text);
     $chatKey = waFormatDigits($from);
     $now = time();
-    $botNombre = trim((string)($cfg['botNombre'] ?? '')) ?: 'Fernanda Saúl';
-    $botFirst = explode(' ', waNormalizeText($botNombre))[0] ?? 'fernanda';
+    $botNombre = trim((string)($cfg['botNombre'] ?? '')) ?: 'Luna';
+    $botFirst = explode(' ', waNormalizeText($botNombre))[0] ?? 'luna';
 
     $mutedUntil = (int)($state['mutedChats'][$chatKey] ?? 0);
     if ($mutedUntil > $now) {
-        if (in_array($norm, ['menu', 'fernanda', 'activar bot', 'bot', $botFirst, waNormalizeText($botNombre)], true)) {
+        if (in_array($norm, ['menu', 'luna', 'fernanda', 'activar bot', 'bot', $botFirst, waNormalizeText($botNombre)], true)) {
             unset($state['mutedChats'][$chatKey]);
         } else {
             return null;
@@ -1230,10 +1250,34 @@ function waHandleClientMessage(PDO $pdo, string $from, string $pushName, string 
         $state['clientSessions'][$chatKey] = $sess;
         $saludo = waGreetingByHour();
         return "{$saludo} 👋\n"
-            . "Soy *{$botNombre}*, Asistente Virtual de *PCG SPA Informática & Desarrollo*.\n\n"
+            . "Soy *{$botNombre}*, Encargada de Atención al Cliente de *PCG SPA Informática & Desarrollo*.\n\n"
             . "Para revisar si ya eres parte de nuestra cartera de clientes y atenderte mejor, ¿me indicas tu *nombre y ambos apellidos* por favor?\n"
             . "_(Ejemplo: Jaime Bugueño Rojas)_\n\n"
-            . "💡 _Si solo quieres ver opciones rápidas, responde *1*, *2*, *3*, *4* o *5*._";
+            . "💡 _También puedes escribirme tu consulta directo o elegir *1*, *2*, *3*, *4* o *5*._";
+    }
+
+    // Respuesta inteligente con LUNA (Oficina Vanta: Gemini -> Groq -> OpenRouter, sin exponer datos internos)
+    if (mb_strlen(trim($text), 'UTF-8') >= 4 && empty($sess['step'])) {
+        if (!defined('PCG_VANTA_LIB_ONLY')) {
+            define('PCG_VANTA_LIB_ONLY', true);
+        }
+        $vantaFile = __DIR__ . '/vanta_office.php';
+        if (is_file($vantaFile)) {
+            require_once $vantaFile;
+            $clienteLabel = !empty($sess['clientName']) ? "Cliente identificado: {$sess['clientName']}." : "Cliente externo sin identificar aún.";
+            $lunaPrompt = "MENSAJE DE CLIENTE POR WHATSAPP (responde SOLO versión corta de WhatsApp, máximo 5 líneas, amable y clara en español de Chile, presentándote brevemente si corresponde como {$botNombre} de PCG SpA; NO incluyas etiquetas como 'Tipo de mensaje' ni 'Nota interna', solo el texto listo para enviar al cliente; recuerda que para ver estado de OT puede escribir 1, para crear ticket 2, o 5 para hablar con Brilan/Javier).\n{$clienteLabel}\nMensaje del cliente: " . trim($text);
+            // Pasamos $pdo = null para nunca filtrar finanzas ni datos internos a clientes externos
+            $resLuna = vantaRunAgent('luna', $lunaPrompt, null);
+            if (!empty($resLuna['ok']) && ($resLuna['mode'] ?? '') !== 'fallback' && !empty($resLuna['reply'])) {
+                $replyLuna = trim((string)$resLuna['reply']);
+                if (preg_match('/\b(reclamo|enojad|molest|demanda|sernac|estafa|urgente)\b/i', $norm)) {
+                    $muteMins = max(10, (int)($cfg['autoSilencioHumanoMinutos'] ?? 60));
+                    $state['mutedChats'][$chatKey] = $now + ($muteMins * 60);
+                    $replyLuna .= "\n\n👨‍🔧 _Derivado con prioridad a Brilan / Javier para atención directa._";
+                }
+                return $replyLuna;
+            }
+        }
     }
 
     return null;

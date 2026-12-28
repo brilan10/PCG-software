@@ -21,6 +21,7 @@ export type ModuloKey =
   | 'EQUIPO'
   | 'TELEGRAM'
   | 'WHATSAPP'
+  | 'VANTA'
   | 'SEGURIDAD'
 
 export interface ModuloInfo {
@@ -166,6 +167,13 @@ export const MODULOS_CONFIG: Record<ModuloKey, ModuloInfo> = {
     icon: '💬',
     rolesPermitidos: ['ADMIN'],
     motivoBloqueo: 'La administración del Bot de WhatsApp Business es exclusiva de Gerencia (ADMIN).',
+  },
+  VANTA: {
+    key: 'VANTA',
+    label: 'Oficina Vanta (Agentes IA & Oficina 3D)',
+    icon: '🏢',
+    rolesPermitidos: ['ADMIN', 'DOC_PROCESS'],
+    motivoBloqueo: 'La Oficina Vanta con agentes IA y despacho a WhatsApp/Telegram está reservada a Dirección y Finanzas.',
   },
   SEGURIDAD: {
     key: 'SEGURIDAD',

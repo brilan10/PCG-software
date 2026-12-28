@@ -38,7 +38,7 @@ const LOCAL_WA_KEY = 'pcg-whatsapp-config-v1'
 
 const DEFAULT_CONFIG: WhatsAppConfig = {
   botActivo: true,
-  botNombre: 'Fernanda Saúl',
+  botNombre: 'Luna',
   apiKey: 'pcg_wa_tiny_2026_secret_9842',
   modoClientes: true,
   modoAdmin: true,
@@ -47,7 +47,7 @@ const DEFAULT_CONFIG: WhatsAppConfig = {
   horarioTexto: 'Lunes a Viernes 09:30 a 19:00 hrs · Sábados 10:00 a 14:00 hrs',
   direccionTexto: 'Copiapó, Región de Atacama · Atención presencial y remota',
   mensajeBienvenida:
-    'Soy *Fernanda Saúl*, Asistente Virtual de *PCG SPA Informática & Desarrollo*.\n¿En qué te puedo ayudar hoy?\n\nResponde con el número de la opción:\n*1.* 🔍 Consultar estado de mi equipo u OT\n*2.* 🛠️ Solicitar Soporte / Crear Ticket\n*3.* 💻 Servicios TI, Diseño y Páginas Web\n*4.* 📍 Horarios y contacto\n*5.* 👨‍🔧 Hablar con Brilan / Javier (atención humana)',
+    'Soy *Luna*, Encargada de Atención al Cliente de *PCG SPA Informática & Desarrollo*.\n¿En qué te puedo ayudar hoy?\n\nPuedes escribirme tu consulta directo o responder con un número:\n*1.* 🔍 Consultar estado de mi equipo u OT\n*2.* 🛠️ Solicitar Soporte / Crear Ticket\n*3.* 💻 Servicios TI, Diseño y Páginas Web\n*4.* 📍 Horarios y contacto\n*5.* 👨‍🔧 Hablar con Brilan / Javier (atención humana)',
   autorizados: [],
 }
 
