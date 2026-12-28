@@ -44,6 +44,7 @@ const DEFAULT_AGENTS: VantaAgent[] = [
   { id: 'seba', name: 'SEBA', role: 'Full-Stack #3 (QA/Deploy)', emoji: '🛡️', color: '#10b981', summary: 'Integraciones (WhatsApp/Telegram/n8n), Playwright, seguridad y deployd.' },
   { id: 'gabi', name: 'GABI', role: 'Trend Hunter Global', emoji: '🌍', color: '#f97316', summary: 'Detecta videos y formatos virales en EE.UU., Brasil y Europa antes de que lleguen a Chile.' },
   { id: 'cami', name: 'CAMI', role: 'Adaptadora Viral (ES-CL)', emoji: '🔥', color: '#e879f9', summary: 'Adapta tendencias extranjeras al español de Chile y arma guiones/JSONs 3D para Valen.' },
+  { id: 'leo', name: 'LEO', role: 'Editor de Video Real', emoji: '✂️', color: '#f59e0b', summary: 'Edita clips y fotos reales de clientes (desde /app/clips) en Reels 9:16 con subtítulos virales y voz gratis.' },
 ]
 
 const QUICK_PROMPTS: Record<string, string[]> = {
@@ -102,6 +103,10 @@ const QUICK_PROMPTS: Record<string, string[]> = {
   cami: [
     'Adapta un formato viral de EE.UU. sobre por qué las pymes pierden ventas sin web al español de Chile',
     'Convierte una tendencia internacional de IA en un guion 3D de 35s listo para Valen y n8n',
+  ],
+  leo: [
+    'Arma guión de 25s y plan de edición para un Reel real de tienda de mascotas con oferta en alimento de perro',
+    'Prepara el comando de editar-cliente.mjs para descargar clips del buzón /app/clips y devolver el Reel editado',
   ],
 }
 

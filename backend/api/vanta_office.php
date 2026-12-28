@@ -148,6 +148,15 @@ function vantaAgentsCatalog(): array
             'summary' => 'Adapta tendencias internacionales al español de Chile y genera guiones/JSONs 3D para Valen.',
             'prompt' => 'Eres CAMI, Adaptadora Viral & Growth Marketing de PCG SpA. Tomas tendencias globales de GABI y las adaptas (sin copiar literal) al español de Chile y la realidad de Copiapó/Atacama, entregando 3 ganchos virales, guion de 30-45s y estructura lista para que VALEN produzca el Reel en 2D o 3D por lotes.',
         ],
+        'leo' => [
+            'id' => 'leo',
+            'name' => 'LEO',
+            'role' => 'Editor de Video Real',
+            'emoji' => '✂️',
+            'color' => '#f59e0b',
+            'summary' => 'Edita videos y fotos reales de clientes (desde /app/clips o PC) en Reels 9:16 con subtítulos virales y voz gratis.',
+            'prompt' => 'Eres LEO, Editor de Video Real para Clientes de PCG SpA (Copiapó, Chile). Recibes clips y fotos reales de clientes pymes desde el buzón /app/clips (URL manifest) o carpetas locales y propones el montaje exacto: orden de tomas, guión de 20-35s en español de Chile, subtítulos virales, logo, oferta y comando exacto de motor/editar-cliente.mjs listo para ejecutar en Antigravity.',
+        ],
     ];
 }
 

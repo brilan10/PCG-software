@@ -20,6 +20,7 @@ import SeguridadPage from '@/pages/app/SeguridadPage'
 import TelegramBotPage from '@/pages/app/TelegramBotPage'
 import WhatsAppBotPage from '@/pages/app/WhatsAppBotPage'
 import OficinaVantaPage from '@/pages/app/OficinaVantaPage'
+import ClipsClientesPage from '@/pages/app/ClipsClientesPage'
 import {
   EmpresasPage,
   PersonalPage,
@@ -37,6 +38,7 @@ export default function App() {
       <Route path="/registro" element={<AuthPage mode="registro" />} />
       <Route path="/verificar" element={<AuthPage mode="login" />} />
       <Route path="/estado" element={<EstadoPublico />} />
+      <Route path="/clips/:slug" element={<ClipsClientesPage publicMode />} />
       <Route path="/tickets/nuevo" element={<Navigate to="/app/tickets?nuevo=1" replace />} />
 
       {/* Portal Privado con Control de Accesos por Rol (RBAC) */}
@@ -242,6 +244,16 @@ export default function App() {
           element={
             <AccessGuard modulo="VANTA">
               <OficinaVantaPage />
+            </AccessGuard>
+          }
+        />
+
+        {/* Buzón de Clips de Clientes (Reels reales para LEO) */}
+        <Route
+          path="clips"
+          element={
+            <AccessGuard modulo="VANTA">
+              <ClipsClientesPage />
             </AccessGuard>
           }
         />
