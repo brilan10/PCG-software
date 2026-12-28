@@ -996,6 +996,8 @@ function OTCard({
       codigo={ot.codigo}
       titulo={ot.titulo}
       subtitulo={emp?.razonSocial ?? cli?.nombre}
+      clienteEmail={cli?.email}
+      clienteTelefono={cli?.telefono}
     />
     </>
   )

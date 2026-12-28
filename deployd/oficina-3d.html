@@ -651,7 +651,36 @@ function setCine(v){W.director=v;$('cineBtn').setAttribute('aria-pressed',v)}
 
 /* ---- trabajo real: el pedido viaja de puesto en puesto ---- */
 const dir=()=>AGENTS.find(a=>/direc/i.test(a.role))||null;
-function newJob(text){const d=dir();const rest=AGENTS.filter(a=>a!==d&&a.team==='a').map(a=>a.id);const stages=[];if(d)stages.push([d.id]);if(rest.length)stages.push(rest);if(d&&rest.length)stages.push([d.id]);job={text,stages,at:0,out:stages.map(()=>({}))};store();sync(true)}
+const isDevOrder=t=>/\b(c[oó]digo|program|web|qr|app|sistema|bug|error|deploy|backend|frontend|api|mysql|php|react|base de datos|bot|webhook|full\s*stack|software|m[oó]dulo)\b/i.test(t||'');
+function newJob(text){
+  const dev=isDevOrder(text)&&byId['mateo'];
+  if(dev){
+    const devs=['diego','lucas','seba','tomi'].filter(id=>byId[id]);
+    const stages=[['mateo'],devs,['mateo']];
+    view='b';viewsUI();
+    job={text,stages,at:0,out:stages.map(()=>({}))};store();sync(true);return;
+  }
+  const d=dir();const rest=AGENTS.filter(a=>a!==d&&a.team==='a').map(a=>a.id);const stages=[];if(d)stages.push([d.id]);if(rest.length)stages.push(rest);if(d&&rest.length)stages.push([d.id]);job={text,stages,at:0,out:stages.map(()=>({}))};store();sync(true);
+}
+// Puente en vivo con Antigravity local (http://127.0.0.1:4848/status, silencioso si no esta corriendo)
+let lastLiveTs=0;
+setInterval(async()=>{
+  if(demo||runningAuto)return;
+  try{
+    const r=await fetch('http://127.0.0.1:4848/status',{cache:'no-store'});
+    if(!r.ok)return;const d=await r.json();
+    if(!d||!d.agents||d.updatedAt===lastLiveTs)return;
+    lastLiveTs=d.updatedAt;
+    Object.entries(d.agents).forEach(([id,info])=>{
+      if(!byId[id])return;
+      const prev=state.status[id];
+      set(id,info.status||'idle',info.pct!=null?info.pct:undefined);
+      if(info.msg)say(id,info.msg,5000);
+      if(prev==='busy'&&info.status==='done'&&W.ok)W.burst(id);
+    });
+    if(d.banner)msg(d.banner);
+  }catch(e){}
+},1500);
 function sync(hello){AGENTS.forEach(a=>set(a.id,'idle'));if(!job){msg('Escribe un pedido y repártelo, o mira la demo.');$('goBtn').textContent='Repartir';return}
  job.stages=job.stages.map(s=>s.filter(id=>byId[id]));
  while(job.at<job.stages.length&&job.stages[job.at].every(id=>job.out[job.at][id]))job.at++;

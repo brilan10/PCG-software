@@ -1789,6 +1789,8 @@ export function EquipoDetailPage() {
         codigo={eq.codigo}
         titulo={`${eq.marca} ${eq.modelo}`}
         subtitulo={eq.serie ? `S/N: ${eq.serie}` : emp?.razonSocial}
+        clienteEmail={db.usuarios.find((u) => u.id === eq.usuarioId)?.email}
+        clienteTelefono={db.usuarios.find((u) => u.id === eq.usuarioId)?.telefono}
       />
     </>
   )
