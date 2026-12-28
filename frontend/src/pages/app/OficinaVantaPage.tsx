@@ -378,39 +378,7 @@ export default function OficinaVantaPage() {
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
               {agents.map((a) => {
                 const active = a.id === selected
-                const dispatchEmmaDigest = async () => {
-    setSendingChannel('emma')
-    setStatusMsg(null)
-    try {
-      const res = await fetch(`${API_URL}/emma_notificador.php`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: waPhone,
-          sendTelegram: integ.telegramConfigured,
-          notifyReadyClients: notifyClients,
-        }),
-      })
-      const data = await res.json().catch(() => null)
-      if (data?.ok) {
-        const extra = data.lunaClientNotices?.length
-          ? ` + Luna avisó a ${data.lunaClientNotices.length} cliente(s) con OT lista.`
-          : ''
-        setStatusMsg({
-          tone: 'ok',
-          text: `Emma envió el resumen de ${data.digest?.totalActivas ?? 0} OTs y horarios al WhatsApp (+${data.whatsapp?.to || waPhone})${extra}`,
-        })
-      } else {
-        setStatusMsg({ tone: 'err', text: data?.error || 'No se pudo enviar el aviso de Emma.' })
-      }
-    } catch {
-      setStatusMsg({ tone: 'err', text: 'Error al conectar con emma_notificador.php.' })
-    } finally {
-      setSendingChannel('')
-    }
-  }
-
-  return (
+                return (
                   <button
                     key={a.id}
                     type="button"
