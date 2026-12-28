@@ -18,3 +18,6 @@ scratch/
 backend/config/ia_token.php
 deployd/backend/config/ia_token.php
 
+
+backend/config/vanta_worker.json
+deployd/backend/config/vanta_worker.json
