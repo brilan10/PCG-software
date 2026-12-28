@@ -1,0 +1,12 @@
+{
+  "name": "pcg-omv-vanta-worker",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node worker.mjs"
+  },
+  "dependencies": {
+    "msedge-tts": "^2.0.4"
+  }
+}

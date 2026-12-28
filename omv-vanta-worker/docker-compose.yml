@@ -1,0 +1,15 @@
+services:
+  vanta-worker:
+    build: .
+    container_name: pcg-vanta-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./clientes:/app/clientes
+      - ./repos:/app/repos
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

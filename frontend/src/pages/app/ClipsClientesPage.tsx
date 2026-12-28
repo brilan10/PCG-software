@@ -30,6 +30,16 @@ type ClipProject = {
 }
 
 const API_URL = '/backend/api/clips_clientes.php'
+const JOBS_API_URL = '/backend/api/vanta_jobs.php'
+
+type OmvJob = {
+  id: string
+  type: string
+  status: 'queued' | 'running' | 'done' | 'failed'
+  created_at: string
+  finished_at?: string | null
+  error?: string | null
+}
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
@@ -48,6 +58,9 @@ export default function ClipsClientesPage({ publicMode = false }: { publicMode?:
   const [uploading, setUploading] = useState(false)
   const [statusMsg, setStatusMsg] = useState('')
   const [copiedKey, setCopiedKey] = useState('')
+  const [omvOnline, setOmvOnline] = useState(false)
+  const [omvJobs, setOmvJobs] = useState<OmvJob[]>([])
+  const [sendingOmv, setSendingOmv] = useState(false)
 
   // Nuevo proyecto
   const [showNew, setShowNew] = useState(false)
@@ -92,6 +105,61 @@ export default function ClipsClientesPage({ publicMode = false }: { publicMode?:
   useEffect(() => {
     loadData()
   }, [publicMode, routeSlug, routeToken])
+
+  useEffect(() => {
+    if (publicMode || !active?.cliente?.slug) return
+    let alive = true
+    async function pollJobs() {
+      try {
+        const r = await fetch(`${JOBS_API_URL}?action=list&slug=${encodeURIComponent(active!.cliente.slug)}`)
+        const d = await r.json()
+        if (alive && d.ok) {
+          setOmvOnline(!!d.worker_online)
+          setOmvJobs(Array.isArray(d.jobs) ? d.jobs.slice(0, 5) : [])
+        }
+      } catch {}
+    }
+    pollJobs()
+    const id = setInterval(pollJobs, 10000)
+    return () => { alive = false; clearInterval(id) }
+  }, [publicMode, active?.cliente?.slug])
+
+  async function handleSendToOmv() {
+    if (!active) return
+    if (!active.brutos.length) {
+      setStatusMsg('Primero sube al menos 1 video o foto en "Material crudo".')
+      return
+    }
+    setSendingOmv(true)
+    setStatusMsg('')
+    try {
+      const r = await fetch(`${JOBS_API_URL}?action=enqueue`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'editar_reel_cliente',
+          payload: {
+            slug: active.cliente.slug,
+            nombre: active.cliente.nombre,
+            manifest_url: active.manifest_url,
+            voz: 'es-CL-LorenzoNeural',
+            audio: 'voz_off',
+          },
+        }),
+      })
+      const d = await r.json()
+      if (d.ok && d.job) {
+        setOmvJobs((prev) => [d.job, ...prev].slice(0, 5))
+        setStatusMsg('🚀 Trabajo enviado a tu servidor OpenMediaVault 24/7. Cuando termine, el Reel aparecerá abajo automáticamente.')
+      } else {
+        setStatusMsg(d.error || 'No se pudo encolar el trabajo en OMV.')
+      }
+    } catch {
+      setStatusMsg('Error de red al encolar trabajo para OMV.')
+    } finally {
+      setSendingOmv(false)
+    }
+  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
@@ -321,14 +389,25 @@ export default function ClipsClientesPage({ publicMode = false }: { publicMode?:
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <button
+                      onClick={handleSendToOmv}
+                      disabled={sendingOmv}
+                      className="px-4 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm text-left cursor-pointer disabled:opacity-60"
+                    >
+                      {sendingOmv ? '⏳ Enviando a OMV...' : '🚀 Editar en mi servidor OMV (24/7)'}
+                      <div className="text-[11px] font-semibold text-slate-900 mt-0.5">
+                        {omvOnline ? '🟢 Servidor OMV conectado' : '⚪ Encola para tu OpenMediaVault'}
+                      </div>
+                    </button>
+
                     <button
                       onClick={() => copyText('leo', leoPrompt)}
                       className="px-4 py-3 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-sm text-left cursor-pointer"
                     >
-                      {copiedKey === 'leo' ? '✅ ¡Orden para LEO copiada!' : '✂️ Copiar orden + URL para LEO (Antigravity)'}
+                      {copiedKey === 'leo' ? '✅ ¡Orden para LEO copiada!' : '✂️ Copiar orden para LEO (PC)'}
                       <div className="text-[11px] font-normal text-purple-100 mt-0.5">
-                        Pégala en el chat de Antigravity para que edite el Reel en tu PC
+                        Para editar desde Antigravity en tu PC
                       </div>
                     </button>
 
@@ -336,12 +415,36 @@ export default function ClipsClientesPage({ publicMode = false }: { publicMode?:
                       onClick={() => copyText('client', active.client_portal_url)}
                       className="px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm text-left cursor-pointer"
                     >
-                      {copiedKey === 'client' ? '✅ ¡Link del cliente copiado!' : '📱 Copiar link móvil (Subir / Descargar)'}
+                      {copiedKey === 'client' ? '✅ ¡Link del cliente copiado!' : '📱 Copiar link móvil Cliente'}
                       <div className="text-[11px] font-normal text-emerald-100 mt-0.5">
-                        Ábrelo en tu celular o envíalo por WhatsApp al cliente
+                        Subir clips y descargar Reel editado
                       </div>
                     </button>
                   </div>
+
+                  {omvJobs.length > 0 && (
+                    <div className="pt-2 border-t border-slate-800 space-y-1.5">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Cola de edición en OpenMediaVault
+                      </div>
+                      {omvJobs.map((j) => (
+                        <div key={j.id} className="flex items-center justify-between text-xs bg-slate-950 px-3 py-2 rounded-xl border border-slate-800">
+                          <span className="font-mono text-slate-300">{j.id}</span>
+                          <span className={
+                            j.status === 'done' ? 'text-emerald-400 font-bold'
+                              : j.status === 'running' ? 'text-amber-300 font-bold'
+                              : j.status === 'failed' ? 'text-rose-400 font-bold'
+                              : 'text-sky-300 font-bold'
+                          }>
+                            {j.status === 'done' ? '✅ Editado y subido'
+                              : j.status === 'running' ? '⚙️ Editando en OMV...'
+                              : j.status === 'failed' ? `❌ Error: ${j.error || 'falló'}`
+                              : '🕒 En cola OMV'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
