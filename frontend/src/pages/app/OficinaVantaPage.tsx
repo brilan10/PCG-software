@@ -42,6 +42,8 @@ const DEFAULT_AGENTS: VantaAgent[] = [
   { id: 'diego', name: 'DIEGO', role: 'Full-Stack #1 (Backend/BD)', emoji: '⚙️', color: '#0ea5e9', summary: 'Arquitectura, MySQL/SQLite, APIs PHP/Node/Python y seguridad RBAC.' },
   { id: 'lucas', name: 'LUCAS', role: 'Full-Stack #2 (Frontend/UI)', emoji: '🎨', color: '#6366f1', summary: 'React, TypeScript, Vite, Tailwind, React Native y diseño responsivo.' },
   { id: 'seba', name: 'SEBA', role: 'Full-Stack #3 (QA/Deploy)', emoji: '🛡️', color: '#10b981', summary: 'Integraciones (WhatsApp/Telegram/n8n), Playwright, seguridad y deployd.' },
+  { id: 'gabi', name: 'GABI', role: 'Trend Hunter Global', emoji: '🌍', color: '#f97316', summary: 'Detecta videos y formatos virales en EE.UU., Brasil y Europa antes de que lleguen a Chile.' },
+  { id: 'cami', name: 'CAMI', role: 'Adaptadora Viral (ES-CL)', emoji: '🔥', color: '#e879f9', summary: 'Adapta tendencias extranjeras al español de Chile y arma guiones/JSONs 3D para Valen.' },
 ]
 
 const QUICK_PROMPTS: Record<string, string[]> = {
@@ -92,6 +94,14 @@ const QUICK_PROMPTS: Record<string, string[]> = {
   seba: [
     'Arma el checklist de QA, pruebas Playwright y seguridad antes de subir a producción',
     'Propón cómo integrar notificaciones automáticas por WhatsApp y Telegram en un proyecto nuevo',
+  ],
+  gabi: [
+    'Propón 5 formatos de Reels virales de EE.UU./Brasil sobre IA y negocios que aún no se ven en Chile',
+    'Qué tendencias de videos de reparación de hardware y PC gamer están rompiéndola afuera este mes',
+  ],
+  cami: [
+    'Adapta un formato viral de EE.UU. sobre por qué las pymes pierden ventas sin web al español de Chile',
+    'Convierte una tendencia internacional de IA en un guion 3D de 35s listo para Valen y n8n',
   ],
 }
 
