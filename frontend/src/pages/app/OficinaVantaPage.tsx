@@ -98,7 +98,7 @@ const QUICK_PROMPTS: Record<string, string[]> = {
 const fmtClp = (n: number) => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n || 0)).toLocaleString('es-CL')
 
 export default function OficinaVantaPage() {
-  const [tab, setTab] = useState<'agentes' | '3d'>('agentes')
+  const [tab, setTab] = useState<'agentes' | '3d'>('3d')
   const [agents, setAgents] = useState<VantaAgent[]>(DEFAULT_AGENTS)
   const [selected, setSelected] = useState<string>('bruno')
   const [prompt, setPrompt] = useState('')

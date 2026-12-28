@@ -356,9 +356,9 @@ function init3D(){
     return p;
   }
 
-  const two=TEAM_IDS.b.length>0,big=Math.max(TEAM_IDS.a.length,TEAM_IDS.b.length)>4,ZW=big?14.6:11.6,CX=two?ZW/2+.8:0;
+  const two=TEAM_IDS.b.length>0,big=Math.max(TEAM_IDS.a.length,TEAM_IDS.b.length)>4,ZW=9.6,CX=two?6.6:0;
   const ZONES={a:{cx:-CX,rug:M.rugDev,panel:M.panelDev,label:CFG.t1,n:TEAM_IDS.a.length,col:ACC}};if(two)ZONES.b={cx:CX,rug:M.rugGrowth,panel:M.panelGrowth,label:CFG.t2,n:TEAM_IDS.b.length,col:'#5fd1a0'};
-  const y1=-6.4,y2=-1.6;const SL={1:[[0,-4]],2:[[-2.7,-4],[2.7,-4]],3:[[-3,y1],[3,y1],[0,y2]],4:[[-2.9,y1],[2.9,y1],[-2.9,y2],[2.9,y2]],5:[[-4.6,y1],[0,y1],[4.6,y1],[-2.7,y2],[2.7,y2]],6:[[-4.6,y1],[0,y1],[4.6,y1],[-4.6,y2],[0,y2],[4.6,y2]]};
+  const y1=-6.4,y2=-1.6;const SL={1:[[-1.65,-4,1]],2:[[-1.65,-4,1],[1.65,-4,-1]],3:[[-1.65,-6.6,1],[-1.65,-1.4,1],[1.65,-4,-1]],4:[[-1.65,-6.2,1],[-1.65,-1.8,1],[1.65,-6.2,-1],[1.65,-1.8,-1]],5:[[-1.65,-7,1],[-1.65,-4,1],[-1.65,-1,1],[1.65,-5.5,-1],[1.65,-2.5,-1]],6:[[-1.65,-7,1],[-1.65,-4,1],[-1.65,-1,1],[1.65,-7,-1],[1.65,-4,-1],[1.65,-1,-1]]};
   Object.values(ZONES).forEach(z=>{
     const rug=new THREE.Mesh(new THREE.PlaneGeometry(ZW,10.2),z.rug);rug.rotation.x=-Math.PI/2;rug.position.set(z.cx,.012,-4);scene.add(rug);
     const bm=new THREE.MeshBasicMaterial({color:z.col,transparent:true,opacity:.55});
@@ -373,15 +373,111 @@ function init3D(){
     [[.7-ZW/2,-9.6],[ZW/2-.7,-9.6],[.7-ZW/2,.6],[ZW/2-.7,.6]].forEach(([dx,dz],i)=>{const p=i<2?tallPlant():plant(1.5,i%2===0);p.position.set(z.cx+dx,0,dz);p.rotation.y=Math.random()*6;scene.add(p)});
     const l=new THREE.PointLight('#ffd7a0',.75,16,1.4);l.position.set(z.cx,5.6,-4);scene.add(l);ceilLights.push(l);
   });
-  const sofaMat=new THREE.MeshLambertMaterial({color:'#7a4a32'});
+  // === ZONA LOUNGE MODERNA (Sofa en L, cojines, mesa de centro, barra de cafe y puffs) ===
+  const sofaFabric=new THREE.MeshStandardMaterial({color:'#334155',roughness:.85});
+  const cushionA=new THREE.MeshStandardMaterial({color:'#a855f7',roughness:.8});
+  const cushionB=new THREE.MeshStandardMaterial({color:'#f59e0b',roughness:.8});
+  const loungeRug=new THREE.Mesh(new THREE.PlaneGeometry(5.4,4.2),new THREE.MeshLambertMaterial({color:'#2e243d'}));
+  loungeRug.rotation.x=-Math.PI/2;loungeRug.position.set(0,.014,-7.5);scene.add(loungeRug);
+  // Sofa principal + chaise longue en L
   const sofa=new THREE.Group();
-  const sseat=box(2.6,.45,1,sofaMat);sseat.position.set(0,.35,0);sofa.add(sseat);
-  const sb=box(2.6,.7,.25,sofaMat);sb.position.set(0,.75,-.4);sofa.add(sb);
-  [-1.25,1.25].forEach(x=>{const a=box(.25,.6,1,sofaMat);a.position.set(x,.5,0);sofa.add(a)});
-  sofa.position.set(0,0,-8.6);if(two)scene.add(sofa);
-  const coffee=box(1.4,.08,.7,M.wood);coffee.position.set(0,.42,-7.3);if(two)scene.add(coffee);
-  [[-.6,-.3],[.6,-.3],[-.6,.3],[.6,.3]].forEach(([x,z])=>{const l=box(.05,.4,.05,M.leg);l.position.set(x,.2,-7.3+z);if(two)scene.add(l)});
+  const sseat=box(3.2,.42,1.05,sofaFabric);sseat.position.set(0,.36,0);sofa.add(sseat);
+  const sb=box(3.2,.72,.24,sofaFabric);sb.position.set(0,.74,-.42);sofa.add(sb);
+  const chaise=box(1.05,.42,1.65,sofaFabric);chaise.position.set(1.08,.36,.85);sofa.add(chaise);
+  [-1.55,1.55].forEach(x=>{const a=box(.24,.58,1.05,sofaFabric);a.position.set(x,.52,0);sofa.add(a)});
+  [[-.95,.72,-.22,cushionA],[-.1,.72,-.22,cushionB],[.85,.72,-.22,cushionA]].forEach(([x,y,z,m])=>{
+    const p=box(.48,.38,.18,m);p.position.set(x,y,z);p.rotation.z=(x<0?.12:-.12);sofa.add(p);
+  });
+  sofa.position.set(0,0,-8.9);scene.add(sofa);
+  // Mesa de centro moderna (madera + vidrio + tazas)
+  const coffee=box(1.55,.07,.85,M.wood);coffee.position.set(-.35,.44,-7.15);scene.add(coffee);
+  [[-.65,-.32],[.65,-.32],[-.65,.32],[.65,.32]].forEach(([x,z])=>{const l=box(.05,.42,.05,M.leg);l.position.set(-.35+x,.21,-7.15+z);scene.add(l)});
+  const mug1=new THREE.Mesh(new THREE.CylinderGeometry(.06,.05,.13,14),cushionA);mug1.position.set(-.6,.54,-7.1);scene.add(mug1);
+  const mug2=new THREE.Mesh(new THREE.CylinderGeometry(.06,.05,.13,14),cushionB);mug2.position.set(-.1,.54,-7.25);scene.add(mug2);
+  // Puffs lounge adelante de las islas
+  [[-2.2,2.4,'#a855f7'],[2.2,2.4,'#10b981'],[0,3.2,'#f59e0b']].forEach(([px,pz,col])=>{
+    const pf=new THREE.Mesh(new THREE.CylinderGeometry(.58,.62,.42,24),new THREE.MeshStandardMaterial({color:col,roughness:.85}));
+    pf.position.set(px,.21,pz);scene.add(pf);
+  });
+  // === KITCHENETTE COMPLETA (Refrigerador acero + Cafetera espresso + Microondas + Dispensador de agua bidon) ===
+  const kit=new THREE.Group();
+  const steelMat=new THREE.MeshStandardMaterial({color:'#cbd5e1',roughness:.28,metalness:.75});
+  const whiteMat=new THREE.MeshStandardMaterial({color:'#f1f5f9',roughness:.4});
+  // Refrigerador grande acero inoxidable con manillas y dispensador iluminado
+  const fridge=box(1.15,2.45,.95,steelMat);fridge.position.set(-2.3,1.23,0);kit.add(fridge);
+  const fLine=box(1.17,.03,.04,M.dark);fLine.position.set(-2.3,1.55,.47);kit.add(fLine);
+  const fHand1=box(.05,.55,.08,M.metal);fHand1.position.set(-1.82,1.95,.51);kit.add(fHand1);
+  const fHand2=box(.05,.65,.08,M.metal);fHand2.position.set(-1.82,1.05,.51);kit.add(fHand2);
+  const fDisp=box(.32,.42,.06,M.dark);fDisp.position.set(-2.3,1.88,.48);kit.add(fDisp);
+  const fLed=box(.24,.04,.02,new THREE.MeshBasicMaterial({color:'#38bdf8'}));fLed.position.set(-2.3,2.04,.51);kit.add(fLed);
+  // Imanes de colores en el refri
+  [[-2.55,1.25,'#a855f7'],[-2.42,1.18,'#f59e0b'],[-2.6,1.1,'#10b981']].forEach(([mx,my,mc])=>{
+    const mg=box(.08,.08,.03,new THREE.MeshBasicMaterial({color:mc}));mg.position.set(mx,my,.49);kit.add(mg);
+  });
+  // Mueble barra de cafe + microondas + cafetera espresso + tazas
+  const barBase=box(2.9,.95,.82,M.dark);barBase.position.set(-.1,.48,0);kit.add(barBase);
+  const barTop=box(3.0,.08,.9,M.wood);barTop.position.set(-.1,.98,0);kit.add(barTop);
+  const espresso=box(.58,.52,.44,new THREE.MeshStandardMaterial({color:'#1f2937',roughness:.3,metalness:.6}));espresso.position.set(-.85,1.28,-.06);kit.add(espresso);
+  const espLed=box(.42,.05,.02,new THREE.MeshBasicMaterial({color:'#ef4444'}));espLed.position.set(-.85,1.46,.17);kit.add(espLed);
+  const espCup=new THREE.Mesh(new THREE.CylinderGeometry(.06,.05,.12,12),M.pot);espCup.position.set(-.85,1.08,.08);kit.add(espCup);
+  const micro=box(.68,.42,.44,steelMat);micro.position.set(.15,1.23,-.06);kit.add(micro);
+  const microWin=box(.42,.26,.02,M.dark);microWin.position.set(.06,1.23,.17);kit.add(microWin);
+  // Tazas y frascos de cafe/azucar
+  [[.82,1.1,.05,'#a855f7'],[.98,1.1,.12,'#f59e0b'],[.92,1.1,-.1,'#10b981']].forEach(([cx,cy,cz,cc])=>{
+    const t=new THREE.Mesh(new THREE.CylinderGeometry(.06,.055,.15,12),new THREE.MeshLambertMaterial({color:cc}));t.position.set(cx,cy,cz);kit.add(t);
+  });
+  // Dispensador de agua con bidon azul
+  const wBase=box(.46,1.1,.46,whiteMat);wBase.position.set(1.85,.55,0);kit.add(wBase);
+  const wBottle=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.62,18),new THREE.MeshStandardMaterial({color:'#38bdf8',transparent:true,opacity:.68,roughness:.15}));
+  wBottle.position.set(1.85,1.42,0);kit.add(wBottle);
+  kit.position.set(-11.2,0,-10.2);scene.add(kit);
 
+  // === AMBIENTE INGENIERIA & STUDIO (Rack servidores + Estanteria con cajas/libros + Pizarra Kanban) ===
+  const rack=new THREE.Group();
+  const rackBody=box(1.1,2.45,.88,M.dark);rackBody.position.set(0,1.23,0);rack.add(rackBody);
+  for(let k=0;k<6;k++){
+    const led=box(.86,.04,.02,new THREE.MeshBasicMaterial({color:k%2===0?'#a855f7':'#34d399'}));
+    led.position.set(0,.45+k*.33,.45);rack.add(led);
+  }
+  rack.position.set(12.8,0,-10.2);scene.add(rack);
+  // Estanteria moderna de madera/metal con libros y cajas de hardware
+  const shelf=new THREE.Group();
+  [-.9,.9].forEach(sx=>{const p=box(.06,2.2,.42,M.leg);p.position.set(sx,1.1,0);shelf.add(p)});
+  [.35,.95,1.55,2.15].forEach((sy,si)=>{
+    const pl=box(1.86,.05,.44,M.wood);pl.position.set(0,sy,0);shelf.add(pl);
+    if(si<3){
+      [-.55,-.15,.35].forEach((bx,bi)=>{
+        const bcol=['#a855f7','#38bdf8','#f59e0b','#10b981','#e11d48'][(si*3+bi)%5];
+        const bk=box(.28,.34,.26,new THREE.MeshLambertMaterial({color:bcol}));bk.position.set(bx,sy+.2,0);shelf.add(bk);
+      });
+    }
+  });
+  shelf.position.set(10.6,0,-10.35);scene.add(shelf);
+  // Pizarra Kanban con notas de colores en la pared izquierda
+  const board=new THREE.Group();
+  const bFrame=box(2.6,1.5,.06,M.metal);board.add(bFrame);
+  const bWhite=box(2.48,1.38,.07,whiteMat);board.add(bWhite);
+  for(let r=0;r<3;r++)for(let col=0;col<4;col++){
+    const nc=['#fde047','#f472b6','#60a5fa','#4ade80'][(r+col)%4];
+    const note=box(.32,.24,.02,new THREE.MeshBasicMaterial({color:nc}));
+    note.position.set(-.82+col*.55,.36-r*.36,.05);board.add(note);
+  }
+  board.position.set(-15.5,2.4,-10.92);scene.add(board);
+
+  // === 2 GRANDES ISLAS VERTICALES (1 isla para los 6 de Negocio, 1 isla para los 6 de Ingenieria) ===
+  Object.values(ZONES).forEach(z=>{
+    const islandW=2.7,islandD=9.1;
+    const itop=box(islandW,.09,islandD,M.wood);itop.position.set(z.cx,.98,-4);scene.add(itop);
+    // Tira LED neon bordeando ambos lados largos de la isla vertical
+    [-islandW/2+.02,islandW/2-.02].forEach(lx=>{
+      const led=box(.04,.035,islandD-.3,new THREE.MeshBasicMaterial({color:z.col}));led.position.set(z.cx+lx,.92,-4);scene.add(led);
+    });
+    // Patas metalicas industriales
+    [-3.9,0,3.9].forEach(lz=>{const leg=box(islandW-.4,.95,.1,M.leg);leg.position.set(z.cx,.48,-4+lz);scene.add(leg)});
+    // Separador central de vidrio bajito + plantitas en el eje vertical de la isla
+    const gdiv=box(.04,.32,islandD-.6,M.glass);gdiv.position.set(z.cx,1.18,-4);scene.add(gdiv);
+    [-6.6,-4,-1.4].forEach((pz,pi)=>{const p=plant(.46,pi%2===0);p.position.set(z.cx,1.02,pz);scene.add(p)});
+  });
   const hub=new THREE.Group();
   const hubDisc=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.3,.1,48),new THREE.MeshStandardMaterial({color:'#1c2133',roughness:.4,metalness:.5}));hubDisc.position.y=.05;hub.add(hubDisc);
   const hubRing=new THREE.Mesh(new THREE.TorusGeometry(1.1,.03,8,80),new THREE.MeshBasicMaterial({color:ACC}));hubRing.rotation.x=Math.PI/2;hubRing.position.y=.12;hub.add(hubRing);
@@ -394,24 +490,21 @@ function init3D(){
   Object.keys(ZONES).forEach(team=>{
     const z=ZONES[team];
     TEAM_IDS[team].forEach((id,idx)=>{
-      const a=byId[id];const [sx,sz]=SL[TEAM_IDS[team].length][idx];
-      const g=new THREE.Group();g.position.set(z.cx+sx,0,sz);
-      const back=box(3.3,1.35,.08,z.panel);back.position.set(0,.68,-.95);g.add(back);
-      const backTrim=box(3.34,.05,.12,M.wood);backTrim.position.set(0,1.37,-.95);g.add(backTrim);
-      const backGlass=box(3.3,.45,.03,M.glass);backGlass.position.set(0,1.62,-.95);g.add(backGlass);
-      [-1.65,1.65].forEach(x=>{
-        const s=box(.08,1.35,2.1,z.panel);s.position.set(x,.68,.08);g.add(s);
-        const t=box(.12,.05,2.14,M.wood);t.position.set(x,1.37,.08);g.add(t);
-      });
-      const nameStrip=box(.6,.12,.02,new THREE.MeshBasicMaterial({color:a.color}));nameStrip.position.set(1.15,1.18,-.9);g.add(nameStrip);
-      const top=box(2.5,.07,1.05,M.wood);top.position.set(0,.98,.75);g.add(top);
-      [[-1.15,.35],[1.15,.35],[-1.15,1.2],[1.15,1.2]].forEach(([x,zz])=>{const l=box(.06,.95,.06,M.leg);l.position.set(x,.48,zz);g.add(l)});
-      const modesty=box(2.3,.5,.03,M.woodDark);modesty.position.set(0,.7,1.22);g.add(modesty);
-      const mon=box(1.05,.55,.05,M.dark);mon.position.set(0,1.42,1.1);g.add(mon);
+      const a=byId[id];const [sx,sz,side]=SL[TEAM_IDS[team].length][idx];
+      const g=new THREE.Group();g.position.set(z.cx+sx,0,sz);if(side)g.rotation.y=side*Math.PI/2;
+      // Setup abierto sobre la isla colaborativa (sin paredes de cubiculo)
+      const matPad=box(1.55,.015,.55,new THREE.MeshLambertMaterial({color:'#181b24'}));matPad.position.set(0,1.025,.66);g.add(matPad);
+      const nameStrip=box(.52,.06,.04,new THREE.MeshBasicMaterial({color:a.color}));nameStrip.position.set(0,1.04,1.25);g.add(nameStrip);
+      // Torre PC Gamer con luz LED en el ala de Ingenieria
+      if(team==='b'){
+        const pc=box(.24,.52,.46,M.dark);pc.position.set(-1.12,1.28,.85);g.add(pc);
+        const rgb=box(.03,.42,.04,new THREE.MeshBasicMaterial({color:a.color}));rgb.position.set(-1.0,1.28,.63);g.add(rgb);
+      }
+      const mon=box(1.28,.56,.05,M.dark);mon.position.set(0,1.42,1.1);g.add(mon);
       const stand=box(.07,.3,.07,M.metal);stand.position.set(0,1.13,1.12);g.add(stand);
       const foot=box(.32,.02,.2,M.metal);foot.position.set(0,1.02,1.1);g.add(foot);
       const screenMat=new THREE.MeshBasicMaterial({color:'#1d2440'});
-      const scr=new THREE.Mesh(new THREE.PlaneGeometry(.97,.47),screenMat);scr.position.set(0,1.42,1.072);scr.rotation.y=Math.PI;g.add(scr);
+      const scr=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.48),screenMat);scr.position.set(0,1.42,1.072);scr.rotation.y=Math.PI;g.add(scr);
       const logoMat=new THREE.MeshBasicMaterial({color:'#3a4160'});
       const logo=new THREE.Mesh(new THREE.CircleGeometry(.07,20),logoMat);logo.position.set(0,1.42,1.128);g.add(logo);
       const kb=box(.62,.025,.2,M.metal);kb.position.set(0,1.03,.58);g.add(kb);
@@ -662,6 +755,26 @@ function newJob(text){
   }
   const d=dir();const rest=AGENTS.filter(a=>a!==d&&a.team==='a').map(a=>a.id);const stages=[];if(d)stages.push([d.id]);if(rest.length)stages.push(rest);if(d&&rest.length)stages.push([d.id]);job={text,stages,at:0,out:stages.map(()=>({}))};store();sync(true);
 }
+// Registro de trabajos realizados hoy por agente (localStorage + puente en vivo)
+const todayIso=()=>new Date().toISOString().slice(0,10);
+const DAILY_KEY=()=>'vanta-daily-'+todayIso();
+let liveDailyLog={};
+function readLocalDaily(){try{return JSON.parse(localStorage.getItem(DAILY_KEY())||'{}')}catch(e){return{}}}
+function recordDaily(id,title,detail){
+  const all=readLocalDaily();if(!Array.isArray(all[id]))all[id]=[];
+  const now=new Date(),tm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  all[id].unshift({time:tm,title:String(title||'Entrega').slice(0,90),detail:String(detail||'')});
+  all[id]=all[id].slice(0,25);
+  try{localStorage.setItem(DAILY_KEY(),JSON.stringify(all))}catch(e){}
+}
+function getDailyFor(id){
+  const loc=readLocalDaily()[id]||[];
+  const liv=Array.isArray(liveDailyLog[id])?liveDailyLog[id]:[];
+  const seen=new Set();const merged=[];
+  [...loc,...liv].forEach(it=>{const k=(it.time||'')+'|'+(it.title||'');if(!seen.has(k)){seen.add(k);merged.push(it)}});
+  return merged;
+}
+
 // Puente en vivo con Antigravity local (http://127.0.0.1:4848/status, silencioso si no esta corriendo)
 let lastLiveTs=0;
 setInterval(async()=>{
@@ -669,7 +782,9 @@ setInterval(async()=>{
   try{
     const r=await fetch('http://127.0.0.1:4848/status',{cache:'no-store'});
     if(!r.ok)return;const d=await r.json();
-    if(!d||!d.agents||d.updatedAt===lastLiveTs)return;
+    if(!d)return;
+    if(d.dailyLog&&typeof d.dailyLog==='object')liveDailyLog=d.dailyLog;
+    if(!d.agents||d.updatedAt===lastLiveTs)return;
     lastLiveTs=d.updatedAt;
     Object.entries(d.agents).forEach(([id,info])=>{
       if(!byId[id])return;
@@ -708,10 +823,18 @@ function openSheet(id){if(demo)return;const a=byId[id];
  <div class="step"><b><i>3</i>Pega aquí lo que te respondió</b><textarea id="ans" aria-label="Respuesta de ${esc(a.name)}"></textarea><div class="row"><button class="b main" id="dl">Entregar</button></div></div>`;
  else if(!outs.length)h+=`<p class="muted">${job?'Todavía no le toca. Primero termina el puesto que está en curso.':'Escribe un pedido abajo y toca Repartir. Su parte te va a aparecer aquí.'}</p>`;
  outs.forEach((o,i)=>h+=`<div class="step"><b>${outs.length>1?(i?'Revisión final':'Plan'):'Su entrega'}</b><pre>${esc(o)}</pre><div class="row"><button class="b" data-c="${i}">Copiar entrega</button></div></div>`);
+ const daily=getDailyFor(id);
+ h+=`<div class="step"><b>📋 Trabajos realizados hoy (${daily.length})</b>`;
+ if(!daily.length)h+=`<p class="muted">Sin trabajos registrados hoy todavía.</p></div>`;
+ else{
+   daily.forEach((d,k)=>{h+=`<div style="border-top:1px solid var(--line);padding-top:10px;display:grid;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="font-size:13.5px">${esc(d.title)}</strong><span class="muted" style="font-size:12px">🕒 ${esc(d.time||'Hoy')}</span></div><pre>${esc(d.detail)}</pre><div class="row"><button class="b" data-dc="${k}">Copiar</button></div></div>`});
+   h+=`</div>`;
+ }
  open(h);
  $('sheet').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>copy(outs[b.dataset.c],b));
+ $('sheet').querySelectorAll('[data-dc]').forEach(b=>b.onclick=()=>copy(daily[b.dataset.dc].detail,b));
  if(mine){const p=promptFor(id);$('pr').textContent=p;$('cp').onclick=e=>copy(p,e.currentTarget);$('dl').onclick=()=>{const v=$('ans').value.trim();if(!v){$('ans').focus();return}deliver(id,v)}}}
-function deliver(id,v){const at=job.at;job.out[at][id]=v;close();sync();store();
+function deliver(id,v){const at=job.at;job.out[at][id]=v;recordDaily(id,job.text,v);close();sync();store();
  if(W.ok){W.burst(id);const nx=job.at>at?(job.stages[job.at]||[]):[];nx.filter(n=>n!==id).forEach((n,k)=>setTimeout(()=>W.flyTo(id,n),k*180));if(job.at>=job.stages.length)W.fireworks()}
  say(id,job.at>=job.stages.length?'¡Pedido terminado!':'¡Entregado!')}
 /* ---- motor en tiempo real conectado a vanta_office.php ---- */
@@ -749,7 +872,7 @@ async function runAutoJob(text){
       const pr=promptFor(id);
       const res=await callVantaAPI(id,pr);
       if(res.ok){
-        job.out[si][id]=res.reply;
+        job.out[si][id]=res.reply;recordDaily(id,job.text,res.reply);
         set(id,'done',100);
         if(W.ok){W.burst(id);const nx=stages[si+1]||[];nx.filter(n=>n!==id).forEach((n,k)=>setTimeout(()=>W.flyTo(id,n),k*160))}
         say(id,'¡Listo! ✓',3500);
