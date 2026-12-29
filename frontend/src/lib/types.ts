@@ -148,6 +148,8 @@ export interface Usuario {
   aptoDisenoBranding?: boolean
   /** Casilla de habilitación: Apto para asesorías legales e información empresarial / corporativa */
   aptoAsesoriaLegal?: boolean
+  /** Lista detallada de aptitudes y especialidades técnicas (ej. Micro-soldadura, Consolas, IA, Redes, etc.) */
+  aptitudes?: string[]
   photo?: string
   direccion?: string
   ciudad?: string

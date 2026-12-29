@@ -1059,6 +1059,36 @@ export function PersonalPage() {
   const [especialidad, setEspecialidad] = useState<EspecialidadWorker>('TECNICO')
   const [aptoTecnico, setAptoTecnico] = useState(true)
   const [aptoDesarrollador, setAptoDesarrollador] = useState(false)
+  const [aptoDisenoBranding, setAptoDisenoBranding] = useState(false)
+  const [aptoAsesoriaLegal, setAptoAsesoriaLegal] = useState(false)
+  const [aptitudes, setAptitudes] = useState<string[]>([])
+  const [nuevaAptitud, setNuevaAptitud] = useState('')
+
+  const CATALOGO_APTITUDES = [
+    '🔬 Micro-soldadura SMD / BGA',
+    '🔧 Reparación Placas Madre & Notebooks',
+    '🌡️ Mantención Preventiva & PC Gamer',
+    '🎮 Consolas & Mandos Pro (Efecto Hall)',
+    '💻 Programación Full-Stack (React / PHP / BD)',
+    '🤖 IA, Bots & Automatización (n8n)',
+    '📡 Redes, Servidores & Cámaras CCTV',
+    '🚗 Soporte Técnico en Terreno',
+    '🎨 Diseño Gráfico, Logos & Branding',
+    '🎬 Producción de Reels, Video & Marketing',
+    '📋 Ventas, Cotizaciones & Mercado Público',
+    '📊 Administración, Caja & Finanzas',
+  ]
+
+  const toggleAptitud = (item: string) => {
+    setAptitudes((prev) => (prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]))
+  }
+
+  const addAptitudCustom = () => {
+    const clean = nuevaAptitud.trim()
+    if (!clean) return
+    if (!aptitudes.includes(clean)) setAptitudes((prev) => [...prev, clean])
+    setNuevaAptitud('')
+  }
   const [rolEtiqueta, setRolEtiqueta] = useState('🎨 Diseñador / Especialista')
   const [cargo, setCargo] = useState('Técnico de soporte y mantención')
   const [titulo, setTitulo] = useState('Ingeniero / Técnico')
@@ -1076,6 +1106,10 @@ export function PersonalPage() {
     setEspecialidad(u.especialidad ?? getWorkerEspecialidad(u))
     setAptoTecnico(u.aptoTecnico !== undefined ? u.aptoTecnico : isAptoTecnico(u))
     setAptoDesarrollador(u.aptoDesarrollador !== undefined ? u.aptoDesarrollador : isAptoDesarrollador(u))
+    setAptoDisenoBranding(Boolean(u.aptoDisenoBranding))
+    setAptoAsesoriaLegal(Boolean(u.aptoAsesoriaLegal))
+    setAptitudes(Array.isArray(u.aptitudes) ? u.aptitudes : [])
+    setNuevaAptitud('')
     setRolEtiqueta(u.rolEtiqueta ?? ROL_LABEL[u.rol])
     setCargo(u.cargo ?? '')
     setTitulo(u.titulo ?? '')
@@ -1093,6 +1127,10 @@ export function PersonalPage() {
     setEspecialidad('TECNICO')
     setAptoTecnico(true)
     setAptoDesarrollador(false)
+    setAptoDisenoBranding(false)
+    setAptoAsesoriaLegal(false)
+    setAptitudes([])
+    setNuevaAptitud('')
     setRolEtiqueta('🛠️ Especialista Técnico')
     setCargo('Técnico de soporte y mantención')
     setTitulo('Ingeniero / Técnico')
@@ -1446,6 +1484,9 @@ export function PersonalPage() {
                     target.especialidad = rol === 'WORKER' ? especialidad : undefined
                     target.aptoTecnico = aptoTecnico
                     target.aptoDesarrollador = aptoDesarrollador
+                    target.aptoDisenoBranding = aptoDisenoBranding
+                    target.aptoAsesoriaLegal = aptoAsesoriaLegal
+                    target.aptitudes = aptitudes
                     target.rolEtiqueta = rolEtiqueta.trim() || ROL_LABEL[rol]
                     target.cargo = cargo
                     target.titulo = titulo
@@ -1462,6 +1503,9 @@ export function PersonalPage() {
                     especialidad: rol === 'WORKER' ? especialidad : undefined,
                     aptoTecnico,
                     aptoDesarrollador,
+                    aptoDisenoBranding,
+                    aptoAsesoriaLegal,
+                    aptitudes,
                     rolEtiqueta: rolEtiqueta.trim() || ROL_LABEL[rol],
                     activo: true,
                     cargo,
@@ -1627,6 +1671,98 @@ export function PersonalPage() {
                     </div>
                   </div>
                 </label>
+
+                <label className={cx(
+                  "flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition",
+                  aptoDisenoBranding ? "border-pink-500 bg-pink-50/90 ring-1 ring-pink-400" : "border-slate-200 bg-white hover:bg-slate-50"
+                )}>
+                  <input
+                    type="checkbox"
+                    checked={aptoDisenoBranding}
+                    onChange={(e) => setAptoDisenoBranding(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded accent-pink-600"
+                  />
+                  <div>
+                    <div className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                      <span>🎨</span>
+                      <span>Apto en Diseño, Branding & Audiovisual</span>
+                    </div>
+                    <div className="mt-1 text-[11px] text-slate-600 leading-snug">
+                      Habilita para diseño gráfico, tarjetas, Reels, fotografía de productos y gestión de campañas en redes.
+                    </div>
+                  </div>
+                </label>
+
+                <label className={cx(
+                  "flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition",
+                  aptoAsesoriaLegal ? "border-amber-500 bg-amber-50/90 ring-1 ring-amber-400" : "border-slate-200 bg-white hover:bg-slate-50"
+                )}>
+                  <input
+                    type="checkbox"
+                    checked={aptoAsesoriaLegal}
+                    onChange={(e) => setAptoAsesoriaLegal(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded accent-amber-600"
+                  />
+                  <div>
+                    <div className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                      <span>🛡️</span>
+                      <span>Apto en Gestión Empresarial / Seguridad / Legal</span>
+                    </div>
+                    <div className="mt-1 text-[11px] text-slate-600 leading-snug">
+                      Habilita para asesoría empresarial, prevención de riesgos, licitaciones y soporte corporativo B2B.
+                    </div>
+                  </div>
+                </label>
+              </div>
+
+              {/* Especialidades técnicas detalladas */}
+              <div className="mt-3 border-t border-slate-200 pt-3">
+                <div className="mb-2 flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                  <span>🔬 Especialidades Técnicas y Competencias ({aptitudes.length} marcadas)</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[...CATALOGO_APTITUDES, ...aptitudes.filter((a) => !CATALOGO_APTITUDES.includes(a))].map((apt) => {
+                    const on = aptitudes.includes(apt)
+                    return (
+                      <button
+                        key={apt}
+                        type="button"
+                        onClick={() => toggleAptitud(apt)}
+                        className={cx(
+                          'rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition',
+                          on
+                            ? 'bg-emerald-600 text-white shadow-2xs ring-2 ring-emerald-300'
+                            : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-emerald-50 hover:ring-emerald-300',
+                        )}
+                      >
+                        {on ? '✓ ' : '+ '}
+                        {apt}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="mt-2.5 flex gap-2">
+                  <input
+                    type="text"
+                    className={inputCls}
+                    value={nuevaAptitud}
+                    onChange={(e) => setNuevaAptitud(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        addAptitudCustom()
+                      }
+                    }}
+                    placeholder="Agregar otra especialidad libre (ej: Impresoras térmicas, Reballing GPU, Servidores Linux)..."
+                  />
+                  <button
+                    type="button"
+                    onClick={addAptitudCustom}
+                    className="shrink-0 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+                  >
+                    + Añadir
+                  </button>
+                </div>
               </div>
             </div>
             <Field label="Etiqueta de Rol Visible (Ej: Jefa de Sucursal & Finanzas / Diseñador)">
