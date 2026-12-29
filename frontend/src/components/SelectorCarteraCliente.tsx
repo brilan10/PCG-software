@@ -237,24 +237,30 @@ export default function SelectorCarteraCliente({
       alert('Ingresa el nombre del cliente o contacto para guardarlo en la Cartera.')
       return
     }
-    if (!value.rut.trim()) {
-      alert('Ingresa el RUT del cliente para guardarlo en la Cartera.')
-      return
-    }
-    if (!value.email.trim()) {
-      alert('Ingresa el correo electrónico del cliente para guardarlo en la Cartera.')
-      return
+    const slugNom = value.nombreContacto
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '.')
+      .replace(/^\.|\.$/g, '') || 'cliente'
+    const payloadSeguro = {
+      ...value,
+      modo: 'VALIDAR_O_NUEVO' as const,
+      rut: value.rut.trim() || 'S/R',
+      email: value.email.trim() || `${slugNom}.${Date.now().toString().slice(-4)}@cliente.pcg.cl`,
+      ciudad: (value.ciudad ?? '').trim() || 'Copiapó',
     }
 
     let resultado: { usuarioId: number; email: string; esNuevo: boolean; nombreMostrar: string } | null = null
     mutate((d) => {
-      resultado = resolverORegistrarCliente(d, { ...value, modo: 'VALIDAR_O_NUEVO' })
+      resultado = resolverORegistrarCliente(d, payloadSeguro)
     })
 
     if (resultado) {
       const r = resultado as { usuarioId: number; email: string; esNuevo: boolean; nombreMostrar: string }
       onChange({
-        ...value,
+        ...payloadSeguro,
         modo: 'CARTERA',
         usuarioId: r.usuarioId,
         email: r.email,
@@ -323,16 +329,16 @@ export default function SelectorCarteraCliente({
                 email: '',
                 telefono: '+56 9 ',
                 direccion: '',
-                ciudad: 'Santiago',
+                ciudad: 'Copiapó',
               })
             }}
             className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
               value.modo === 'VALIDAR_O_NUEVO'
                 ? 'bg-emerald-600 text-white shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
+                : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-300 hover:bg-emerald-100'
             }`}
           >
-            ✍️ Nuevo / Editar Cliente
+            ➕ Nuevo Cliente
           </button>
         </div>
       </div>
@@ -536,14 +542,13 @@ export default function SelectorCarteraCliente({
               </div>
             </div>
 
-            <Field label="Correo electrónico destino">
+            <Field label="Correo electrónico destino (opcional)">
               <input
                 type="text"
                 className={`${inputCls} bg-white`}
                 value={value.email}
                 onChange={(e) => onChange({ ...value, email: e.target.value })}
-                placeholder="cliente@empresa.cl"
-                required
+                placeholder="opcional@cliente.cl"
               />
             </Field>
           </div>
@@ -674,23 +679,21 @@ export default function SelectorCarteraCliente({
                 required
               />
             </Field>
-            <Field label="RUT (Empresa o Persona) *">
+            <Field label="RUT (opcional)">
               <input
                 className={inputCls}
                 value={value.rut}
                 onChange={(e) => onChange({ ...value, usuarioId: undefined, rut: e.target.value })}
-                placeholder="76.543.210-K o 18.234.567-8"
-                required
+                placeholder="76.543.210-K o dejar vacío"
               />
             </Field>
-            <Field label="Correo electrónico *">
+            <Field label="Correo electrónico (opcional)">
               <input
                 type="email"
                 className={inputCls}
                 value={value.email}
                 onChange={(e) => onChange({ ...value, usuarioId: undefined, email: e.target.value })}
-                placeholder="contacto@cliente.cl"
-                required
+                placeholder="opcional@cliente.cl"
               />
             </Field>
             <Field label="Teléfono / WhatsApp">
@@ -698,7 +701,7 @@ export default function SelectorCarteraCliente({
                 className={inputCls}
                 value={value.telefono ?? ''}
                 onChange={(e) => onChange({ ...value, telefono: e.target.value })}
-                placeholder="+56 9 3029 0082"
+                placeholder="+56 9 7217 3317"
               />
             </Field>
             <Field label="Ciudad">
@@ -706,7 +709,7 @@ export default function SelectorCarteraCliente({
                 className={inputCls}
                 value={value.ciudad ?? ''}
                 onChange={(e) => onChange({ ...value, ciudad: e.target.value })}
-                placeholder="Santiago"
+                placeholder="Copiapó"
               />
             </Field>
             <div className={value.tipoCliente === 'EMPRESA' ? 'sm:col-span-2' : 'sm:col-span-3'}>

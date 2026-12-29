@@ -1482,6 +1482,8 @@ function NuevaOT({
   const [tipo, setTipo] = useState<OT['tipo']>(() =>
     proyInicial?.tipo === 'SOFTWARE_A_MEDIDA' ? 'DESARROLLO' : proyInicial ? 'WEB_SOFTWARE' : 'MANTENIMIENTO'
   )
+  const [servicioLibre, setServicioLibre] = useState('')
+  const [usarServicioLibre, setUsarServicioLibre] = useState(false)
   const [prioridad, setPrioridad] = useState<Prioridad>('MEDIA')
   const [horaCita, setHoraCita] = useState<string>('10:30')
   const [modalidadAtencion, setModalidadAtencion] = useState<'LABORATORIO' | 'DOMICILIO'>('LABORATORIO')
@@ -1538,9 +1540,10 @@ function NuevaOT({
         className="grid gap-3 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault()
+          const srvTag = usarServicioLibre && servicioLibre.trim() ? `[Servicio: ${servicioLibre.trim()}] ` : ''
           onCreate({
-            titulo,
-            descripcion,
+            titulo: titulo.trim() || servicioLibre.trim() || 'Orden de Trabajo',
+            descripcion: srvTag ? `${srvTag}${descripcion}`.trim() : descripcion,
             tipo,
             prioridad,
             clienteForm,
@@ -1704,14 +1707,39 @@ function NuevaOT({
           />
         </Field>
         <Field label="Tipo de servicio">
-          <select className={inputCls} value={tipo} onChange={(e) => setTipo(e.target.value as OT['tipo'])}>
-            <option value="WEB_SOFTWARE">WEB_SOFTWARE (🌐 Venta / Desarrollo Página Web & Software)</option>
-            <option value="DESARROLLO">DESARROLLO (💻 Software a Medida, APIs & Sistemas)</option>
-            <option value="DISENO_BRANDING">DISENO_BRANDING (🎨 Logos, Branding & Mockups)</option>
-            <option value="MANTENIMIENTO">MANTENIMIENTO (🛠️ Hardware / Preventiva / Laboratorio)</option>
-            <option value="UPGRADE">UPGRADE (⚡ RAM / SSD / Componentes)</option>
-            <option value="CONSULTORIA">CONSULTORIA (🛡️ Auditoría / Redes / Seguridad)</option>
-          </select>
+          <div className="space-y-1.5">
+            <select
+              className={inputCls}
+              value={usarServicioLibre ? '__OTRO__' : tipo}
+              onChange={(e) => {
+                if (e.target.value === '__OTRO__') {
+                  setUsarServicioLibre(true)
+                  setTipo('CONSULTORIA')
+                } else {
+                  setUsarServicioLibre(false)
+                  setServicioLibre('')
+                  setTipo(e.target.value as OT['tipo'])
+                }
+              }}
+            >
+              <option value="MANTENIMIENTO">MANTENIMIENTO (🛠️ Hardware / Preventiva / Laboratorio)</option>
+              <option value="UPGRADE">UPGRADE (⚡ RAM / SSD / Componentes)</option>
+              <option value="WEB_SOFTWARE">WEB_SOFTWARE (🌐 Venta / Desarrollo Página Web & Software)</option>
+              <option value="DESARROLLO">DESARROLLO (💻 Software a Medida, APIs & Sistemas)</option>
+              <option value="DISENO_BRANDING">DISENO_BRANDING (🎨 Logos, Branding, Reels & Marketing)</option>
+              <option value="CONSULTORIA">CONSULTORIA (🛡️ Auditoría / Redes / Seguridad)</option>
+              <option value="__OTRO__">✨ OTRO / PERSONALIZADO (escribir cualquier servicio...)</option>
+            </select>
+            {usarServicioLibre && (
+              <input
+                className={inputCls}
+                value={servicioLibre}
+                onChange={(e) => setServicioLibre(e.target.value)}
+                placeholder="Ej: Modificación Mando PS5 Efecto Hall, Venta Cargador iPhone, Licencias IA..."
+                required
+              />
+            )}
+          </div>
         </Field>
         <Field label="Prioridad">
           <select className={inputCls} value={prioridad} onChange={(e) => setPrioridad(e.target.value as Prioridad)}>
