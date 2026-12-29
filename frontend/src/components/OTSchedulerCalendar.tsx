@@ -48,7 +48,7 @@ export default function OTSchedulerCalendar({
 
   const hoy = today()
   const alertas = calcAlertas(db)
-  const workers = db.usuarios.filter((u) => u.rol === 'WORKER' && u.activo)
+  const workers = db.usuarios.filter((u) => ['ADMIN', 'WORKER'].includes(u.rol) && u.activo)
   const activeOts = db.ots.filter((o) => o.estado !== 'ENTREGADO' && o.id !== excludeOtId)
   const duracionDias = Math.max(1, diffDays(value.fin, value.inicio) + 1)
 
