@@ -1484,6 +1484,38 @@ function NuevaOT({
   )
   const [servicioLibre, setServicioLibre] = useState('')
   const [usarServicioLibre, setUsarServicioLibre] = useState(false)
+  const [serviciosSeleccionados, setServiciosSeleccionados] = useState<string[]>([])
+  const [otroServicioInput, setOtroServicioInput] = useState('')
+
+  const CATALOGO_SERVICIOS_OT = [
+    'Mantención Preventiva',
+    'Inspección / Diagnóstico',
+    'Limpieza + Pasta Térmica',
+    'Micro-soldadura / Placa Madre',
+    'Formateo + Respaldo de Datos',
+    'Upgrade SSD / RAM',
+    'Armado / Configuración PC',
+    'Modificación Mando / Consola',
+    'Redes / Soporte Terreno',
+    'Desarrollo Web / Software',
+    'Marketing / Reels / Branding',
+    'Suministro / Venta Hardware',
+  ]
+
+  const toggleServicioOT = (srv: string) => {
+    setServiciosSeleccionados((prev) =>
+      prev.includes(srv) ? prev.filter((x) => x !== srv) : [...prev, srv],
+    )
+  }
+
+  const agregarServicioCustomOT = () => {
+    const limpio = otroServicioInput.trim()
+    if (!limpio) return
+    if (!serviciosSeleccionados.includes(limpio)) {
+      setServiciosSeleccionados((prev) => [...prev, limpio])
+    }
+    setOtroServicioInput('')
+  }
   const [prioridad, setPrioridad] = useState<Prioridad>('MEDIA')
   const [horaCita, setHoraCita] = useState<string>('10:30')
   const [modalidadAtencion, setModalidadAtencion] = useState<'LABORATORIO' | 'DOMICILIO'>('LABORATORIO')
@@ -1541,9 +1573,30 @@ function NuevaOT({
         onSubmit={(e) => {
           e.preventDefault()
           const srvTag = usarServicioLibre && servicioLibre.trim() ? `[Servicio: ${servicioLibre.trim()}] ` : ''
+          const listaTag = serviciosSeleccionados.length
+            ? `Servicios incluidos: ${serviciosSeleccionados.join(', ')}.\n`
+            : ''
+          const descFinal = `${srvTag}${listaTag}${descripcion}`.trim()
+          const tareasFinales = tareasPlan.length
+            ? tareasPlan.map((t) => ({
+                titulo: t.titulo,
+                asignadoId: t.asignadoId,
+                hEst: Number(t.hEst) || 1,
+                dias: Number(t.dias) || 2,
+                prioridad,
+                estado: 'PENDIENTE' as const,
+              }))
+            : serviciosSeleccionados.map((s) => ({
+                titulo: s,
+                asignadoId: plan.tecnicoId,
+                hEst: 1,
+                dias: 1,
+                prioridad,
+                estado: 'PENDIENTE' as const,
+              }))
           onCreate({
-            titulo: titulo.trim() || servicioLibre.trim() || 'Orden de Trabajo',
-            descripcion: srvTag ? `${srvTag}${descripcion}`.trim() : descripcion,
+            titulo: titulo.trim() || servicioLibre.trim() || serviciosSeleccionados[0] || 'Orden de Trabajo',
+            descripcion: descFinal,
             tipo,
             prioridad,
             clienteForm,
@@ -1558,14 +1611,7 @@ function NuevaOT({
             esTrabajoInterno,
             plantilla: false,
             proyectoId: proyectoId || undefined,
-            tareasPersonalizadas: tareasPlan.map((t) => ({
-              titulo: t.titulo,
-              asignadoId: t.asignadoId,
-              hEst: Number(t.hEst) || 1,
-              dias: Number(t.dias) || 2,
-              prioridad,
-              estado: 'PENDIENTE',
-            })),
+            tareasPersonalizadas: tareasFinales,
           })
         }}
       >
@@ -1804,6 +1850,69 @@ function NuevaOT({
             </div>
           </div>
         )}
+
+        {/* SELECCIÓN MÚLTIPLE DE SERVICIOS SOLICITADOS (EMPRESAS Y PERSONAS) */}
+        <div className="sm:col-span-2 rounded-2xl border border-emerald-200/90 bg-gradient-to-br from-emerald-50/60 via-white to-sky-50/50 p-3.5 shadow-2xs">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-extrabold text-slate-900">
+                🛠️ ¿Qué servicios necesita el cliente? (Empresas y Personas · selección múltiple)
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Toca uno o varios servicios para incluirlos automáticamente en la OT y su lista de tareas
+              </div>
+            </div>
+            {serviciosSeleccionados.length > 0 && (
+              <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                {serviciosSeleccionados.length} seleccionado(s)
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {[...CATALOGO_SERVICIOS_OT, ...serviciosSeleccionados.filter((s) => !CATALOGO_SERVICIOS_OT.includes(s))].map((srv) => {
+              const activo = serviciosSeleccionados.includes(srv)
+              return (
+                <button
+                  key={srv}
+                  type="button"
+                  onClick={() => toggleServicioOT(srv)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    activo
+                      ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-300'
+                      : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-emerald-50 hover:ring-emerald-300'
+                  }`}
+                >
+                  {activo ? '✓ ' : '+ '}
+                  {srv}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="mt-2.5 flex gap-2">
+            <input
+              type="text"
+              className={inputCls}
+              value={otroServicioInput}
+              onChange={(e) => setOtroServicioInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  agregarServicioCustomOT()
+                }
+              }}
+              placeholder="Otro servicio específico (ej: Inspección servidor, Cambio pantalla, Revisión impresora)..."
+            />
+            <button
+              type="button"
+              onClick={agregarServicioCustomOT}
+              className="shrink-0 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800"
+            >
+              + Añadir
+            </button>
+          </div>
+        </div>
 
         <div className="sm:col-span-2"><Field label="Descripción / Alcance"><textarea className={inputCls} rows={2} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} /></Field></div>
 
