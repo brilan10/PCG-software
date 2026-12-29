@@ -19,7 +19,6 @@ import TeamCards from '@/components/TeamCards'
 import SeguridadPage from '@/pages/app/SeguridadPage'
 import TelegramBotPage from '@/pages/app/TelegramBotPage'
 import WhatsAppBotPage from '@/pages/app/WhatsAppBotPage'
-import OficinaVantaPage from '@/pages/app/OficinaVantaPage'
 import ClipsClientesPage from '@/pages/app/ClipsClientesPage'
 import {
   EmpresasPage,
@@ -234,16 +233,6 @@ export default function App() {
           element={
             <AccessGuard modulo="WHATSAPP">
               <WhatsAppBotPage />
-            </AccessGuard>
-          }
-        />
-
-        {/* Oficina Vanta: Agentes IA + Oficina 3D + Despacho WhatsApp/Telegram */}
-        <Route
-          path="vanta"
-          element={
-            <AccessGuard modulo="VANTA">
-              <OficinaVantaPage />
             </AccessGuard>
           }
         />
